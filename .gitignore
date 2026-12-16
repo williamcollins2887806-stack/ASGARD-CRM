@@ -1,0 +1,259 @@
+node_modules/
+.env
+.secrets/
+*.log
+uploads/
+backups/
+
+# Release cleanup
+test-results/
+tests/screenshots/
+tests/audit-screenshots/
+# tests/reports/* — игнорим только файлы в корне, не подпапки (whitelist ниже).
+tests/reports/*
+# Whitelist — источники истины фикс-конвейера (попадают в git)
+!tests/reports/_DIFF-LEDGER.md
+!tests/reports/PHASE2-PARITY-MATRIX.md
+!tests/reports/_FIX-QUEUE.md
+!tests/reports/.last-verified
+# Таблица истины Шага 0 (D-193): по каждому пункту B/C/D — «в коде / работает в рантайме / нет».
+# На ней стоит вход в план, поэтому решение обязано быть в истории, а не только на диске.
+!tests/reports/BCD-TRUTH-TABLE.md
+# Журнал разбора прод-строк: на нём стоит гейт audit_silent_reverts.js (pre-deploy),
+# поэтому решение обязано быть в истории, а не только на диске (D-151).
+!tests/reports/ASSET-PROD-DIFF-ACK.json
+# Этап R (21.09.2026): карта доказательств по 30 «completed» и разбор прод-консоли (V-T4).
+# На них опирается план «Живая сертификация + E/F/G» → решение обязано быть в истории.
+!tests/reports/COMPLETED-EVIDENCE-MAP.md
+!tests/reports/VT4-PROD-CONSOLE-FINDINGS.md
+# План выкатки 18.10.2026 (D-280/D-281/D-282): бэкап, дельта 20 миграций, порядок.
+# В whitelist, потому что это точка возврата к решению при разборе инцидента.
+!tests/reports/DEPLOY-18-10-2026-PLAN.md
+tests/report.html
+tests/report.json
+_deprecated/
+*.bak
+*.bak.*
+*.bak2
+*.bak2.*
+*.codex_backup
+*.pre_*
+public/temp_*
+public/*.tar.gz
+
+# Temp deploy/debug scripts
+_*.py
+/*.py
+/*.png
+/*.jpg
+/*.txt
+/*.html
+scripts/
+docs/
+
+# Android Capacitor — auto-generated проект, восстанавливается через `npx cap sync`
+# НО: нативные плагины и манифест — наш код, cap sync их НЕ создаёт.
+# Мимир Live (06.12.2026): MicBridge.java, MainActivity.java (регистрация
+# плагина до super.onCreate), AndroidManifest (RECORD_AUDIO) и запись
+# плагина в capacitor.plugins.json — без них микрофон в приложении не
+# работает вообще, а gradle их не восстановит.
+#
+# Порядок важен: git не выпускает файл из игнорируемого КАТАЛОГА, поэтому
+# сначала игнорируем всё, затем исключаем каждый уровень пути по отдельности.
+public/mobile-app/android/*
+!public/mobile-app/android/app
+public/mobile-app/android/app/*
+!public/mobile-app/android/app/src
+public/mobile-app/android/app/src/*
+!public/mobile-app/android/app/src/main
+public/mobile-app/android/app/src/main/*
+!public/mobile-app/android/app/src/main/java
+!public/mobile-app/android/app/src/main/AndroidManifest.xml
+!public/mobile-app/android/app/src/main/assets
+public/mobile-app/android/app/src/main/assets/*
+!public/mobile-app/android/app/src/main/assets/capacitor.plugins.json
+public/mobile-app/android-field/
+
+# Локальные билд-скрипты (содержат жёсткие пути на конкретном Windows-разработчике)
+build_apk.ps1
+
+# Mimir Conductor — сгенерированные письма заказчику и загруженные ответы (Сессия 5)
+storage/letters/*
+!storage/letters/.gitkeep
+
+# Claude Code workspace (skills, MCP settings, project memory)
+.claude/
+
+# Cursor workspace (rules, local IDE state)
+.cursor/
+
+# Audit prep / planning / session prompts (WIP local docs, не для прода)
+audit-prep/
+HR_SESSION_*.md
+HR_MODULE_TECHNICAL_SPEC.md
+OFFICE_ACADEMY_OVERHAUL_PLAN.md
+QUICK_TKP_PLAN.*
+STAFF_EFFECTIVENESS_TZ.md
+CODEBASE-MAP.md
+WEBHOOK_SECRETS.txt
+.env.audit
+AUDIT_*.md
+API_SPEC_*.md
+TIMESHEET_V2_CONTRACT*.md
+_TIMESHEET_V2_STATE.md
+UNIFIED_INBOX_KANBAN_*.md
+ROUNDING_FIX_*.md
+FIX_CORRESPONDENCE_*.md
+DEPLOY_LOG_*.md
+tests/NIGHT-REPORT.md
+tests/UNIFIED-DEPLOY-PLAN.md
+
+# ESLint configs (локальная разработка, на сервере не нужны)
+.eslintignore
+.eslintrc.backend.json
+.eslintrc.frontend.json
+.eslintrc.react.json
+
+# Desktop v2 — исходники в git (src/, configs, public/, scripts/, *.md).
+# На прод выкатывается готовый билд public/v2/ через rsync/scp, не через git.
+# Игнорим node_modules, билд-артефакты и одноразовые audit-скрипты внутри desktop-v2-src.
+public/desktop-v2-src/node_modules/
+public/desktop-v2-src/dist/
+public/desktop-v2-src/audit-reports/
+public/desktop-v2-src/audit_loading*.cjs
+public/desktop-v2-src/_vite_*.log
+public/v2/
+
+# WIP исследовательские артефакты (не для прода)
+audit-reports/
+catalog-build/
+docs-output/
+docs-research/
+tests/audit/
+tests/browser/calc-kind/
+gen-catalog-starter.js
+sync-db-schema.js
+playwright.audit.config.js
+
+# Audit baseline миграции — для починки dev-схемы, на прод не применять
+migrations/V001a__audit_baseline_orphan_tables.sql
+migrations/V001b__audit_baseline_columns.sql
+migrations/V031a__audit_baseline_tkp_columns.sql
+
+# Локальные дампы данных (xlsx/csv в корне репо)
+/*.xlsx
+/*.csv
+
+# Workspaces агентов-аудиторов (скриншоты, отчёты — рабочее, не для прода)
+_audit_console/
+audit-modals/
+.tmp_modal_audit*.cjs
+tests/silent_*.js
+tests/audit-screenshots
+tests/reports/silent-*/
+tests/reports/smoke-v2-final/
+
+# Рабочие каталоги исследований/выгрузок и разовый мусор деплоя (14.09.2026, шаг 5a).
+# Без этого `git add -A` утаскивает в историю ~1000 файлов временных выгрузок.
+_tmp_*/
+_tmp_*
+# Рабочие каталоги разовых проверок (D1/D2, 21.09.2026): скрипты-зонды и логи гейтов.
+# Содержимое — одноразовое, в истории не нужно (как _tmp_*); сами гейты живут в tools/.
+_d12_tmp/
+# Каталоги разовых верификаций (D-220: _verif_unix/_verif_v4/v5/v6) — одноразовые стенды.
+_verif_*/
+tools/_tz_work/
+tools/_tz_*/
+_v2_deploy.tar
+public/_preview-*.html
+public/prototypes/
+# Windows-артефакт: файл с именем-устройством (след `> nul` вместо /dev/null).
+# Копия public/assets/css/rp-review-modal.css; из-за него падает `git add -A`
+# по всему public/desktop-v2-src (fatal: unable to index file). 14.09.2026.
+public/desktop-v2-src/nul.css
+# Разовые (не для истории) рабочие файлы конвенции «_…»: для .py правило уже было
+# выше, здесь — остальные типы (249 .sql выгрузок, 26 .out, .sh/.js/.csv/.json/.txt).
+_*.sql
+_*.sh
+_*.out
+_*.txt
+_*.csv
+_*.json
+_*.js
+tmp-*.js
+prototypes/_shots/
+# Скриншоты прототипов: снятые кадры, не код. Любая вложенность (16.10.2026:
+# было 200 файлов / 35 МБ в prototypes/*/_shots). Файлы остаются локально.
+**/_shots/
+# Генерируемые артефакты прототипа Тинг: пересобираются tools/build-ting-rating-pdf.js
+# (9.5 МБ render.html с base64 + 5.4 МБ PDF). В git не место.
+prototypes/ting-rating/render.html
+prototypes/ting-rating/TING-ASGARDA.pdf
+/=
+# Разовые архивы выкаток, кэш Python и прочий локальный мусор в корне
+/*.tar
+/*.tar.gz
+__pycache__/
+.cad_mcp/
+# диагностические копии чужих сессий в корне (16.09: сами файлы отсутствуют, записи — превентивные)
+/prod_bc.css
+/prod_bc.js
+/prod_pers.js
+
+# Точки отката прода (tools/prod_snapshot.py, D-191): ~63 МБ бинаря на снимок.
+# Хранятся локально и на проде, в git не место — сюда же местные .json-метаданные.
+/_snapshots/
+
+# ── Временные каталоги рабочих сессий и проб (D-задачи), 08.10.2026 ──
+# Иначе git add -A утаскивает сотни МБ (проверено: _d246_tmp = 256 МБ).
+_d*_tmp/
+_d*_fu/
+_d*_wip_bak/
+_d*_final/
+_d_plan_*/
+_design/
+_verify_*/
+_merge/
+_merge2/
+_prod_cmp/
+_clone_tmp/
+*_tmp/
+
+# Временные файлы сессий: разборы заказов, дампы, выгрузки.
+tmp_*.js
+tmp_*.py
+tmp_*.sh
+tmp_*.sql
+tmp_*.txt
+tmp_*.docx
+tmp_*.xlsx
+tmp_*.json
+tmp_*.csv
+/tmp_*/
+2025-01-01
+
+# Дампы и бэкапы прод-данных (не код): аудиты, копии блоков, временные json.
+_audit/
+_model_backup/
+tools/_prod_audit/
+tools/_prod_blocks_backup/
+tmp-*.json
+tools/_asgard_logo_kp.png
+tools/_kp_gem_pages/
+
+# ��������� ������ �� ������ ����� (�� ��� git: 20+ �� ������)
+.prod-run/
+
+# Command Center TV APK build junk
+command-center-android/node_modules/
+command-center-android/android/.gradle/
+command-center-android/android/app/build/
+command-center-android/android/build/
+command-center-android/android/captures/
+
+
+# ASGARD OIL: копия игры внутри мобильного приложения собирается скриптом (tools/copy-oil-game.mjs)
+public/mobile-app/public/game/
+
+# ����� �����: ��������� �� ������� (��� ���������� �����, �� � ����)
+public/game/art/mimir-live/*.orig.webp

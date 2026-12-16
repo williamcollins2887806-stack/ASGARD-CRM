@@ -1,0 +1,1805 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
+  <title>Тинг</title>
+  <!-- T29: гостевая страница устанавливается как PWA (без native-приложения на первом рынке) -->
+  <link rel="manifest" href="/ting/manifest.webmanifest" />
+  <meta name="theme-color" content="#0a0c10" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Тинг" />
+  <script>
+    try {
+      var t = localStorage.getItem('asgard_theme');
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="/assets/css/design-tokens.css?v=20.28.1092" />
+  <link rel="stylesheet" href="/assets/css/ting.css?v=20.28.1092" />
+  <style>
+    html, body { margin: 0; min-height: 100%; }
+    .hidden { display: none !important; }
+    #roomView { display: none; }
+    #roomView.on { display: grid; }
+    .ting-guest-label { display:block; text-align:left; margin-bottom:6px; }
+    .ting-guest-brand { justify-content:center; margin-bottom:12px; }
+    .ting-guest-brand .ting-logo-text { text-align:left; }
+    .ting-guest-cta { display:inline-flex; text-decoration:none; }
+    .ting-quality-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11px; font-weight: 700; letter-spacing: .02em;
+      padding: 4px 10px; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.18);
+      background: rgba(0,0,0,.35); color: var(--ting-on-media, #fff);
+      white-space: nowrap;
+    }
+    .ting-quality-chip[data-q="excellent"] { border-color: rgba(74,222,128,.45); }
+    .ting-quality-chip[data-q="good"] { border-color: rgba(74,222,128,.35); }
+    .ting-quality-chip[data-q="poor"],
+    .ting-quality-chip[data-q="lost"] { border-color: rgba(232,71,90,.55); color: #ffb4b8; }
+    .ting-reconnect-banner {
+      position: absolute; left: 50%; top: 56px; transform: translateX(-50%);
+      z-index: 8; padding: 8px 14px; border-radius: 12px;
+      background: rgba(0,0,0,.62); color: var(--ting-on-media, #fff);
+      font-size: 13px; font-weight: 700;
+      border: 1px solid rgba(255,255,255,.16);
+      backdrop-filter: blur(12px);
+    }
+  </style>
+  <script src="/assets/vendor/livekit-client.umd.min.js?v=20.28.1092"></script>
+  <script src="/assets/js/ting_icon_paths.js?v=20.28.1092"></script>
+  <script src="/assets/js/ting_icons.js?v=20.28.1092"></script>
+  <script src="/assets/js/ting_common.js?v=20.28.1092"></script>
+  <script src="/assets/js/ting_media_profile.js?v=20.28.1092"></script>
+  <script src="/assets/js/ting_room_core.js?v=20.28.1092"></script>
+  <script>
+    /* D-196: установка Тинга как приложение — закрывает запрос «как у TrueConf»
+       без отдельного exe.
+       ВАЖНО: скрипт стоит в <head>, а кнопка — в <body>. Раньше
+       getElementById выполнялся сразу и возвращал null, поэтому обработчик
+       beforeinstallprompt не регистрировался НИКОГДА (кнопка мертва молча).
+       Теперь ждём DOMContentLoaded. */
+    (function () {
+      function init() {
+        var deferred = null;
+        var btn = document.getElementById('btnInstallApp');
+        if (!btn) return;
+        var hint = document.getElementById('installHint');
+        window.addEventListener('beforeinstallprompt', function (e) {
+          e.preventDefault();
+          deferred = e;
+          btn.classList.remove('hidden');
+        });
+        btn.addEventListener('click', function () {
+          if (!deferred) {
+            if (hint) hint.classList.remove('hidden');
+            return;
+          }
+          deferred.prompt();
+          deferred.userChoice.then(function (r) {
+            if (r && r.outcome === 'accepted') btn.classList.add('hidden');
+            deferred = null;
+          });
+        });
+        window.addEventListener('appinstalled', function () {
+          btn.classList.add('hidden');
+        });
+      }
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</head>
+<body class="ting-guest">
+  <div class="g-screen" id="lobby">
+    <div class="ting-wrap" style="max-width:480px;width:100%">
+    <div class="ting-brand-row">
+      <div class="ting-logo ting-guest-brand">
+        <div class="ting-logo-mark" aria-hidden="true" id="guestLogo"></div>
+        <div class="ting-logo-text"><strong>Тинг</strong><span>совещания ASGARD</span></div>
+      </div>
+      <span class="ting-chip gold">гость</span>
+    </div>
+    <div class="ting-card ting-center-card">
+      <h3 id="title" class="ting-h2-tight">Тинг</h3>
+      <p class="ting-muted" id="meta">Загрузка…</p>
+      <div id="form" class="hidden">
+        <div class="ting-preview" id="preview">
+          <video id="previewVideo" playsinline muted autoplay hidden></video>
+          <div class="ting-avatar tone-0" id="previewAvatar">Г</div>
+          <div class="ting-precall-controls">
+            <button type="button" class="ting-dock-btn active" id="preMic" title="Микрофон" aria-label="Микрофон"></button>
+            <button type="button" class="ting-dock-btn active" id="preCam" title="Камера" aria-label="Камера"></button>
+          </div>
+        </div>
+        <label class="ting-muted ting-guest-label" for="name">Как вас представить</label>
+        <input class="ting-field" id="name" autocomplete="name" placeholder="Ваше имя" value="Гость" />
+        <div id="pinWrap" class="hidden">
+          <label class="ting-muted ting-guest-label" for="pin">PIN (4 цифры)</label>
+          <input class="ting-field" id="pin" inputmode="numeric" maxlength="4" placeholder="••••" />
+        </div>
+        <button type="button" class="ting-btn ting-btn-primary ting-full-btn" id="join">Войти</button>
+        <!-- R01/R03: юридический контур гостя. Раньше на странице не было ни слова
+             про персональные данные и согласие на запись. -->
+        <p class="ting-legal">
+          Входя во встречу, вы соглашаетесь на обработку персональных данных (152-ФЗ)
+          в объёме, необходимом для связи, и уведомлены, что встреча может записываться.
+          <a href="/ting/privacy" target="_blank" rel="noopener">Политика обработки</a>
+        </p>
+        <div id="msg"></div>
+      </div>
+    </div>
+    </div>
+  </div>
+
+  <div class="g-screen hidden" id="waiting">
+    <div class="ting-wrap" style="max-width:480px;width:100%">
+      <div class="ting-brand-row">
+        <div class="ting-logo ting-guest-brand">
+          <div class="ting-logo-mark" id="waitLogo"></div>
+          <div class="ting-logo-text"><strong>Тинг</strong><span>совещания ASGARD</span></div>
+        </div>
+        <span class="ting-chip gold">ожидание</span>
+      </div>
+      <div class="ting-card ting-center-card ting-stack">
+        <div class="ting-wait-pulse" aria-hidden="true">
+          <div class="ting-logo-mark" id="waitLogoPulse"></div>
+        </div>
+        <h3>Почти внутри</h3>
+        <p class="ting-muted ting-wait-copy">Организатор скоро пустит — не закрывайте вкладку</p>
+        <button type="button" class="ting-btn ting-btn-ghost" id="waitLeave">Выйти</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="g-screen hidden" id="ended">
+    <div class="ting-wrap" style="max-width:480px;width:100%">
+      <div class="ting-brand-row">
+        <div class="ting-logo ting-guest-brand">
+          <div class="ting-logo-mark" id="endedLogo"></div>
+          <div class="ting-logo-text"><strong>Тинг</strong><span>совещания ASGARD</span></div>
+        </div>
+        <span class="ting-chip gold">завершён</span>
+      </div>
+      <div class="ting-card ting-center-card ting-stack">
+        <h3>Тинг завершён</h3>
+        <p class="ting-muted" id="endedMeta">Комната закрыта</p>
+        <button type="button" class="ting-btn ting-btn-primary" id="endedClose">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="g-screen hidden" id="errorCode">
+    <div class="ting-wrap" style="max-width:480px;width:100%">
+      <div class="ting-brand-row">
+        <div class="ting-logo ting-guest-brand">
+          <div class="ting-logo-mark" id="errorCodeLogo"></div>
+          <div class="ting-logo-text"><strong>Тинг</strong><span>совещания ASGARD</span></div>
+        </div>
+        <span class="ting-chip gold">код</span>
+      </div>
+      <div class="ting-card ting-center-card ting-stack">
+        <h3>Неверный код или PIN</h3>
+        <p class="ting-muted" id="errorCodeMeta">Проверьте 6 цифр кода комнаты и PIN с карточки доступа.</p>
+        <div class="ting-cta-row ting-cta-center">
+          <button type="button" class="ting-btn ting-btn-primary" onclick="location.reload()">Повторить</button>
+          <button type="button" class="ting-btn ting-btn-ghost" id="errorCodeClose">Закрыть</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="g-screen hidden" id="errorView">
+    <div class="ting-wrap" style="max-width:480px;width:100%">
+      <div class="ting-brand-row">
+        <div class="ting-logo ting-guest-brand">
+          <div class="ting-logo-mark" id="errorLogo"></div>
+          <div class="ting-logo-text"><strong>Тинг</strong><span>совещания ASGARD</span></div>
+        </div>
+        <span class="ting-chip gold">ошибка</span>
+      </div>
+      <div class="ting-card ting-center-card ting-stack">
+        <h3>Не удалось войти</h3>
+        <p class="ting-muted" id="errorMeta">Сеть, права доступа или видео-сервер недоступны. Попробуйте ещё раз.</p>
+        <div class="ting-cta-row ting-cta-center">
+          <button type="button" class="ting-btn ting-btn-primary" onclick="location.reload()">Повторить</button>
+          <button type="button" class="ting-btn ting-btn-ghost" id="errorClose">Закрыть</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="guestToast" class="ting-guest-toast hidden" role="status" aria-live="polite"></div>
+
+  <div class="ting-room-shell no-chat cinema" id="roomView">
+    <div class="ting-consent hidden" id="recConsent">Идёт запись · все участники уведомлены</div>
+    <div class="ting-room-main">
+      <div class="ting-room-top">
+        <div class="ting-room-title">
+          <div class="ting-logo-mark" style="width:28px;height:28px;border-radius:9px" id="roomLogo"></div>
+          <div class="ting-room-title-text">
+            <strong id="roomTitle">Тинг</strong>
+            <span class="ting-muted" id="roomTimer">00:00</span>
+          </div>
+        </div>
+        <div class="ting-top-actions">
+          <span class="ting-quality-chip hidden" id="qualityChip" data-q="unknown" title="Качество связи">—</span>
+          <button type="button" class="ting-icon-btn" id="btnPeopleTop" title="Участники" aria-label="Участники"></button>
+          <button type="button" class="ting-icon-btn" id="btnChatMob" title="Чат" aria-label="Чат"></button>
+        </div>
+      </div>
+      <div class="ting-reconnect-banner hidden" id="reconnectBanner" role="status" aria-live="polite">Переподключение…</div>
+      <button type="button" class="ting-btn ting-btn-primary hidden" id="btnAudioUnlock" style="position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:10050">Включить звук</button>
+      <button type="button" class="ting-btn hidden" id="btnInstallApp" style="position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:10050">Установить приложение</button>
+      <div class="ting-muted hidden" id="installHint" style="position:fixed;left:50%;top:60px;transform:translateX(-50%);z-index:10050;max-width:320px;text-align:center">Откройте меню браузера и выберите «Установить приложение»</div>
+      <div class="ting-stage-wrap">
+        <div class="ting-stage" id="stage"></div>
+        <div class="ting-filmstrip" id="filmstrip"></div>
+        <div class="ting-react-layer" id="reactLayer" aria-hidden="true"></div>
+        <div class="ting-people-drawer hidden" id="peopleDrawer">
+          <div class="ting-drawer-head">
+            <strong>Участники</strong>
+            <button type="button" class="ting-icon-btn ting-icon-sm" id="peopleClose" aria-label="Закрыть">✕</button>
+          </div>
+          <div id="peopleList"></div>
+        </div>
+        <div class="ting-more-sheet hidden" id="moreSheet" role="dialog" aria-label="Ещё">
+          <div class="ting-more-head"><strong>Ещё</strong><button type="button" class="ting-icon-btn" id="moreClose" aria-label="Закрыть">×</button></div>
+          <div class="ting-more-section">
+            <label class="ting-more-label" for="guestMicSelect">Микрофон</label>
+            <select class="ting-field ting-device-select" id="guestMicSelect" data-act="device-audio"><option value="">По умолчанию</option></select>
+            <label class="ting-more-label" for="guestCamSelect">Камера</label>
+            <select class="ting-field ting-device-select" id="guestCamSelect" data-act="device-video"><option value="">По умолчанию</option></select>
+          </div>
+          <div class="ting-more-grid">
+            <button type="button" class="ting-more-item" id="btnHand">Поднять руку</button>
+            <button type="button" class="ting-more-item" data-react="👍">👍</button>
+            <button type="button" class="ting-more-item" data-react="👏">👏</button>
+            <button type="button" class="ting-more-item" data-react="❤️">❤️</button>
+            <button type="button" class="ting-more-item" data-react="🔥">🔥</button>
+          </div>
+        </div>
+      </div>
+      <div class="ting-dock">
+        <div class="ting-dock-inner">
+          <button type="button" class="ting-dock-btn on-gold" id="btnLayout" title="Раскладка" aria-label="Раскладка"></button>
+          <button type="button" class="ting-dock-btn" id="btnMic" title="Микрофон" aria-label="Микрофон"></button>
+          <button type="button" class="ting-dock-btn" id="btnCam" title="Камера" aria-label="Камера"></button>
+          <button type="button" class="ting-dock-btn" id="btnShare" title="Экран" aria-label="Экран"></button>
+          <button type="button" class="ting-dock-btn" id="btnPeople" title="Участники" aria-label="Участники"></button>
+          <button type="button" class="ting-dock-btn" id="btnMore" title="Ещё" aria-label="Ещё"></button>
+          <div class="ting-dock-sep" aria-hidden="true"></div>
+          <button type="button" class="ting-dock-btn danger" id="btnLeave" title="Выйти" aria-label="Выйти"></button>
+        </div>
+      </div>
+    </div>
+    <aside class="ting-chat" id="chatSide">
+      <div class="ting-chat-head"><span>Чат</span>
+        <button type="button" class="ting-icon-btn ting-icon-sm" id="chatCloseMob">✕</button>
+      </div>
+      <div class="ting-chat-list" id="chatList"></div>
+      <div class="ting-chat-input">
+        <div class="ting-chat-compose">
+          <input id="chatIn" placeholder="Сообщение" maxlength="2000" autocomplete="off" />
+          <button type="button" class="ting-chat-send-ico" id="chatSend" title="Отправить" aria-label="Отправить"></button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    (function () {
+      const I = window.TingIcons || {};
+      function paintIcons() {
+        var map = [
+          ['guestLogo', I.logoMark], ['waitLogo', I.logoMark], ['waitLogoPulse', I.logoMark],
+          ['endedLogo', I.logoMark], ['errorCodeLogo', I.logoMark], ['errorLogo', I.logoMark],
+          ['roomLogo', I.logoMark],
+          ['preMic', function () { return I.mic && I.mic(false); }],
+          ['preCam', function () { return I.cam && I.cam(false); }],
+          ['btnMic', function () { return I.mic && I.mic(false); }],
+          ['btnCam', function () { return I.cam && I.cam(false); }],
+          ['btnShare', I.screen], ['btnPeople', I.people], ['btnPeopleTop', I.people],
+          ['btnMore', I.more], ['btnLayout', function () { return (I.speaker && I.speaker()) || ''; }],
+          ['btnChatMob', I.chat], ['btnLeave', I.hang],
+          ['chatSend', I.send]
+        ];
+        map.forEach(function (pair) {
+          var el = document.getElementById(pair[0]);
+          if (el && typeof pair[1] === 'function') el.innerHTML = pair[1]() || '';
+        });
+      }
+      paintIcons();
+
+      let slug = location.pathname.replace(/^\/ting\/?/, '').split(/[/?#]/)[0].toLowerCase();
+      const titleEl = document.getElementById('title');
+      const metaEl = document.getElementById('meta');
+      const formEl = document.getElementById('form');
+      const msgEl = document.getElementById('msg');
+      const pinWrap = document.getElementById('pinWrap');
+      const previewVideo = document.getElementById('previewVideo');
+      const previewAvatar = document.getElementById('previewAvatar');
+      const peopleDrawer = document.getElementById('peopleDrawer');
+      let room = null;
+      /* D4: устойчивый ключ гостя, чтобы кик нельзя было обойти перезагрузкой.
+         Живёт в localStorage: смена страницы/обновление ключ не меняет. */
+      function guestKey() {
+        try {
+          var k = localStorage.getItem('ting_guest_key');
+          if (!k) {
+            k = 'g_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+            localStorage.setItem('ting_guest_key', k);
+          }
+          return k;
+        } catch (e) {
+          return 'g_anon';
+        }
+      }
+      let localAudio = true;
+      let localVideo = true;
+      let previewStream = null;
+      let joinedAt = 0;
+      let timerId = null;
+      let pollId = null;
+      let chatPollId = null;
+      let waitIdentity = null;
+      let joinToken = null;
+      let guestIdentity = null;
+      let sharing = false;
+      let guestName = '';
+      let peopleOpen = false;
+      let moreOpen = false;
+      let handRaised = false;
+      let layoutMode = 'speaker';
+      let recordingMode = 'off';
+      let activeSpeakerId = null;
+      let speakerTimer = null;
+      let guestChat = [];
+      let lastCreds = null;
+      let reconnecting = false;
+      let reconnectAttempts = 0;
+      let intentionalLeave = false;
+      let tokenRefreshTimer = null;
+      let guestChatOpen = false;
+      /* Виртуальные фоны и размытие удалены: MediaPipe-сегментация на каждом
+         кадре роняла FPS и текла VideoFrame'ами. */
+      var RECONNECT_MAX = 3;
+      function tingSound(kind) {
+        if (window.TingCommon && TingCommon.TingSound) TingCommon.TingSound.play(kind);
+        else if (window.TingSound) TingSound.play(kind);
+      }
+
+      function avatarTone(identity) {
+        if (window.TingCommon && TingCommon.avatarTone) return TingCommon.avatarTone(identity);
+        var s = String(identity || '');
+        var h = 0;
+        for (var i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+        return Math.abs(h) % 6;
+      }
+
+      function markSpeakingTiles() {
+        document.querySelectorAll('#stage .ting-tile, #filmstrip .ting-tile').forEach(function (tile) {
+          var on = !!(activeSpeakerId && tile.dataset.id === activeSpeakerId);
+          tile.classList.toggle('speak', on);
+          var av = tile.querySelector('.ting-avatar');
+          if (av) av.classList.toggle('speaking', on);
+        });
+      }
+
+      function show(id) {
+        ['lobby', 'waiting', 'ended', 'errorView', 'errorCode'].forEach(function (x) {
+          var el = document.getElementById(x);
+          if (el) el.classList.toggle('hidden', x !== id);
+        });
+        document.getElementById('roomView').classList.toggle('on', id === 'room');
+        document.body.classList.toggle('ting-incall', id === 'room');
+        if (id === 'room') {
+          document.getElementById('lobby').classList.add('hidden');
+          document.getElementById('waiting').classList.add('hidden');
+        }
+      }
+
+      function showError(msg) {
+        var isCode = /PIN|код|неверн/i.test(String(msg || ''));
+        if (isCode) {
+          document.getElementById('errorCodeMeta').textContent = msg || 'Неверный код или PIN';
+          show('errorCode');
+          return;
+        }
+        document.getElementById('errorMeta').textContent = (msg && msg !== 'Не удалось войти' && msg !== 'Ошибка')
+          ? msg
+          : 'Сеть, PIN или доступ к комнате. Проверьте ссылку и попробуйте снова.';
+        show('errorView');
+      }
+
+      function stopPreview() {
+        if (previewStream) {
+          previewStream.getTracks().forEach(function (t) { t.stop(); });
+          previewStream = null;
+        }
+        if (previewVideo) previewVideo.srcObject = null;
+      }
+      function trackIsHd(track) {
+        try {
+          if (!track || typeof track.getSettings !== 'function') return false;
+          var s = track.getSettings() || {};
+          return (Number(s.width) || 0) >= 1280 && (Number(s.height) || 0) >= 720;
+        } catch (_) { return false; }
+      }      function releasePreviewKeepVideoTrack() {
+        var stream = previewStream;
+        if (previewVideo) {
+          try { previewVideo.srcObject = null; } catch (_) { /* */ }
+          previewVideo.hidden = true;
+        }
+        var videoTrack = null;
+        if (stream) {
+          stream.getAudioTracks().forEach(function (t) { try { t.stop(); } catch (_) { /* */ } });
+          videoTrack = stream.getVideoTracks()[0] || null;
+          previewStream = null;
+        }
+        /* HD-гейт: суб-HD preview нельзя публиковать — иначе растянутые «360p». */
+        if (!videoTrack || videoTrack.readyState !== 'live') return null;
+        if (!trackIsHd(videoTrack)) {
+          try { videoTrack.stop(); } catch (_) { /* */ }
+          return null;
+        }
+        return videoTrack;
+      }
+      /* D-191: телеметрия качества — батчем раз в минуту на отдельный
+         HTTP-путь (не медиа-канал). Работает и когда медиа уже упало. */
+      var guestMetrics = { buf: [], timer: null };
+      function guestMetricsSurface() {
+        try { if (window.innerWidth <= 820) return 'mobile'; } catch (_) { /* */ }
+        return 'desktop';
+      }
+      function guestSampleMetrics(r) {
+        try {
+          if (!r || !window.TingMediaProfile) return;
+          var pcs = window.TingMediaProfile.peerConnections(r);
+          window.TingMediaProfile.collectStats(pcs.pub, pcs.sub).then(function (s) {
+            guestMetrics.buf.push(s);
+            if (guestMetrics.buf.length > 60) guestMetrics.buf.splice(0, guestMetrics.buf.length - 60);
+          }).catch(function () { /* */ });
+        } catch (_) { /* */ }
+      }
+      function guestFlushMetrics() {
+        try {
+          if (!guestMetrics.buf.length || !slug) return;
+          var batch = guestMetrics.buf.splice(0, guestMetrics.buf.length);
+          fetch('/api/thing/public/' + encodeURIComponent(slug) + '/client-log', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              identity: guestIdentity || '',
+              surface: guestMetricsSurface(),
+              device_class: guestMetricsSurface(),
+              samples: batch
+            }),
+            keepalive: true
+          }).catch(function () { /* */ });
+        } catch (_) { /* */ }
+      }
+      function guestStartMetrics(r) {
+        guestStopMetrics();
+        guestSampleMetrics(r);
+        guestMetrics.timer = setInterval(function () {
+          if (room !== r) { guestStopMetrics(); return; }
+          guestSampleMetrics(r);
+          if (guestMetrics.buf.length >= 12) guestFlushMetrics();
+        }, 5000);
+      }
+      function guestStopMetrics() {
+        if (guestMetrics.timer) { clearInterval(guestMetrics.timer); guestMetrics.timer = null; }
+        guestFlushMetrics();
+      }
+
+      function withTimeout(promise, ms, label) {
+        var t = null;
+        return Promise.race([
+          promise,
+          new Promise(function (_, rej) {
+            t = setTimeout(function () { rej(new Error(label || 'timeout')); }, ms);
+          })
+        ]).finally(function () { if (t) clearTimeout(t); });
+      }
+      async function enableLocalCamera(lkRoom) {
+        var LK = window.LivekitClient;
+        var busyRe = /NotReadable|Device in use|Could not start|AbortError|Permission|Timeout starting video|Timed out|Overconstrained/i;
+        /* Максимум качества, но по устройству: телефон не должен публиковать
+           4K — 8 Мбит/с он не отдаст, и у остальных будет «140p». */
+        var presetOpts = {};
+        try {
+          if (LK && LK.VideoPresets) {
+            var uaP = navigator.userAgent || '';
+            var smallP = /Android|iPhone|iPad|Mobile/i.test(uaP);
+            /* D-197b: захват ограничен 720p (540p на телефоне). Раньше десктоп
+               просил h2160/h1080, и хотя список слоёв обрезался до трёх,
+               ВЕРХНИЙ слой SDK строит из ФАКТИЧЕСКОГО захвата
+               (`new VideoPreset(width, height, videoEncoding)`), поэтому
+               публиковался кадр 4K при битрейте 720p — то самое «мыло»
+               плюс limiter=cpu. Ограничивать надо захват, а не список. */
+            var pref = smallP
+              ? (LK.VideoPresets.h540 || LK.VideoPresets.h360)
+              : LK.VideoPresets.h720;
+            if (pref && pref.resolution) {
+              presetOpts.resolution = pref.resolution;
+              presetOpts.frameRate = pref.frameRate || 30;
+            }
+          }
+        } catch (_) { /* */ }
+        async function tryPublishMst(mst) {
+          if (!mst || !LK || mst.readyState !== 'live') return false;
+          try { if (mst.muted) mst.enabled = true; } catch (_) { /* */ }
+          var localTrack = null;
+          try {
+            if (LK.LocalVideoTrack && typeof LK.LocalVideoTrack.createFromMediaStreamTrack === 'function') {
+              localTrack = LK.LocalVideoTrack.createFromMediaStreamTrack(mst);
+            } else if (LK.LocalVideoTrack) {
+              localTrack = new LK.LocalVideoTrack(mst);
+            }
+          } catch (_) { localTrack = null; }
+          if (!localTrack) return false;
+          var opts = {};
+          try {
+            if (LK.Track && LK.Track.Source) opts.source = LK.Track.Source.Camera;
+            /* D-197: слои из общего модуля — иначе ручной список (5 слоёв)
+               перекрывал потолок 720p на пути явного publishTrack. */
+            if (window.TingMediaProfile) {
+              var prof = window.TingMediaProfile.buildPublishProfile(LK, { maxHeight: 720 });
+              if (prof.layers && prof.layers.length) {
+                opts.simulcast = true;
+                opts.videoSimulcastLayers = prof.layers;
+              }
+            }
+          } catch (_) { /* */ }
+          await withTimeout(lkRoom.localParticipant.publishTrack(localTrack, opts), 8000, 'Timeout starting video source');
+          return true;
+        }
+        var mst = releasePreviewKeepVideoTrack();
+        if (mst) {
+          try {
+            if (await tryPublishMst(mst)) return true;
+          } catch (e) {
+            console.warn('[Ting guest] publish preview', e);
+          }
+          try { mst.stop(); } catch (_) { /* */ }
+        } else {
+          stopPreview();
+        }
+        await new Promise(function (r) { setTimeout(r, 450); });
+        var lastErr = null;
+        for (var i = 0; i < 3; i++) {
+          try {
+            await withTimeout(
+              lkRoom.localParticipant.setCameraEnabled(true, Object.keys(presetOpts).length ? presetOpts : undefined),
+              9000,
+              'Timeout starting video source'
+            );
+            return true;
+          } catch (e) {
+            lastErr = e;
+            var msg = String((e && e.message) || e || '');
+            if (!busyRe.test(msg) || i === 2) break;
+            await new Promise(function (r) { setTimeout(r, 400 + i * 250); });
+          }
+        }
+        /* Камера не тянет 1080p — повтор без пресета (мягкий фолбэк). */
+        if (lastErr) {
+          try {
+            await withTimeout(lkRoom.localParticipant.setCameraEnabled(true), 9000, 'Timeout starting video source');
+            return true;
+          } catch (_) { /* отдаём исходную ошибку */ }
+        }
+        if (lastErr) throw lastErr;
+        return false;
+      }
+
+      if (!slug) {
+        metaEl.textContent = 'Откройте ссылку вида /ting/xxxxxx';
+        return;
+      }
+
+      function initials(name) {
+        if (window.TingCommon && TingCommon.initials) return TingCommon.initials(name);
+        const p = String(name || '?').trim().split(/\s+/).slice(0, 2);
+        return p.map(function (s) { return s[0] ? s[0].toUpperCase() : ''; }).join('') || '?';
+      }
+
+      function syncPreviewUi() {
+        document.getElementById('preMic').classList.toggle('off', !localAudio);
+        document.getElementById('preMic').classList.toggle('active', localAudio);
+        document.getElementById('preCam').classList.toggle('off', !localVideo);
+        document.getElementById('preCam').classList.toggle('active', localVideo);
+        var nm = document.getElementById('name').value;
+        previewAvatar.textContent = initials(nm);
+        previewAvatar.className = 'ting-avatar tone-' + avatarTone(nm || 'guest');
+        if (localVideo && previewStream) {
+          previewVideo.hidden = false;
+          previewAvatar.style.display = 'none';
+        } else {
+          previewVideo.hidden = true;
+          previewAvatar.style.display = 'grid';
+        }
+      }
+
+      async function ensurePreview() {
+        try {
+          stopPreview();
+        /* D-197c: потолок захвата — 720p и в ПРЕВЬЮ. Это критично: трек из
+           лобби публикуется как есть (HD-гейт пропускает ≥720p), поэтому
+           «4K в превью» = верхний simulcast-слой 4K при битрейте 720p,
+           то есть ровно «мыло» + limiter=cpu. Раньше здесь стояло 3840x2160. */
+        /* D-197f: `max` обязателен. Без него `ideal` — только пожелание, и на
+           камере без режима 720p браузер вправе отдать 1080p, вернув дефект
+           «1080p при битрейте 720p». `max` не даёт OverconstrainedError
+           (в отличие от `exact`): драйвер просто отдаст уменьшенный кадр. */
+        var hdVideo = { facingMode: 'user', width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { ideal: 30 } };
+        try {
+          var uaM = navigator.userAgent || '';
+          if (/Android|iPhone|iPad|Mobile/i.test(uaM)) {
+            hdVideo = { facingMode: 'user', width: { ideal: 960, max: 960 }, height: { ideal: 540, max: 540 }, frameRate: { ideal: 30 } };
+          }
+        } catch (_) { /* */ }
+          previewStream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: localVideo ? hdVideo : false
+          });
+          previewStream.getAudioTracks().forEach(function (t) { t.enabled = localAudio; });
+          previewVideo.srcObject = previewStream;
+          syncPreviewUi();
+          logPreviewResolution();
+        } catch (_) {
+          /* Камера не тянет HD — берём как есть, только не теряем микрофон. */
+          try {
+            previewStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: localVideo ? true : false });
+            previewStream.getAudioTracks().forEach(function (t) { t.enabled = localAudio; });
+            previewVideo.srcObject = previewStream;
+            syncPreviewUi();
+            logPreviewResolution();
+          } catch (__) {
+            localVideo = false;
+            syncPreviewUi();
+          }
+        }
+      }
+
+      /** Диагностика: видно в консоли, какое разрешение реально отдаёт камера. */
+      function logPreviewResolution() {
+        try {
+          var vt = previewStream && previewStream.getVideoTracks()[0];
+          if (!vt || typeof vt.getSettings !== 'function') return;
+          var s = vt.getSettings() || {};
+          console.info('[Ting guest] preview', (s.width || '?') + 'x' + (s.height || '?'), vt.label || '');
+        } catch (_) { /* */ }
+      }
+
+      function renderPeople() {
+        var list = document.getElementById('peopleList');
+        if (!list) return;
+        var names = ['Вы'];
+        if (room) {
+          room.remoteParticipants.forEach(function (p) {
+            names.push(p.name || p.identity);
+          });
+        }
+        list.innerHTML = names.map(function (n) {
+          return '<div class="ting-list-item"><span>' + String(n).replace(/</g, '&lt;') + '</span></div>';
+        }).join('') || '<div class="ting-muted">Никого нет</div>';
+      }
+
+      function setPeopleOpen(on) {
+        peopleOpen = !!on;
+        if (peopleDrawer) peopleDrawer.classList.toggle('hidden', !peopleOpen);
+        document.querySelector('.ting-room-main') &&
+          document.querySelector('.ting-room-main').classList.toggle('has-people', peopleOpen);
+        if (peopleOpen) {
+          moreOpen = false;
+          var ms = document.getElementById('moreSheet');
+          if (ms) ms.classList.add('hidden');
+          renderPeople();
+        }
+      }
+      function setMoreOpen(on) {
+        moreOpen = !!on;
+        var ms = document.getElementById('moreSheet');
+        if (ms) ms.classList.toggle('hidden', !moreOpen);
+        if (moreOpen) {
+          setPeopleOpen(false);
+          refreshGuestDevices();
+        }
+      }
+      async function refreshGuestDevices() {
+        var micSel = document.getElementById('guestMicSelect');
+        var camSel = document.getElementById('guestCamSelect');
+        if (!micSel || !camSel || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+        try {
+          var list = await navigator.mediaDevices.enumerateDevices();
+          var mics = list.filter(function (d) { return d.kind === 'audioinput'; });
+          var cams = list.filter(function (d) { return d.kind === 'videoinput'; });
+          var curMic = micSel.value;
+          var curCam = camSel.value;
+          micSel.innerHTML = mics.length
+            ? mics.map(function (d) {
+                return '<option value="' + String(d.deviceId).replace(/"/g, '') + '">' +
+                  String(d.label || 'Микрофон').replace(/</g, '&lt;') + '</option>';
+              }).join('')
+            : '<option value=\"\">По умолчанию</option>';
+          camSel.innerHTML = cams.length
+            ? cams.map(function (d) {
+                return '<option value="' + String(d.deviceId).replace(/"/g, '') + '">' +
+                  String(d.label || 'Камера').replace(/</g, '&lt;') + '</option>';
+              }).join('')
+            : '<option value=\"\">По умолчанию</option>';
+          if (curMic) micSel.value = curMic;
+          if (curCam) camSel.value = curCam;
+        } catch (_) { /* */ }
+      }
+      /* Загрузчик процессоров и наложение фона удалены вместе с эффектами. */
+      async function switchGuestDevice(kind, deviceId) {
+        if (!room || !deviceId) return;
+        try {
+          if (typeof room.switchActiveDevice === 'function') {
+            await room.switchActiveDevice(kind, deviceId);
+          }
+          guestToast('Устройство переключено');
+        } catch (e) {
+          guestToast((e && e.message) || 'Не удалось сменить устройство');
+        }
+      }
+      async function publishGuestData(payload) {
+        if (window.TingRoomCore && TingRoomCore.publishData) {
+          await TingRoomCore.publishData(room, payload);
+          return;
+        }
+        if (!room || !room.localParticipant || typeof room.localParticipant.publishData !== 'function') return;
+        var bytes = new TextEncoder().encode(JSON.stringify(Object.assign({ ts: Date.now() }, payload || {})));
+        await room.localParticipant.publishData(bytes, { reliable: true });
+      }
+      function showGuestReaction(emoji) {
+        var layer = document.getElementById('reactLayer');
+        if (!layer) return;
+        if (window.TingRoomCore && TingRoomCore.showReactionBurst) {
+          TingRoomCore.showReactionBurst(layer, emoji);
+          return;
+        }
+        var burst = document.createElement('div');
+        burst.className = 'ting-react-burst';
+        burst.textContent = emoji;
+        burst.style.left = (20 + Math.random() * 60) + '%';
+        layer.appendChild(burst);
+        setTimeout(function () { try { burst.remove(); } catch (_) {} }, 2200);
+      }
+      function applyGuestLayout() {
+        relayoutGuestTiles();
+        var btn = document.getElementById('btnLayout');
+        if (btn && I) {
+          btn.innerHTML = layoutMode === 'speaker'
+            ? ((I.speaker && I.speaker()) || '')
+            : ((I.grid && I.grid()) || '');
+          btn.classList.toggle('on-gold', true);
+          btn.title = layoutMode === 'speaker' ? 'Сменить раскладку: Сетка' : 'Сменить раскладку: Спикер';
+        }
+      }
+      function collectGuestTiles() {
+        var stage = document.getElementById('stage');
+        var strip = document.getElementById('filmstrip');
+        var map = {};
+        function take(root) {
+          if (!root) return;
+          Array.prototype.slice.call(root.querySelectorAll(':scope > .ting-tile')).forEach(function (tile) {
+            var id = tile.dataset.id || ('t' + Math.random());
+            map[id] = tile;
+          });
+        }
+        take(stage);
+        take(strip);
+        return map;
+      }
+      function relayoutGuestTiles() {
+        var stage = document.getElementById('stage');
+        var strip = document.getElementById('filmstrip');
+        if (!stage) return;
+        var map = collectGuestTiles();
+        var ids = Object.keys(map);
+        var me = (guestIdentity && map[guestIdentity]) ? guestIdentity
+          : (map.me ? 'me' : null);
+        /* main: active speaker → first remote → me */
+        var mainId = null;
+        if (activeSpeakerId && map[activeSpeakerId]) mainId = activeSpeakerId;
+        if (!mainId) {
+          for (var i = 0; i < ids.length; i++) {
+            if (ids[i] !== me && ids[i] !== 'me') { mainId = ids[i]; break; }
+          }
+        }
+        if (!mainId) mainId = me || ids[0] || null;
+        /* clear hosts without destroying nodes */
+        while (stage.firstChild) stage.removeChild(stage.firstChild);
+        if (strip) while (strip.firstChild) strip.removeChild(strip.firstChild);
+        ids.forEach(function (id) {
+          var tile = map[id];
+          tile.classList.remove('is-pip', 'is-swappable');
+        });
+        if (layoutMode === 'grid') {
+          stage.className = 'ting-stage ' + stageGridClass(ids.length || 1);
+          ids.forEach(function (id) { stage.appendChild(map[id]); });
+        } else {
+          stage.className = 'ting-stage speaker';
+          if (!mainId) return;
+          stage.appendChild(map[mainId]);
+          var others = ids.filter(function (id) { return id !== mainId; });
+          if (ids.length === 2 && others[0]) {
+            map[others[0]].classList.add('is-pip', 'is-swappable');
+            stage.appendChild(map[others[0]]);
+          } else if (strip) {
+            others.forEach(function (id) {
+              map[id].classList.add('is-swappable');
+              strip.appendChild(map[id]);
+            });
+          }
+        }
+        markSpeakingTiles();
+      }
+
+      document.getElementById('name').addEventListener('input', syncPreviewUi);
+      document.getElementById('preMic').addEventListener('click', function () {
+        localAudio = !localAudio;
+        if (previewStream) previewStream.getAudioTracks().forEach(function (t) { t.enabled = localAudio; });
+        syncPreviewUi();
+        this.innerHTML = (I.mic && I.mic(!localAudio)) || '';
+      });
+      document.getElementById('preCam').addEventListener('click', async function () {
+        localVideo = !localVideo;
+        await ensurePreview();
+        this.innerHTML = (I.cam && I.cam(!localVideo)) || '';
+      });
+      async function publicLeave() {
+        var id = guestIdentity || waitIdentity;
+        if (!id || !slug || !joinToken) return;
+        try {
+          await fetch('/api/thing/public/' + encodeURIComponent(slug) + '/leave', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ identity: id, join_token: joinToken })
+          });
+        } catch (_) { /* best-effort */ }
+      }
+      function guestToast(msg) {
+        var raw = String(msg || '').trim();
+        if (/^HTTP\s+(\d+)/i.test(raw)) {
+          var code = Number((raw.match(/^HTTP\s+(\d+)/i) || [])[1] || 0);
+          if (code === 404) raw = 'Не найдено';
+          else if (code === 401 || code === 403) raw = 'Нет доступа';
+          else if (code >= 500) raw = 'Сервер временно недоступен';
+          else raw = 'Не удалось выполнить запрос';
+        }
+        msg = raw;
+        var toast = document.getElementById('guestToast');
+        var lobbyMsg = document.getElementById('msg');
+        if (lobbyMsg && !document.getElementById('lobby').classList.contains('hidden')) {
+          lobbyMsg.textContent = msg || '';
+          lobbyMsg.className = 'ting-muted';
+        }
+        if (!toast) return;
+        toast.textContent = msg || '';
+        toast.classList.remove('hidden');
+        clearTimeout(guestToast._t);
+        guestToast._t = setTimeout(function () { toast.classList.add('hidden'); }, 4200);
+      }
+
+      /**
+       * D7: плашка включалась по конфигу комнаты (recording_mode !== 'off'),
+       * то есть при manual/auto гость видел «Идёт запись», даже когда записи нет.
+       * Теперь состояние приходит с сервера по факту (recording_active).
+       */
+      let recordingActive = false;
+      function syncRecConsent() {
+        var el = document.getElementById('recConsent');
+        if (!el) return;
+        el.classList.toggle('hidden', !recordingActive);
+      }
+
+      document.getElementById('waitLeave').addEventListener('click', async function () {
+        if (pollId) clearInterval(pollId);
+        /* D-195: гасим телеметрию и здесь — выход из зала ожидания. */
+        guestStopMetrics();
+        stopPreview();
+        await publicLeave();
+        show('ended');
+      });
+      document.getElementById('endedClose').addEventListener('click', function () {
+        try { window.close(); } catch (_) { /* */ }
+        location.href = 'about:blank';
+      });
+      document.getElementById('errorClose').addEventListener('click', function () {
+        try { window.close(); } catch (_) { /* */ }
+        location.href = 'about:blank';
+      });
+      document.getElementById('errorCodeClose').addEventListener('click', function () {
+        try { window.close(); } catch (_) { /* */ }
+        location.href = 'about:blank';
+      });
+      document.getElementById('peopleClose').addEventListener('click', function () { setPeopleOpen(false); });
+      document.getElementById('btnPeopleTop').addEventListener('click', function () {
+        if (!peopleOpen) setGuestChatOpen(false);
+        setPeopleOpen(!peopleOpen);
+      });
+
+      function roomTitleDisplay(raw) {
+        var t = String(raw || '').trim();
+        if (!t || /^вкс$/i.test(t) || /^vcs$/i.test(t)) return 'Тинг';
+        return t;
+      }
+
+      fetch('/api/thing/public/' + encodeURIComponent(slug))
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(async function (res) {
+          if (!res.ok) { showError(res.j.error || 'Тинг не найден'); return; }
+          /* dial_code в URL (/ting/333141) → канонический slug для дальнейших API */
+          if (res.j && res.j.slug && res.j.slug !== slug) {
+            slug = String(res.j.slug).toLowerCase();
+            try {
+              if (history && history.replaceState) {
+                history.replaceState(null, '', '/ting/' + encodeURIComponent(slug) + location.search);
+              }
+            } catch (_) { /* */ }
+          }
+          var dispTitle = roomTitleDisplay(res.j.title);
+          titleEl.textContent = dispTitle;
+          document.getElementById('roomTitle').textContent = dispTitle;
+          recordingMode = res.j.recording_mode || 'off';
+          /* D7: показываем плашку только по факту записи, а не по конфигу. */
+          recordingActive = Boolean(res.j.recording_active);
+          syncRecConsent();
+          if (res.j.status === 'ended' || res.j.status === 'cancelled') {
+            document.getElementById('endedMeta').textContent = dispTitle || 'Комната закрыта';
+            show('ended');
+            return;
+          }
+          const crmToken = localStorage.getItem('asgard_token');
+          if (crmToken) {
+            try {
+              const tr = await fetch('/api/thing/rooms/' + encodeURIComponent(slug) + '/token', {
+                method: 'POST',
+                headers: { 'Authorization': 'Bearer ' + crmToken, 'Content-Type': 'application/json' },
+                body: '{}'
+              });
+              const tj = await tr.json();
+              if (tr.ok && tj.token) {
+                metaEl.textContent = 'Вход как сотрудник CRM…';
+                guestIdentity = tj.identity || null;
+                if (tj.join_token) joinToken = tj.join_token;
+                await enterRoom(tj);
+                return;
+              }
+            } catch (_) { /* guest */ }
+          }
+          metaEl.textContent = res.j.lobby_enabled
+            ? 'Комната с залом ожидания. Проверьте камеру и микрофон.'
+            : 'Вас ждут. Проверьте камеру и микрофон.';
+          formEl.classList.remove('hidden');
+          if (res.j.pin_required) pinWrap.classList.remove('hidden');
+          await ensurePreview();
+        })
+        .catch(function () { showError('Не удалось связаться с сервером'); });
+
+      function stageGridClass(n) {
+        var c = Math.max(1, Math.min(10, Number(n) || 1));
+        if (c === 1) return 'g1';
+        if (c === 2) return 'g2';
+        if (c === 3) return 'g3';
+        if (c === 4) return 'g4';
+        if (c <= 6) return 'g6';
+        if (c <= 9) return 'g9';
+        return 'g10';
+      }
+      function syncGuestStageLayout() {
+        relayoutGuestTiles();
+      }
+      function hardenVideoEl(el) {
+        if (!el) return el;
+        try {
+          el.controls = false;
+          el.playsInline = true;
+          el.disablePictureInPicture = true;
+          el.setAttribute('controlsList', 'nodownload nofullscreen noremoteplayback');
+        } catch (_) { /* */ }
+        return el;
+      }
+      function attachTrack(track, identity, name, intoStrip) {
+        const stage = document.getElementById('stage');
+        const strip = document.getElementById('filmstrip');
+        /* всегда ищем и на stage, и в ленте — иначе mute/unmute плодит дубликаты */
+        let tile = (stage && stage.querySelector('[data-id="' + identity + '"]'))
+          || (strip && strip.querySelector('[data-id="' + identity + '"]'));
+        if (!tile) {
+          const host = intoStrip && strip ? strip : stage;
+          tile = document.createElement('div');
+          tile.className = 'ting-tile';
+          tile.dataset.id = identity;
+          var tone = avatarTone(identity || name);
+          const ph = document.createElement('div');
+          ph.className = 'ting-tile-ph tone-' + tone;
+          ph.innerHTML = '<div class="ting-avatar tone-' + tone + '">' + initials(name || identity) + '</div>';
+          tile.appendChild(ph);
+          const label = document.createElement('div');
+          label.className = 'lbl';
+          label.innerHTML = '<span class="name"></span>';
+          label.querySelector('.name').textContent = name || identity;
+          tile.appendChild(label);
+          host.appendChild(tile);
+        }
+        if (track.kind === 'video') {
+          var mutedVid = false;
+          try {
+            var mst = track.mediaStreamTrack;
+            if (mst && mst.readyState === 'live') mutedVid = false;
+            else mutedVid = track.isMuted === true;
+          } catch (_) { mutedVid = false; }
+          if (mutedVid) {
+            var vKill = tile.querySelector('video');
+            if (vKill) {
+              try { track.detach(vKill); } catch (_) { /* */ }
+              try { vKill.remove(); } catch (_) { /* */ }
+            }
+            if (!tile.querySelector('.ting-tile-ph')) {
+              var toneM = avatarTone(identity || name);
+              var phM = document.createElement('div');
+              phM.className = 'ting-tile-ph tone-' + toneM;
+              phM.innerHTML = '<div class="ting-avatar tone-' + toneM + '">' + initials(name || identity) + '</div>';
+              tile.insertBefore(phM, tile.firstChild);
+            }
+          } else {
+            let el = tile.querySelector('video');
+            if (!el) {
+              /* ВАЖНО: attach() без аргумента создаёт элемент, который НЕ
+                 вставлен в DOM — видео остаётся невидимым, пока не «потыкаешь».
+                 Всегда создаём <video> сами и передаём его в attach. */
+              el = document.createElement('video');
+              el.playsInline = true;
+              el.autoplay = true;
+              el.muted = false;
+              hardenVideoEl(el);
+              el.style.width = '100%'; el.style.height = '100%'; el.style.objectFit = 'cover';
+              const ph = tile.querySelector('.ting-tile-ph');
+              if (ph) ph.remove();
+              tile.insertBefore(el, tile.firstChild);
+            }
+            hardenVideoEl(el);
+            try { track.attach(el); } catch (_) {
+              try { el.srcObject = new MediaStream([track.mediaStreamTrack]); } catch (__) { /* */ }
+            }
+            try { el.play().catch(function () { /* автоплей может ждать жеста */ }); } catch (_) { /* */ }
+          }
+        } else if (track.kind === 'audio') {
+          /* Аудио тоже не должно «теряться»: элемент обязан быть в DOM. */
+          let aEl = tile.querySelector('audio[data-ting-audio]');
+          if (!aEl) {
+            aEl = document.createElement('audio');
+            aEl.autoplay = true;
+            aEl.setAttribute('data-ting-audio', '1');
+            aEl.style.display = 'none';
+            tile.appendChild(aEl);
+          }
+          try { track.attach(aEl); } catch (_) {
+            try { aEl.srcObject = new MediaStream([track.mediaStreamTrack]); } catch (__) { /* */ }
+          }
+          try { aEl.play().catch(function () { /* */ }); } catch (_) { /* */ }
+        }
+        const lab = tile.querySelector('.lbl .name');
+        if (lab) lab.textContent = name || identity;
+        syncGuestStageLayout();
+        if (peopleOpen) renderPeople();
+      }
+
+      function startTimer() {
+        joinedAt = Date.now();
+        timerId = setInterval(function () {
+          const s = Math.floor((Date.now() - joinedAt) / 1000);
+          document.getElementById('roomTimer').textContent =
+            String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+        }, 1000);
+      }
+
+      function startLobbyPoll(identity, token) {
+        waitIdentity = identity;
+        joinToken = token || joinToken;
+        show('waiting');
+        if (pollId) clearInterval(pollId);
+        var enterBusy = false;
+        pollId = setInterval(async function () {
+          if (enterBusy) return;
+          try {
+            /* D5: join_token в теле, не в query (не течёт в логи/Referer). */
+            const r = await fetch('/api/thing/public/' + encodeURIComponent(slug) + '/lobby-status', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ identity: identity, join_token: joinToken || '' })
+            });
+            const j = await r.json();
+            if (j.lobby_status === 'ended' || j.lobby_status === 'left') {
+              clearInterval(pollId); pollId = null;
+              show('ended');
+              return;
+            }
+            if (j.lobby_status === 'rejected') {
+              clearInterval(pollId); pollId = null;
+              showError('Организатор отклонил вход');
+              return;
+            }
+            if (j.lobby_status === 'admitted' && j.token) {
+              enterBusy = true;
+              guestIdentity = identity;
+              try {
+                await enterRoom(j);
+                clearInterval(pollId); pollId = null;
+              } catch (e) {
+                enterBusy = false;
+                guestToast((e && e.message) || 'Не удалось войти в комнату');
+                showError((e && e.message) || 'Не удалось войти в комнату');
+                clearInterval(pollId); pollId = null;
+              }
+            }
+          } catch (_) { /* network — retry next tick */ }
+        }, 2000);
+      }
+
+      function renderChat(messages) {
+        if (window.TingCommon && TingCommon.mergeChat) {
+          guestChat = TingCommon.mergeChat([], messages || guestChat);
+        } else {
+          guestChat = messages || guestChat || [];
+        }
+        const list = document.getElementById('chatList');
+        list.innerHTML = guestChat.map(function (m) {
+          var mine = m.identity === guestIdentity;
+          return '<div class="ting-chat-bubble ' + (mine ? 'me' : '') + '"><b>' +
+            String(m.display_name || m.author || 'Участник').replace(/</g, '&lt;') + '</b>' +
+            String(m.text || '').replace(/</g, '&lt;') + '</div>';
+        }).join('') || '<div class="ting-muted">Напишите первое сообщение</div>';
+        list.scrollTop = list.scrollHeight;
+      }
+
+      function startChatPoll() {
+        if (chatPollId) clearInterval(chatPollId);
+        if (!guestIdentity || !joinToken) return;
+        var failToastAt = 0;
+        async function pull() {
+          try {
+            /* D5: токен в заголовке, а не в query. */
+            const r = await fetch('/api/thing/public/' + encodeURIComponent(slug) + '/chat/list', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ identity: guestIdentity, join_token: joinToken })
+            });
+            if (!r.ok) {
+              if (Date.now() - failToastAt > 8000) {
+                failToastAt = Date.now();
+                guestToast('Чат временно недоступен');
+              }
+              return;
+            }
+            const j = await r.json();
+            renderChat(j.messages || []);
+          } catch (e) {
+            if (Date.now() - failToastAt > 8000) {
+              failToastAt = Date.now();
+              guestToast((e && e.message) || 'Чат недоступен');
+            }
+          }
+        }
+        pull();
+        /* nginx 10r/s — не долбить чат каждую секунду. */
+        chatPollId = setInterval(pull, 4000);
+      }
+
+      function scheduleGuestTokenRefresh(creds) {
+        if (tokenRefreshTimer) {
+          clearTimeout(tokenRefreshTimer);
+          tokenRefreshTimer = null;
+        }
+        if (!creds || !guestIdentity || !joinToken || !slug) return;
+        var expiresAt = creds.expires_at ? Date.parse(creds.expires_at) : 0;
+        if (!expiresAt) {
+          /* Без expires_at — refresh через 3.5 ч (JWT 4ч). */
+          expiresAt = Date.now() + 3.5 * 60 * 60 * 1000;
+        }
+        var wait = Math.max(60 * 1000, expiresAt - Date.now() - 5 * 60 * 1000);
+        tokenRefreshTimer = setTimeout(async function () {
+          try {
+            var r = await fetch('/api/thing/public/' + encodeURIComponent(slug) + '/lobby-status', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ identity: guestIdentity, join_token: joinToken })
+            });
+            var j = await r.json();
+            if (j && j.token) {
+              lastCreds = Object.assign({}, lastCreds || {}, j);
+              scheduleGuestTokenRefresh(j);
+            } else {
+              tokenRefreshTimer = setTimeout(function () { scheduleGuestTokenRefresh(creds); }, 120000);
+            }
+          } catch (_) {
+            tokenRefreshTimer = setTimeout(function () { scheduleGuestTokenRefresh(creds); }, 120000);
+          }
+        }, wait);
+      }
+
+      function setReconnectUi(on) {
+        var banner = document.getElementById('reconnectBanner');
+        if (banner) banner.classList.toggle('hidden', !on);
+      }
+
+      function setQualityChip(q) {
+        var chip = document.getElementById('qualityChip');
+        if (!chip) return;
+        var key = String(q || 'unknown').toLowerCase();
+        var label = '—';
+        if (key === 'excellent' || key === '4') { key = 'excellent'; label = 'Отлично'; }
+        else if (key === 'good' || key === '3') { key = 'good'; label = 'Хорошо'; }
+        else if (key === 'poor' || key === '2') { key = 'poor'; label = 'Слабо'; }
+        else if (key === 'lost' || key === '1' || key === '0') { key = 'lost'; label = 'Плохо'; }
+        else { key = 'unknown'; label = 'Сеть'; }
+        chip.dataset.q = key;
+        chip.textContent = label;
+        chip.classList.remove('hidden');
+      }
+
+      async function tryReconnect() {
+        if (reconnecting || !lastCreds) return false;
+        reconnecting = true;
+        setReconnectUi(true);
+        try {
+          if (room && typeof room.reconnect === 'function') {
+            await room.reconnect();
+            reconnectAttempts = 0;
+            setReconnectUi(false);
+            reconnecting = false;
+            return true;
+          }
+          await enterRoom(lastCreds, { isReconnect: true });
+          reconnectAttempts = 0;
+          setReconnectUi(false);
+          reconnecting = false;
+          return true;
+        } catch (_) {
+          reconnecting = false;
+          return false;
+        }
+      }
+
+      async function enterRoom(creds, ops) {
+        var opts = ops || {};
+        if (!window.LivekitClient) { showError('Видео-клиент не загрузился'); return; }
+        /* preview держим до publish — на Windows камера иначе часто NotReadable */
+        if (creds.identity) guestIdentity = creds.identity;
+        if (creds.join_token) joinToken = creds.join_token;
+        lastCreds = creds;
+        if (room) {
+          try { await room.disconnect(); } catch (_) { /* */ }
+          room = null;
+        }
+        /* Опции комнаты задаём ДО конструктора: LiveKit применяет их только там.
+           ВАЖНО: 4K/1080p с битрейтом 8 Мбит/с — это ТОЛЬКО для больших экранов
+           с гарантированным каналом. На телефоне такой профиль не тянет канал,
+           и собеседник видит «140p». Поэтому профиль выбирается по устройству. */
+        /* adaptiveStream: на десктопе ВЫКЛ — мы сами просим HIGH-слой, а SDK
+           запрещает ручную смену качества при включённом adaptive (в консоли
+           «adaptive stream is enabled, cannot change video track settings»,
+           и качество не настраивалось вовсе). На мобильном — наоборот:
+           пусть адаптив подбирает сам, там тайлы мелкие. */
+        var uaEarly = navigator.userAgent || '';
+        var smallEarly = /Android|iPhone|iPad|Mobile/i.test(uaEarly);
+        var roomOpts = { adaptiveStream: smallEarly, dynacast: true };
+        /* Аудиозахват по умолчанию: AEC/NS/AGC. Без них близко стоящие
+           устройства слышат друг друга — писк и эхо. */
+        roomOpts.audioCaptureDefaults = {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          voiceIsolation: true
+        };
+        try {
+          var LKp = window.LivekitClient;
+          var small = smallEarly;
+          /* D-192: профиль из общего модуля. Раньше здесь на десктопе верхним
+             слоем стоял 4K-битрейт, а SDK публикует только три rid — 720p и
+             1080p выбрасывались, зритель получал 360p. Теперь потолок 720p
+             (540p на телефоне), три слоя, H264 с проверкой, без backupCodec. */
+          if (window.TingMediaProfile) {
+            roomOpts.publishDefaults = window.TingMediaProfile.buildPublishDefaults(LKp, {
+              maxHeight: small ? 540 : 720
+            });
+            if (small) {
+              roomOpts.videoCaptureDefaults = { resolution: { width: 960, height: 540 }, frameRate: 30 };
+            }
+          }
+        } catch (_) { /* */ }
+        var next = new window.LivekitClient.Room(roomOpts);
+        room = next;
+        next.on(window.LivekitClient.RoomEvent.TrackSubscribed, function (track, pub, participant) {
+          if (track.kind === 'video' && window.TingRoomCore && TingRoomCore.trackIsLive) {
+            if (!TingRoomCore.trackIsLive(pub || { track: track })) return;
+          }
+          attachTrack(track, participant.identity, participant.name, false);
+          /* D-192: задержка воспроизведения — на треке, в секундах. */
+          if (track && window.TingMediaProfile) {
+            window.TingMediaProfile.attachPlayoutDelay(track, 0.15);
+          }
+          /* Десктоп: сразу просим HIGH (adaptive выключен, ручной выбор
+             разрешён). На мобильном adaptive включён — SDK сам подберёт слой,
+             ручной вызов там запрещён и молча игнорируется. */
+          try {
+            var LKq = window.LivekitClient;
+            if (!smallEarly && pub && track.kind === 'video' && LKq.VideoQuality
+                && typeof pub.setVideoQuality === 'function') {
+              pub.setVideoQuality(LKq.VideoQuality.HIGH);
+            }
+          } catch (_) { /* */ }
+        });
+        /* КРИТИЧНО: треки, опубликованные ДО нашего входа, не приходят в
+           TrackSubscribed. Без этого зритель видит пустые плитки, пока не
+           выйдет/войдёт заново — ровно то, что было на телефоне. */
+        next.on(window.LivekitClient.RoomEvent.ParticipantConnected, function (p) {
+          try { attachExistingTracks(p); } catch (_) { /* */ }
+        });
+        function attachExistingTracks(p) {
+          if (!p || !p.trackPublications) return;
+          p.trackPublications.forEach(function (pub) {
+            try {
+              if (!pub || !pub.isSubscribed || !pub.track) return;
+              if (pub.kind === 'video') {
+                if (window.TingRoomCore && TingRoomCore.trackIsLive && !TingRoomCore.trackIsLive(pub)) return;
+                attachTrack(pub.track, p.identity, p.name, false);
+              } else if (pub.kind === 'audio') {
+                attachTrack(pub.track, p.identity, p.name, false);
+              }
+            } catch (_) { /* */ }
+          });
+        }
+        window.__tingAttachExisting = function () {
+          try {
+            if (!next || !next.remoteParticipants) return;
+            next.remoteParticipants.forEach(function (p) { attachExistingTracks(p); });
+          } catch (_) { /* */ }
+        };
+        next.on(window.LivekitClient.RoomEvent.TrackUnsubscribed, function (track) {
+          track.detach().forEach(function (el) { el.remove(); });
+        });
+        next.on(window.LivekitClient.RoomEvent.ParticipantConnected, function () {
+          if (peopleOpen) renderPeople();
+        });
+        next.on(window.LivekitClient.RoomEvent.ParticipantDisconnected, function () {
+          if (peopleOpen) renderPeople();
+        });
+        if (window.LivekitClient.RoomEvent.ActiveSpeakersChanged) {
+          next.on(window.LivekitClient.RoomEvent.ActiveSpeakersChanged, function (speakers) {
+            var nextId = (speakers && speakers[0] && speakers[0].identity) || null;
+            markSpeakingTiles();
+            if (nextId === activeSpeakerId) return;
+            if (speakerTimer) clearTimeout(speakerTimer);
+            var settleMs = activeSpeakerId ? 1400 : 600;
+            speakerTimer = setTimeout(function () {
+              if (nextId === activeSpeakerId) return;
+              activeSpeakerId = nextId;
+              if (layoutMode === 'speaker') relayoutGuestTiles();
+              else markSpeakingTiles();
+            }, settleMs);
+          });
+        }
+        next.on(window.LivekitClient.RoomEvent.DataReceived, function (payload) {
+          try {
+            var msg = JSON.parse(new TextDecoder().decode(payload));
+            if (!msg || !msg.type) return;
+            if (msg.type === 'chat' && msg.text) {
+              var row = {
+                text: msg.text,
+                display_name: msg.display_name || 'Участник',
+                identity: msg.identity || null,
+                user_id: msg.user_id,
+                ts: msg.ts || Date.now()
+              };
+              if (window.TingCommon && TingCommon.mergeChat) {
+                guestChat = TingCommon.mergeChat(guestChat, [row]);
+              } else {
+                guestChat = guestChat.concat([row]);
+              }
+              renderChat(guestChat);
+              return;
+            }
+            if (msg.type === 'reaction' && msg.emoji) {
+              showGuestReaction(msg.emoji);
+            }
+          } catch (_) { /* */ }
+        });
+        if (window.LivekitClient.RoomEvent.TrackMuted) {
+          next.on(window.LivekitClient.RoomEvent.TrackMuted, function (pub, participant) {
+            if (pub && pub.track && pub.track.kind === 'video') {
+              attachTrack(pub.track, participant.identity, participant.name, false);
+            }
+          });
+        }
+        if (window.LivekitClient.RoomEvent.TrackUnmuted) {
+          next.on(window.LivekitClient.RoomEvent.TrackUnmuted, function (pub, participant) {
+            if (pub && pub.track && pub.track.kind === 'video') {
+              attachTrack(pub.track, participant.identity, participant.name, false);
+            }
+          });
+        }
+        if (window.LivekitClient.RoomEvent.ConnectionQualityChanged) {
+          next.on(window.LivekitClient.RoomEvent.ConnectionQualityChanged, function (quality, participant) {
+            var isSelf = false;
+            try {
+              isSelf = !participant || (next.localParticipant && participant.identity === next.localParticipant.identity);
+            } catch (_) { /* */ }
+            var name = quality;
+            if (quality && typeof quality === 'object' && quality.constructor) {
+              /* enum may arrive as number or ConnectionQuality.* */
+            }
+            if (window.LivekitClient.ConnectionQuality) {
+              var CQ = window.LivekitClient.ConnectionQuality;
+              if (quality === CQ.Excellent || quality === 'excellent') name = 'excellent';
+              else if (quality === CQ.Good || quality === 'good') name = 'good';
+              else if (quality === CQ.Poor || quality === 'poor') name = 'poor';
+              else if (quality === CQ.Lost || quality === 'lost') name = 'lost';
+            }
+            if (isSelf) setQualityChip(name);
+            /* Низкая скорость: видео скрываем ТОЛЬКО у участника с плохим каналом. */
+            try {
+              if (window.TingRoomCore && TingRoomCore.lowSpeed) {
+                TingRoomCore.lowSpeed.note(name, isSelf ? null : (participant && participant.identity));
+              }
+            } catch (_) { /* */ }
+          });
+        }
+        if (window.LivekitClient.RoomEvent.Reconnecting) {
+          next.on(window.LivekitClient.RoomEvent.Reconnecting, function () {
+            setReconnectUi(true);
+          });
+        }
+        if (window.LivekitClient.RoomEvent.Reconnected) {
+          next.on(window.LivekitClient.RoomEvent.Reconnected, function () {
+            reconnectAttempts = 0;
+            setReconnectUi(false);
+          });
+        }
+        next.on(window.LivekitClient.RoomEvent.Disconnected, function () {
+          if (intentionalLeave) {
+            if (timerId) clearInterval(timerId);
+            if (chatPollId) clearInterval(chatPollId);
+            /* D-195: телеметрия гасится на любом пути выхода. */
+            guestStopMetrics();
+            setPeopleOpen(false);
+            setReconnectUi(false);
+            show('ended');
+            return;
+          }
+          if (room !== next) return;
+          if (reconnecting) return;
+          reconnectAttempts += 1;
+          if (reconnectAttempts <= RECONNECT_MAX && lastCreds) {
+            setReconnectUi(true);
+            setTimeout(function () {
+              tryReconnect().then(function (ok) {
+                if (ok) return;
+                if (reconnectAttempts < RECONNECT_MAX) {
+                  setTimeout(function () { tryReconnect(); }, 1200 * reconnectAttempts);
+                  return;
+                }
+                if (timerId) clearInterval(timerId);
+                if (chatPollId) clearInterval(chatPollId);
+                /* D-195: последняя неудачная попытка внутри цикла — тоже выход.
+                   Раньше эта ветка показывала 'ended' без остановки телеметрии,
+                   и интервал продолжал снимать getStats по мёртвому PC. */
+                guestStopMetrics();
+                setPeopleOpen(false);
+                setReconnectUi(false);
+                show('ended');
+              });
+            }, 400);
+            return;
+          }
+          if (timerId) clearInterval(timerId);
+          if (chatPollId) clearInterval(chatPollId);
+          /* D-195: реконнект исчерпан — это тоже выход, телеметрию гасим,
+             иначе интервал снимает getStats по мёртвому PC и шлёт нули. */
+          guestStopMetrics();
+          setPeopleOpen(false);
+          setReconnectUi(false);
+          show('ended');
+        });
+        try {
+          await next.connect(creds.url || creds.livekit_url, creds.token);
+          /* D-191: замеры с этого звонка — ручные тестовые сессии не нужны. */
+          guestStartMetrics(next);
+          /* Треки, опубликованные ДО входа, событий не дают — добираем вручную,
+             иначе телефон показывает пустые плитки, пока не выйдешь/войдёшь. */
+          try { if (window.__tingAttachExisting) window.__tingAttachExisting(); } catch (_) { /* */ }
+          /* Сначала attach audio (ниже через события), затем startAudio — иначе autoplay fail. */
+          try {
+            if (typeof next.startAudio === 'function') await next.startAudio();
+            var unlockBtnOk = document.getElementById('btnAudioUnlock');
+            if (unlockBtnOk) unlockBtnOk.classList.add('hidden');
+          } catch (_) {
+            var unlockBtn = document.getElementById('btnAudioUnlock');
+            if (unlockBtn) unlockBtn.classList.remove('hidden');
+          }
+          if (window.LivekitClient.RoomEvent && window.LivekitClient.RoomEvent.AudioPlaybackStatusChanged) {
+            next.on(window.LivekitClient.RoomEvent.AudioPlaybackStatusChanged, function () {
+              var b = document.getElementById('btnAudioUnlock');
+              if (!b) return;
+              var can = (typeof next.canPlaybackAudio === 'boolean') ? next.canPlaybackAudio : true;
+              b.classList.toggle('hidden', !!can);
+            });
+          }
+          await next.localParticipant.setMicrophoneEnabled(localAudio, {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          });
+          if (localVideo) {
+            try {
+              await enableLocalCamera(next);
+            } catch (camErr) {
+              var camMsg = String((camErr && camErr.message) || camErr || '');
+              var busy = /NotReadable|Device in use|Could not start|AbortError|Permission|Timeout starting video|Timed out/i.test(camMsg);
+              guestToast(busy
+                ? 'Камера занята или не успела включиться. Закройте другие приложения и включите камеру снова.'
+                : 'Камера не включилась. Нажмите кнопку камеры ещё раз.');
+              localVideo = false;
+              stopPreview();
+            }
+          } else {
+            stopPreview();
+            await next.localParticipant.setCameraEnabled(false);
+          }
+          next.localParticipant.videoTrackPublications.forEach(function (pub) {
+            if (pub.track) attachTrack(pub.track, 'me', 'Вы', false);
+          });
+        } catch (e) {
+          stopPreview();
+          try { await next.disconnect(); } catch (_) { /* */ }
+          if (room === next) room = null;
+          throw e;
+        }
+        show('room');
+        setReconnectUi(false);
+        setQualityChip('good');
+        syncRecConsent();
+        document.getElementById('btnMic').classList.toggle('off', !localAudio);
+        document.getElementById('btnMic').classList.toggle('active', localAudio);
+        document.getElementById('btnMic').innerHTML = (I.mic && I.mic(!localAudio)) || '';
+        document.getElementById('btnCam').classList.toggle('off', !localVideo);
+        document.getElementById('btnCam').classList.toggle('active', localVideo);
+        document.getElementById('btnCam').innerHTML = (I.cam && I.cam(!localVideo)) || '';
+        if (!opts.isReconnect) tingSound('join');
+        if (!timerId) startTimer();
+        startChatPoll();
+        scheduleGuestTokenRefresh(creds);
+      }
+
+      document.getElementById('join').addEventListener('click', function () {
+        guestName = document.getElementById('name').value.trim();
+        const pin = document.getElementById('pin').value.trim();
+        msgEl.className = ''; msgEl.textContent = '';
+        document.getElementById('join').disabled = true;
+        fetch('/api/thing/public/' + encodeURIComponent(slug) + '/guest-token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: guestName, pin: pin || undefined, guest_key: guestKey() })
+        })
+          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
+          .then(async function (res) {
+            document.getElementById('join').disabled = false;
+            if (!res.ok) {
+              msgEl.className = 'ting-muted';
+              msgEl.style.color = 'var(--ting-danger)';
+              msgEl.textContent = res.j.error || ('Ошибка ' + res.status);
+              if (/PIN|код|неверн/i.test(res.j.error || '')) showError(res.j.error);
+              return;
+            }
+            if (res.j.join_token) joinToken = res.j.join_token;
+            if (res.j.lobby_status === 'waiting') {
+              stopPreview();
+              startLobbyPoll(res.j.identity, res.j.join_token);
+              return;
+            }
+            if (!res.j.token) {
+              msgEl.textContent = res.j.error || 'Нет media-токена';
+              return;
+            }
+            guestIdentity = res.j.identity;
+            try { await enterRoom(res.j); }
+            catch (e) { showError('Не удалось войти: ' + (e.message || e)); }
+          })
+          .catch(function () {
+            document.getElementById('join').disabled = false;
+            msgEl.textContent = 'Сеть недоступна';
+          });
+      });
+
+      document.getElementById('btnMic').addEventListener('click', async function () {
+        if (!room) return;
+        localAudio = !localAudio;
+        await room.localParticipant.setMicrophoneEnabled(localAudio, {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        });
+        tingSound('mic');
+        this.classList.toggle('off', !localAudio);
+        this.classList.toggle('active', localAudio);
+        this.innerHTML = (I.mic && I.mic(!localAudio)) || '';
+      });
+      document.getElementById('btnCam').addEventListener('click', async function () {
+        if (!room) return;
+        var want = !localVideo;
+        try {
+          if (want) {
+            await enableLocalCamera(room);
+            localVideo = true;
+          } else {
+            await room.localParticipant.setCameraEnabled(false);
+            localVideo = false;
+          }
+        } catch (e) {
+          localVideo = false;
+          guestToast('Камера не включилась. Закройте другие приложения и попробуйте снова.');
+        }
+        this.classList.toggle('off', !localVideo);
+        this.classList.toggle('active', localVideo);
+        this.innerHTML = (I.cam && I.cam(!localVideo)) || '';
+      });
+      document.getElementById('btnShare').addEventListener('click', async function () {
+        if (!room) return;
+        try {
+          sharing = !room.localParticipant.isScreenShareEnabled;
+          await room.localParticipant.setScreenShareEnabled(sharing);
+          this.classList.toggle('on-gold', sharing);
+        } catch (e) {
+          guestToast(e.message || 'Не удалось показать экран');
+        }
+      });
+      function setGuestChatOpen(on) {
+        guestChatOpen = !!on;
+        var side = document.getElementById('chatSide');
+        if (side) side.classList.toggle('open', guestChatOpen);
+        var btn = document.getElementById('btnChatMob');
+        if (btn) btn.classList.toggle('active', guestChatOpen);
+        if (guestChatOpen) setPeopleOpen(false);
+      }
+      document.getElementById('btnPeople').addEventListener('click', function () {
+        if (!peopleOpen) setGuestChatOpen(false);
+        setPeopleOpen(!peopleOpen);
+      });
+      document.getElementById('btnLayout').addEventListener('click', function () {
+        layoutMode = layoutMode === 'speaker' ? 'grid' : 'speaker';
+        applyGuestLayout();
+      });
+      document.getElementById('btnMore').addEventListener('click', function () {
+        setMoreOpen(!moreOpen);
+      });
+      document.getElementById('moreClose').addEventListener('click', function () {
+        setMoreOpen(false);
+      });
+      document.getElementById('btnHand').addEventListener('click', async function () {
+        if (!room) return;
+        handRaised = !handRaised;
+        await publishGuestData({
+          type: handRaised ? 'hand_raise' : 'hand_lower',
+          identity: guestIdentity || 'guest'
+        });
+        this.textContent = handRaised ? 'Опустить руку' : 'Поднять руку';
+        setMoreOpen(false);
+      });
+      document.querySelectorAll('#moreSheet [data-react]').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+          var emoji = btn.getAttribute('data-react');
+          if (!emoji || !room) return;
+          await publishGuestData({
+            type: 'reaction',
+            emoji: emoji,
+            identity: guestIdentity || 'guest',
+            display_name: guestName || 'Гость'
+          });
+          showGuestReaction(emoji);
+          setMoreOpen(false);
+        });
+      });
+      document.getElementById('guestMicSelect').addEventListener('change', async function () {
+        await switchGuestDevice('audioinput', this.value);
+      });
+      document.getElementById('guestCamSelect').addEventListener('change', async function () {
+        await switchGuestDevice('videoinput', this.value);
+      });
+      /* Кнопки виртуального фона убраны из разметки — обработчиков нет. */
+      document.getElementById('btnChatMob').addEventListener('click', function () {
+        setGuestChatOpen(!guestChatOpen);
+      });
+      applyGuestLayout();
+      document.getElementById('chatCloseMob').addEventListener('click', function () {
+        setGuestChatOpen(false);
+      });
+      document.getElementById('chatSend').addEventListener('click', async function () {
+        const inp = document.getElementById('chatIn');
+        const text = (inp.value || '').trim();
+        if (!text || !guestIdentity) return;
+        try {
+          const r = await fetch('/api/thing/public/' + encodeURIComponent(slug) + '/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              identity: guestIdentity,
+              join_token: joinToken,
+              text: text,
+              display_name: guestName || 'Гость'
+            })
+          });
+          const j = await r.json();
+          if (!r.ok) throw new Error(j.error || 'Ошибка чата');
+          inp.value = '';
+          var row = {
+            text: text,
+            display_name: guestName || 'Гость',
+            identity: guestIdentity,
+            ts: Date.now(),
+            id: j && j.message && j.message.id
+          };
+          if (window.TingCommon && TingCommon.mergeChat) {
+            guestChat = TingCommon.mergeChat(guestChat, [row]);
+          } else {
+            guestChat = guestChat.concat([row]);
+          }
+          if (room && room.localParticipant) {
+            try {
+              const enc = new TextEncoder();
+              await room.localParticipant.publishData(
+                enc.encode(JSON.stringify({
+                  type: 'chat', text: text, display_name: guestName || 'Гость',
+                  identity: guestIdentity, ts: row.ts
+                })),
+                { reliable: true }
+              );
+            } catch (_) { /* */ }
+          }
+          renderChat(guestChat);
+        } catch (e) {
+          guestToast(e.message || 'Чат недоступен');
+        }
+      });
+      var btnAudioUnlock = document.getElementById('btnAudioUnlock');
+      if (btnAudioUnlock) {
+        btnAudioUnlock.addEventListener('click', async function () {
+          try {
+            if (room && typeof room.startAudio === 'function') await room.startAudio();
+            btnAudioUnlock.classList.add('hidden');
+          } catch (_) { /* */ }
+        });
+      }
+      document.getElementById('btnLeave').addEventListener('click', async function () {
+        tingSound('end');
+        intentionalLeave = true;
+        activeSpeakerId = null;
+        /* D-195: гасим телеметрию до disconnect. Раньше интервал продолжал
+           крутиться по мёртвому PC, копил нули и раз в 60 с отправлял их —
+           это и портило отчёт качества. */
+        guestStopMetrics();
+        if (timerId) clearInterval(timerId);
+        if (chatPollId) clearInterval(chatPollId);
+        if (tokenRefreshTimer) { clearTimeout(tokenRefreshTimer); tokenRefreshTimer = null; }
+        stopPreview();
+        setPeopleOpen(false);
+        setGuestChatOpen(false);
+        await publicLeave();
+        if (room) await room.disconnect();
+        room = null;
+        show('ended');
+      });
+    })();
+  </script>
+</body>
+</html>

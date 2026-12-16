@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <!-- D-267: interactive-widget=resizes-content — чтобы на Android клавиатура сжимала
+       layout viewport, и нижние кнопки модалок не оставались под клавиатурой.
+       На iOS не поддерживается — там работаем через visualViewport.
+
+       viewport-fit=cover обязателен: без него env(safe-area-inset-*) = 0 и
+       нижний тап-бар/шапки залезают под чёлку и домашний индикатор. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#0a0a0c" />
+  <!-- Светлая тема: браузерная полоса и фон сплеша должны совпадать с темой приложения.
+       Значение обновляет themeStore при переключении темы. -->
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F2F2F7" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <!-- black-translucent отдаёт весь экран приложению: контент уходит под статус-бар,
+       и мы компенсируем это через --safe-top. -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ASGARD" />
+  <meta name="format-detection" content="telephone=no" />
+
+  <!-- ─── АНТИ-МИГАНИЕ И АНТИ-«ГОНКА» (24.10.2026) ────────────────────────────
+       Симптом: баг плавающий 50/50 — то идеально, то внизу полоса и заставка
+       прыгает. Это состояние гонки при старте: браузер рисует первый кадр
+       РАНЬШЕ, чем загрузится `index-*.css` с бандлом, и до этого момента
+       страница белая (проверено: в `head` не было ни `<style>`, ни скрипта).
+
+       Что здесь: фон применяется ИНЛАЙНОМ в момент разбора `head` — до любых
+       внешних ресурсов. Поэтому первого белого кадра не существует, и «гонка»
+       исчезает: оба порядка загрузки дают один и тот же цвет.
+
+       Значения ДУБЛИРУЮТ `--bg-primary` из темы (тёмная #0a0a0c, светлая
+       #F2F2F7). Синхронность проверяет гейт `tools/verify-first-paint.js` —
+       если палитра изменится, он упадёт. -->
+  <style>
+    /* Тёмная тема — по умолчанию (приложение стартует в тёмной). */
+    html { background-color: #0a0a0c; color-scheme: dark; }
+    /* Светлая: системная тема или ранее сохранённый выбор. */
+    @media (prefers-color-scheme: light) {
+      html { background-color: #F2F2F7; color-scheme: light; }
+    }
+    /* Тема, выбранная в приложении, хранится в localStorage под `asgard_theme`.
+       Скрипт ниже ставит класс СРАЗУ, не дожидаясь загрузки бандла. */
+    html.light { background-color: #F2F2F7; color-scheme: light; }
+    html:not(.light) { background-color: #0a0a0c; color-scheme: dark; }
+    /* Пока бандл не загрузился, `body` тоже должен быть в цвет темы, иначе
+       между `html` и первым рендером React проступит белый. */
+    body { margin: 0; background-color: inherit; }
+  </style>
+  <script>
+    /* Применяем выбранную тему до первого кадра. Предельно рано и без зависимостей:
+       любая задержка здесь снова открывает «гонку». */
+    (function () {
+      try {
+        var saved = localStorage.getItem('asgard_theme');
+        var prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+        var light = saved ? saved === 'light' : prefersLight;
+        if (light) document.documentElement.classList.add('light');
+      } catch (e) { /* приватный режим — молча остаёмся в тёмной */ }
+    })();
+  </script>
+  <!-- D-310: абсолютные пути — см. комментарий в public/m/index.html.
+       Относительный href ломался на вложенных полевых роутах (/m/field/home). -->
+  <link rel="manifest" href="/m/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/m/favicon.svg" />
+  <link rel="apple-touch-icon" href="/m/apple-touch-icon.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="/m/icon-192.png" />
+  <!-- iOS splash: набор стартовых изображений под распространённые экраны.
+       media-запросы повторяют логику Apple: устройство × плотность × ориентация.
+       Фон совпадает с --bg-primary соответствующей темы, поэтому перехода
+       «картинка → приложение» не видно.
+
+       24.10.2026: добавлены СВЕТЛЫЕ версии (`-light`) с media
+       `(prefers-color-scheme: light)`. Раньше картинки были только тёмные, и при
+       светлой теме iOS показывал тёмную заставку, затем кремовый CSS-сплэш —
+       переход мигал. Генератор: `node tools/gen-splash.js` (обе темы сразу). -->
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-1290x2796.png"
+        media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-1290x2796-light.png"
+        media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" />
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-1179x2556.png"
+        media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-1179x2556-light.png"
+        media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" />
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-1284x2778.png"
+        media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-1284x2778-light.png"
+        media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" />
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-1170x2532.png"
+        media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-1170x2532-light.png"
+        media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" />
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-1125x2436.png"
+        media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-1125x2436-light.png"
+        media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" />
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-1242x2688.png"
+        media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-1242x2688-light.png"
+        media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" />
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-828x1792.png"
+        media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-828x1792-light.png"
+        media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" />
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-750x1334.png"
+        media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-750x1334-light.png"
+        media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" />
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-2048x2732.png"
+        media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="/assets/img/splash/splash-2048x2732-light.png"
+        media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" />
+  <!-- Cinzel удалён: старый рунический шрифт больше не используется (редизайн 2026),
+       а внешний <link> к Google Fonts блокировал рендер на ~12с в офлайне/сети РФ. -->
+  <title>ASGARD CRM</title>
+</head>
+<body>
+  <!-- СТАРТОВЫЙ ЭКРАН.
+       Белый экран при запуске PWA был не багом логики, а пустотой: HTML
+       отдавался мгновенно, а бандлы на мобильной сети качались секундами,
+       и всё это время в body было пусто. Теперь фон и эмблема нарисованы
+       прямо в HTML: экран заполнен с первого байта, React заменяет его,
+       когда готов. Скрипт снимает экран после монтирования и по таймауту. -->
+  <div id="boot-splash" aria-hidden="true">
+    <div class="boot-mark">
+      <svg viewBox="0 0 64 64" width="64" height="64" fill="none" aria-hidden="true">
+        <path d="M32 4 58 18v28L32 60 6 46V18L32 4Z" stroke="#c8a84b" stroke-width="2.5" opacity=".85"/>
+        <path d="M32 14 48 23v18L32 50 16 41V23l16-9Z" fill="rgba(200,168,75,.14)"/>
+        <text x="32" y="41" text-anchor="middle" font-family="Georgia,serif"
+              font-size="22" font-weight="700" fill="#ffd873">A</text>
+      </svg>
+    </div>
+    <div class="boot-title">ASGARD</div>
+    <div class="boot-bar"><i></i></div>
+  </div>
+  <style>
+    #boot-splash {
+      position: fixed; inset: 0; z-index: 100000;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 18px;
+      background: #0a0a0c;
+      transition: opacity .28s ease;
+    }
+    @media (prefers-color-scheme: light) { #boot-splash { background: #F2F2F7; } }
+    @media (prefers-color-scheme: light) {
+      /* на светлом фоне золото теряется — берём тёмное золото */
+      .boot-title { color: #8a6d1f; }
+      .boot-bar > i { background: linear-gradient(90deg, #8a6d1f, #c8a84b); }
+    }
+    #boot-splash.boot-done { opacity: 0; pointer-events: none; }
+    .boot-mark { animation: bootPulse 1.8s ease-in-out infinite; }
+    .boot-title {
+      font: 800 15px/1 -apple-system, BlinkMacSystemFont, 'SF Pro Round', system-ui, sans-serif;
+      letter-spacing: 3.4px; color: #c8a84b;
+    }
+    .boot-bar { width: 96px; height: 3px; border-radius: 999px; background: rgba(128,128,128,.22); overflow: hidden; }
+    .boot-bar > i {
+      display: block; width: 40%; height: 100%; border-radius: 999px;
+      background: linear-gradient(90deg, #c8a84b, #ffd873);
+      animation: bootSlide 1.15s ease-in-out infinite;
+    }
+    @keyframes bootPulse { 0%,100% { transform: scale(1); opacity: 1 } 50% { transform: scale(.93); opacity: .72 } }
+    @keyframes bootSlide { 0% { transform: translateX(-110%) } 100% { transform: translateX(260%) } }
+    @media (prefers-reduced-motion: reduce) {
+      .boot-mark, .boot-bar > i { animation: none; }
+    }
+  </style>
+  <script>
+    /* Снимаем экран, когда React отрисовал приложение, либо по таймауту,
+       чтобы при сбое загрузки пользователь не смотрел на заглушку вечно
+       (дальше сработает штатный error-boundary приложения). */
+    (function () {
+      var done = false;
+      function hide() {
+        if (done) return;
+        var el = document.getElementById('boot-splash');
+        if (!el) { done = true; return; }
+        done = true;
+        el.classList.add('boot-done');
+        setTimeout(function () { try { el.remove(); } catch (e) {} }, 320);
+      }
+      var obs = new MutationObserver(function () {
+        var root = document.getElementById('root');
+        if (root && root.childElementCount > 0) { obs.disconnect(); hide(); }
+      });
+      obs.observe(document.documentElement, { childList: true, subtree: true });
+      setTimeout(hide, 12000);
+      window.addEventListener('load', function () { setTimeout(hide, 4000); });
+    })();
+  </script>
+  <div id="root"></div>  <!-- D-267: портал для модалок/шторок. Лежит ВНЕ #root, поэтому не наследует
+       transform/filter от анимированных контейнеров роутов (иначе position: fixed
+       внутри них уезжает за пределы экрана). -->
+  <div id="modal-root"></div>
+  <!-- Единый формат телефона по всей СРМ (в т.ч. мобильная): +7 (916) 061-48-09.
+       Файл копируется из public/assets/js/phone_mask.js шагом prebuild
+       (tools/sync-phone-mask.mjs) — единый источник истины. -->
+  <script src="/phone_mask.js"></script>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+</html>

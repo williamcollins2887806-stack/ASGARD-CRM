@@ -1,0 +1,240 @@
+{
+  "version": 3,
+  "generated_at": "2026-11-24T22:26:19.108Z",
+  "judge_min": 65,
+  "assets": [
+    {
+      "key": "characters/mimir-body",
+      "file": "characters/mimir-body.webp",
+      "score": 76,
+      "run": 1,
+      "sha256": "9b9a16dd1dba82d4",
+      "cost": 0
+    },
+    {
+      "key": "characters/mimir-neutral",
+      "file": "characters/mimir-neutral.webp",
+      "score": 75,
+      "run": 1,
+      "sha256": "8c1fac42ff7a90a8",
+      "cost": 15.2533070352
+    },
+    {
+      "key": "characters/mimir-proud",
+      "file": "characters/mimir-proud.webp",
+      "score": 78,
+      "run": 1,
+      "sha256": "b3f1d77d39173070",
+      "cost": 0
+    },
+    {
+      "key": "characters/mimir-stern",
+      "file": "characters/mimir-stern.webp",
+      "score": 75,
+      "run": 1,
+      "sha256": "c9e490d4d6396f2f",
+      "cost": 15.134424577792
+    },
+    {
+      "key": "characters/mimir-worried",
+      "file": "characters/mimir-worried.webp",
+      "score": 77,
+      "run": 1,
+      "sha256": "fda6b74c76d6e7bb",
+      "cost": 0
+    },
+    {
+      "key": "characters/volund-idle",
+      "file": "characters/volund-idle.webp",
+      "score": 73,
+      "run": 1,
+      "sha256": "b733969476a9795d",
+      "cost": 14.678758327999999
+    },
+    {
+      "key": "characters/volund-weld",
+      "file": "characters/volund-weld.webp",
+      "score": 70,
+      "run": 1,
+      "sha256": "4de9d49f269acccf",
+      "cost": 0
+    },
+    {
+      "key": "entry/far",
+      "file": "entry/far.webp",
+      "score": 84,
+      "run": 1,
+      "sha256": "01ece11e98aac46d",
+      "cost": 15.03309896192
+    },
+    {
+      "key": "entry/hero",
+      "file": "entry/hero.webp",
+      "score": 80,
+      "run": 1,
+      "sha256": "1caf98505c5b84be",
+      "cost": 0
+    },
+    {
+      "key": "entry/longship",
+      "file": "entry/longship.webp",
+      "score": 82,
+      "run": 1,
+      "sha256": "f85f1d52724d9746",
+      "cost": 14.96902289792
+    },
+    {
+      "key": "entry/platform",
+      "file": "entry/platform.webp",
+      "score": 70,
+      "run": 1,
+      "sha256": "6ca4f3743e0f95b9",
+      "cost": 0
+    },
+    {
+      "key": "entry/sea",
+      "file": "entry/sea.webp",
+      "score": 96,
+      "run": 1,
+      "sha256": "8d6a5857bf448b34",
+      "cost": 14.99572125792
+    },
+    {
+      "key": "entry/sky",
+      "file": "entry/sky.webp",
+      "score": 70,
+      "run": 1,
+      "sha256": "c9c44f83de411c1f",
+      "cost": 0
+    },
+    {
+      "key": "entry/torch",
+      "file": "entry/torch.webp",
+      "score": 98,
+      "run": 1,
+      "sha256": "c6bffa8b7de4c696",
+      "cost": 7.307341132
+    },
+    {
+      "key": "jobs/electrode",
+      "file": "jobs/electrode.webp",
+      "score": 85,
+      "run": 1,
+      "sha256": "7ad1e44d76dcf0d6",
+      "cost": 0
+    },
+    {
+      "key": "jobs/sparks-atlas",
+      "file": "jobs/sparks-atlas.webp",
+      "score": 70,
+      "run": 1,
+      "sha256": "6f9e4e16eddeb32a",
+      "cost": 0
+    },
+    {
+      "key": "jobs/temp-gauge",
+      "file": "jobs/temp-gauge.webp",
+      "score": 66,
+      "run": 1,
+      "sha256": "af9f63adb9710e8d",
+      "cost": 7.30670037136
+    },
+    {
+      "key": "jobs/torch",
+      "file": "jobs/torch.webp",
+      "score": 68,
+      "run": 2,
+      "sha256": "f4e62cef699532ff",
+      "cost": 7.28934643736
+    },
+    {
+      "key": "jobs/weld-bg",
+      "file": "jobs/weld-bg.webp",
+      "score": 80,
+      "run": 1,
+      "sha256": "9b17e145f91d36fc",
+      "cost": 0
+    },
+    {
+      "key": "jobs/weld-pipe",
+      "file": "jobs/weld-pipe.webp",
+      "score": 80,
+      "run": 1,
+      "sha256": "e0d864c082874fff",
+      "cost": 0
+    },
+    {
+      "key": "map/base",
+      "file": "map/base.webp",
+      "score": 70,
+      "run": 1,
+      "sha256": "fc1c5d36b1cf4c06",
+      "cost": 0
+    },
+    {
+      "key": "map/markers",
+      "file": "map/markers.webp",
+      "score": 98,
+      "run": 1,
+      "sha256": "d38d8a7aea41288f",
+      "cost": 7.34279655408
+    },
+    {
+      "key": "map/pipes",
+      "file": "map/pipes.webp",
+      "score": 98,
+      "run": 2,
+      "sha256": "79769c9d9e5f7cb6",
+      "cost": 7.31006436472
+    },
+    {
+      "key": "teasers/pumpjack",
+      "file": "teasers/pumpjack.webp",
+      "score": 85,
+      "run": 1,
+      "sha256": "9940c1c7b1b43a75",
+      "cost": 7.321331072640001
+    },
+    {
+      "key": "teasers/wash-tank",
+      "file": "teasers/wash-tank.webp",
+      "score": 85,
+      "run": 1,
+      "sha256": "7e0b5aa0366e9896",
+      "cost": 7.334733649360001
+    },
+    {
+      "key": "ui/chest",
+      "file": "ui/chest.webp",
+      "score": 70,
+      "run": 1,
+      "sha256": "0979e242a9ebe706",
+      "cost": 0
+    },
+    {
+      "key": "ui/chest-open",
+      "file": "ui/chest-open.webp",
+      "score": 96,
+      "run": 1,
+      "sha256": "47b1f77ac351fae0",
+      "cost": 7.31209344008
+    },
+    {
+      "key": "ui/ghost-hand",
+      "file": "ui/ghost-hand.webp",
+      "score": 80,
+      "run": 1,
+      "sha256": "7952c2096cdaca2c",
+      "cost": 0
+    },
+    {
+      "key": "ui/star",
+      "file": "ui/star.webp",
+      "score": 70,
+      "run": 1,
+      "sha256": "f93d42f7e116a00c",
+      "cost": 0
+    }
+  ],
+  "quarantine": []
+}

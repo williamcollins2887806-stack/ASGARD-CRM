@@ -1,0 +1,339 @@
+{
+ "checks": 15,
+ "fails": 4,
+ "res": [
+  {
+   "name": "блок «Объёмы работ» отрисован",
+   "ok": true,
+   "evidence": "строк: 9"
+  },
+  {
+   "name": "строки ведомости видны в режиме правки",
+   "ok": true,
+   "evidence": "строк 9"
+  },
+  {
+   "name": "строка не шире контейнера",
+   "ok": true,
+   "evidence": "row=1480 root=1518 scroll=1480"
+  },
+  {
+   "name": "страница без горизонтального скролла",
+   "ok": true,
+   "evidence": "doc=1600 client=1600"
+  },
+  {
+   "name": "подписи колонок видны",
+   "ok": true,
+   "evidence": "width=1480"
+  },
+  {
+   "name": "все поля строки имеют размер (ничего не схлопнуто)",
+   "ok": true,
+   "evidence": "скрыты: нет"
+  },
+  {
+   "name": "в списке единиц есть «трубки» и «циклы» (их требует справочник норм)",
+   "ok": false,
+   "evidence": "список: [\"\",\"м²\",\"м3\",\"м2\",\"п.м\",\"т\",\"шт\",\"кг\",\"компл\",\"Гкал\",\"апп.\",\"м\"]"
+  },
+  {
+   "name": "режим «часы» даёт поле ввода часов",
+   "ok": true,
+   "evidence": "{\"hasMh\":true,\"hint\":\"часы вписаны вручную\"}"
+  },
+  {
+   "name": "введённые 321 ч сохраняются в поле",
+   "ok": true,
+   "evidence": "поле=321"
+  },
+  {
+   "name": "ИТОГ «Трудоёмкость» пересчитался после ручного ввода",
+   "ok": false,
+   "evidence": "было: \"Позиций9Трудоёмкостьисполнители, без мастеров и ИТР—\" → стало: \"Позиций9Трудоёмкостьисполнители, без мастеров и ИТР—\" | подпись: часы вписаны вручную"
+  },
+  {
+   "name": "часы по «люди × дни» посчитаны (4×5×9,25≈185)",
+   "ok": true,
+   "evidence": "вывод часов: 185 | подпись: люди × дни: 4 × 5 × 9,25 ч"
+  },
+  {
+   "name": "ИТОГ «Трудоёмкость» пересчитался после «люди × дни»",
+   "ok": false,
+   "evidence": "итог: Позиций9Трудоёмкостьисполнители, без мастеров и ИТР321 чел·ч"
+  },
+  {
+   "name": "справочник категорий загружен в карточку",
+   "ok": true,
+   "evidence": "категорий: 14"
+  },
+  {
+   "name": "каждая услуга из списка считаема хотя бы в одной единице",
+   "ok": false,
+   "evidence": "14 не работают: avo/tubes — ни одна единица не дала часов; Укажите трубки (или секции × трубок/секц.) | boilers/complex — ни одна единица не дала часов; Укажите площадь, м² | pipelines/chem_ops — ни одна единица не дала часов; Укажите длину, м | pipelines/pickle — ни одна единица не дала часов; Укажите длину, м | pipelines/aspo — ни одна единица не дала часов; Укажите длину, м | pipelines/hydro — ни одна единица не дала часов; Укажите длину, м"
+  },
+  {
+   "name": "нет JS-ошибок в карточке",
+   "ok": true,
+   "evidence": ""
+  }
+ ],
+ "layout": {
+  "rootW": 1518,
+  "rowCount": 9,
+  "firstRowW": 1480,
+  "firstRowScrollW": 1480,
+  "capsW": 1480,
+  "capTracks": [
+   {
+    "t": "",
+    "x": 70,
+    "w": 28
+   },
+   {
+    "t": "Что делаем · вид работ ·",
+    "x": 108,
+    "w": 672
+   },
+   {
+    "t": "Часы",
+    "x": 790,
+    "w": 150
+   },
+   {
+    "t": "Сколько · единица",
+    "x": 950,
+    "w": 152
+   },
+   {
+    "t": "Загрязнение",
+    "x": 1112,
+    "w": 78
+   },
+   {
+    "t": "Когда (с — по)",
+    "x": 1200,
+    "w": 150
+   },
+   {
+    "t": "Чем работаем",
+    "x": 1360,
+    "w": 132
+   },
+   {
+    "t": "",
+    "x": 1502,
+    "w": 28
+   }
+  ],
+  "fields": [
+   {
+    "f": "name",
+    "tag": "input",
+    "x": 108,
+    "w": 672,
+    "h": 40,
+    "shown": true,
+    "clip": 184,
+    "val": "Разборная очистка пластинчатых"
+   },
+   {
+    "f": "category_code",
+    "tag": "select",
+    "x": 108,
+    "w": 333,
+    "h": 27,
+    "shown": true,
+    "clip": 0,
+    "val": "plates"
+   },
+   {
+    "f": "method_code",
+    "tag": "select",
+    "x": 447,
+    "w": 333,
+    "h": 27,
+    "shown": true,
+    "clip": 0,
+    "val": "hydro_dis"
+   },
+   {
+    "f": "labor_mode",
+    "tag": "select",
+    "x": 790,
+    "w": 150,
+    "h": 26,
+    "shown": true,
+    "clip": 0,
+    "val": "norm"
+   },
+   {
+    "f": "volume",
+    "tag": "input",
+    "x": 950,
+    "w": 71,
+    "h": 40,
+    "shown": true,
+    "clip": 0,
+    "val": "38.5"
+   },
+   {
+    "f": "unit",
+    "tag": "select",
+    "x": 1026,
+    "w": 62,
+    "h": 26,
+    "shown": true,
+    "clip": 0,
+    "val": "м²"
+   },
+   {
+    "f": "fouling",
+    "tag": "select",
+    "x": 1112,
+    "w": 78,
+    "h": 40,
+    "shown": true,
+    "clip": 0,
+    "val": "medium"
+   },
+   {
+    "f": "period_start",
+    "tag": "input",
+    "x": 1200,
+    "w": 67,
+    "h": 42,
+    "shown": true,
+    "clip": 0,
+    "val": ""
+   },
+   {
+    "f": "period_end",
+    "tag": "input",
+    "x": 1283,
+    "w": 67,
+    "h": 42,
+    "shown": true,
+    "clip": 0,
+    "val": ""
+   },
+   {
+    "f": "tech_equip",
+    "tag": "input",
+    "x": 1360,
+    "w": 132,
+    "h": 40,
+    "shown": true,
+    "clip": 482,
+    "val": "разборка пакета пластин, механ"
+   }
+  ],
+  "hoursOut": {
+   "text": "—",
+   "w": 150,
+   "h": 32
+  },
+  "foot": "Позиций9Трудоёмкостьисполнители, без мастеров и ИТР—",
+  "unitOptions": [
+   "",
+   "м²",
+   "м3",
+   "м2",
+   "п.м",
+   "т",
+   "шт",
+   "кг",
+   "компл",
+   "Гкал",
+   "апп.",
+   "м"
+  ],
+  "catOptions": [
+   "",
+   "avo",
+   "tubes",
+   "plates",
+   "boilers",
+   "vessels",
+   "pipelines",
+   "chem_circuits",
+   "towers_hvac",
+   "vent_sewer",
+   "mount",
+   "service",
+   "repair_weld",
+   "insulation",
+   "expert"
+  ],
+  "modeOptions": [
+   "по норме",
+   "люди × дни",
+   "часы"
+  ],
+  "pageScrollW": 1600,
+  "clientW": 1600
+ },
+ "jsErrors": [],
+ "netLog": [
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200",
+  "norm-preview → 200"
+ ]
+}

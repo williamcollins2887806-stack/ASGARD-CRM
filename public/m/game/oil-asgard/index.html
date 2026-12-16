@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <!-- user-scalable=no + maximum-scale=1: игра управляется тапами и жестами,
+       случайный зум ломает вёрстку и хит-тесты по качалкам -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a1a2b" />
+  <!-- PWA: игра живёт в своей области (/game/oil-asgard/), поэтому у неё
+       СВОЙ манифест. С манифестом приложения (/m/) браузер считал адрес игры
+       вне области и выходил из полноэкранного режима — появлялись панели. -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ASGARD OIL" />
+  <title>ASGARD OIL — двор ярла</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=2" />
+</head>
+<body>
+  <div id="aoRoot">
+    <canvas id="aoCanvas" aria-label="Нефтяной промысел"></canvas>
+  </div>
+
+  <!-- Сбой старта обязан быть видно. Раньше любая ошибка загрузки модуля
+       оставляла игрока с синим фоном #aoRoot без единого намёка, а причину
+       приходилось искать с ноутбука. Теперь показываем текст ошибки прямо
+       на экране — и на телефоне сразу понятно, что именно не загрузилось. -->
+  <script>
+    (function () {
+      var shown = false;
+      function fail(msg) {
+        if (shown) return;
+        shown = true;
+        try {
+          var box = document.createElement('div');
+          box.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;' +
+            'justify-content:center;padding:24px;background:#0a1a2b;color:#f4ead6;' +
+            'font-family:system-ui,-apple-system,sans-serif;text-align:center';
+          box.innerHTML = '<div style="max-width:420px">' +
+            '<div style="font-size:40px">🛢️</div>' +
+            '<h1 style="font-size:19px;margin:12px 0 8px">Промысел не загрузился</h1>' +
+            '<p style="opacity:.75;line-height:1.5;margin:0 0 16px;font-size:14px">' +
+            'Обновите страницу. Если не помогает — очистите данные сайта для asgard-crm.ru.</p>' +
+            '<div style="font-size:11px;opacity:.5;word-break:break-word">' +
+            String(msg || '').replace(/[<>&]/g, '') + '</div></div>';
+          document.body.appendChild(box);
+        } catch (e) { /* показать не смогли — молчим, чтобы не зациклиться */ }
+      }
+      window.addEventListener('error', function (e) {
+        fail(e && (e.message || (e.target && e.target.src) || ''));
+      }, true);
+      window.addEventListener('unhandledrejection', function (e) {
+        var r = e && e.reason;
+        fail(r && (r.message || r));
+      });
+      window.__aoFail = fail;
+    })();
+  </script>
+
+  <script type="module">
+    // ?v= у самих модулей игры. nginx/@fastify/static отдавали JS игры
+    // с immutable на 30 дней, а импорты шли без версии — браузер месяцами
+    // держал старый game.js/viking.js: правки «не доезжали», ярл рисовался
+    // кадром бригадира. Cache-bust по SHELL_VERSION закрывает это.
+    //
+    // ВАЖНО: только СТАТИЧЕСКИЙ import. Здесь стоял `await import(...)` на
+    // верхнем уровне модуля — top-level await требует Chrome 89 / iOS 15, и
+    // на более старых WebView (встроенные браузеры, старые Android) модуль
+    // падал синтаксической ошибкой целиком: HUD не рисовался, оставался
+    // синий фон #aoRoot. Версия ниже синхронизируется tools/sync_oil_version.py.
+    import { Game } from './js/game.js?v=20.28.1023';
+    import { Ui } from './js/ui.js?v=20.28.1023';
+
+    const game = new Game({
+      canvas: document.getElementById('aoCanvas'),
+      overlays: null,
+      store: window.localStorage,
+    });
+    const ui = new Ui({ root: document.getElementById('aoRoot'), game });
+    game.ui = ui;
+    ui.game = game;
+    game.start();
+
+    // Офлайн-кэш игры. Игра живёт внутри приложения (/m/game/oil-asgard/),
+    // поэтому регистрируем КОРНЕВОЙ /sw.js: он уже покрывает эту область и
+    // содержит ветку oilGameResponse (кэш оболочки игры).
+    // Отдельный sw.js игры здесь не сработал бы: два SW на одну страницу
+    // браузер не регистрирует, второй молча игнорируется.
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' })
+          .catch(() => { /* без офлайна игра всё равно работает */ });
+      });
+    }
+  </script>
+</body>
+</html>

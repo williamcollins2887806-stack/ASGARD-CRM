@@ -1,0 +1,58 @@
+{
+  "root": true,
+  "env": { "node": true, "es2022": true },
+  "parserOptions": { "ecmaVersion": 2022, "sourceType": "script" },
+  "plugins": ["security", "sonarjs"],
+  "extends": [
+    "eslint:recommended",
+    "plugin:security/recommended",
+    "plugin:sonarjs/recommended"
+  ],
+  "rules": {
+    "no-unused-vars": "warn",
+    "no-console": "off",
+    "no-empty": "warn",
+
+    "no-undef": "error",
+
+    "security/detect-object-injection": "warn",
+    "security/detect-non-literal-fs-filename": "warn",
+    "sonarjs/cognitive-complexity": ["warn", 25],
+    "sonarjs/no-duplicate-string": "off",
+
+    "no-useless-escape": "warn",
+    "sonarjs/no-nested-template-literals": "warn",
+    "sonarjs/no-collapsible-if": "warn",
+    "sonarjs/prefer-single-boolean-return": "warn",
+    "sonarjs/prefer-immediate-return": "warn",
+    "no-inner-declarations": "warn",
+    "sonarjs/no-all-duplicated-branches": "warn",
+    "sonarjs/no-duplicated-branches": "warn",
+    "no-control-regex": "warn",
+    "sonarjs/no-identical-functions": "warn",
+    "no-constant-condition": "warn",
+    "no-irregular-whitespace": "warn",
+    "sonarjs/no-gratuitous-expressions": "warn",
+    "sonarjs/no-unused-collection": "warn",
+    "sonarjs/no-extra-arguments": "warn",
+    "sonarjs/no-redundant-jump": "warn",
+    "sonarjs/max-switch-cases": "warn",
+    "sonarjs/no-collection-size-mischeck": "warn",
+    "sonarjs/no-redundant-boolean": "warn",
+    "sonarjs/no-identical-conditions": "warn",
+    "sonarjs/no-identical-expressions": "warn",
+    "sonarjs/no-small-switch": "warn",
+    "sonarjs/no-inverted-boolean-check": "warn"
+  },
+  "overrides": [
+    {
+      "files": ["tests/**/*.js", "tools/**/*.js", "scripts/**/*.js"],
+      "env": { "node": true, "es2022": true },
+      "rules": {
+        "no-undef": "warn",
+        "security/detect-object-injection": "off",
+        "security/detect-non-literal-fs-filename": "off"
+      }
+    }
+  ]
+}

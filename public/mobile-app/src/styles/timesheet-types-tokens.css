@@ -1,0 +1,76 @@
+/* ═══════════════════════════════════════════════════════════════════════
+ * Timesheet v2 — единые токены цветов для типов клеток (MOBILE).
+ *
+ * Зеркало `public/assets/css/timesheet-types-tokens.css` (агент 3).
+ * Используется TimesheetMobile.jsx для согласованности с vanilla/v2.
+ *
+ * ВАЖНО: vanilla/v2 ссылаются на --ok-bg/--info-bg/..., которых на мобиле
+ * нет; здесь привязка к мобильным переменным --green/--blue/--purple/...,
+ * сохраняя те же ключи --ts-day-bg/--ts-day-fg/...
+ * ═══════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* ☀️ Дневная смена */
+  --ts-day-bg:       color-mix(in srgb, var(--green) 14%, transparent);
+  --ts-day-fg:       var(--green);
+
+  /* 🌙 Ночная смена */
+  --ts-night-bg:     color-mix(in srgb, var(--blue) 14%, transparent);
+  --ts-night-fg:     var(--blue);
+
+  /* 📦 Склад */
+  --ts-warehouse-bg: color-mix(in srgb, var(--cyan) 14%, transparent);
+  --ts-warehouse-fg: var(--cyan);
+
+  /* 🏥 Медосмотр */
+  --ts-medical-bg:   color-mix(in srgb, var(--red-soft) 14%, transparent);
+  --ts-medical-fg:   var(--red-soft);
+
+  /* ✈️ Дорога */
+  --ts-travel-bg:    color-mix(in srgb, var(--orange) 14%, transparent);
+  --ts-travel-fg:    var(--orange);
+
+  /* ⏰ Ожидание — оранжевый (UX #13: серый = пустая клетка) */
+  --ts-waiting-bg:   color-mix(in srgb, var(--orange) 14%, transparent);
+  --ts-waiting-fg:   var(--orange);
+
+  /* 🚢 Корабль */
+  --ts-ship-bg:      color-mix(in srgb, var(--gold) 14%, transparent);
+  --ts-ship-fg:      var(--gold);
+
+  /* 🎓 Обучение */
+  --ts-training-bg:  color-mix(in srgb, var(--purple, #a855f7) 14%, transparent);
+  --ts-training-fg:  var(--purple, #a855f7);
+
+  /* 🚁 Вертолёт */
+  --ts-helicopter-bg: color-mix(in srgb, var(--cyan) 14%, transparent);
+  --ts-helicopter-fg: var(--cyan);
+
+  /* 🏢 Офис */
+  --ts-office-bg:    color-mix(in srgb, var(--green) 18%, transparent);
+  --ts-office-fg:    var(--green);
+
+  /* 🏠 Удалёнка */
+  --ts-remote-bg:    color-mix(in srgb, #FFC000 22%, transparent);
+  --ts-remote-fg:    #B8860B;
+
+  /* 🏖 Выходной */
+  --ts-dayoff-bg:    color-mix(in srgb, var(--text-tertiary) 14%, transparent);
+  --ts-dayoff-fg:    var(--text-tertiary);
+}
+
+/* Светлая тема — если переменные --green/--blue/... переопределены,
+ * автоматически пересчитается. Отдельных алиасов не требуется. */
+
+/* ── Светлая тема: цвета типов смен ────────────────────────────────────────
+   ПЕРЕОПРЕДЕЛЯЕМ. В светлой теме --orange (#ff8a00 = 2.12) и --cyan
+   (#00a7e6 = 2.45) не проходят WCAG на светлом фоне, а это иконка+подпись
+   типа смены 13px (Склад, Дорога, Ожидание, Вертолёт, Корабль).
+   Для светлой темы берём те же оттенки, но темнее. */
+.light {
+  --ts-travel-fg:    #B45309;   /* было --orange 2.12 → 4.52 */
+  --ts-waiting-fg:   #B45309;
+  --ts-warehouse-fg: #0E7490;   /* было --cyan 2.45 → 4.62 */
+  --ts-helicopter-fg:#0E7490;
+  --ts-ship-fg:      #8A5E0B;   /* золото текстом (--value-ink) */
+}

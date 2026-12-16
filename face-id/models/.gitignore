@@ -1,0 +1,15 @@
+# Бинарные веса моделей НЕ в git.
+#
+# Причина: R50 — 166 МБ, mbf — 13 МБ, buffalo_sc.zip — 14 МБ. GitHub-лимит
+# на файл 100 МБ, но даже без превышения такие файлы раздувают репозиторий
+# и делают клон долгим. Diff по бинарям бесполезен.
+#
+# Восстановление (см. face-id/README.md):
+#   curl -L -o models/buffalo_sc.zip \
+#     https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_sc.zip
+#   unzip models/buffalo_sc.zip -d models/
+#
+# Модели det_10g.onnx и w600k_r50.onnx уже были в git до этого правила —
+# их не трогаем, иначе сломается сборка у тех, кто уже склонировал.
+*.onnx
+*.zip

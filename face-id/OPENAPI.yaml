@@ -1,0 +1,760 @@
+openapi: 3.0.3
+info:
+  title: ASGARD Face Test Bench API
+  version: 1.1.0
+  description: |
+    Тестовый стенд биометрии. Реализует поведение из SPEC.md:
+    1:N идентификация, 1:1 верификация, журнал событий, идемпотентная синхронизация
+    офлайн-очереди по local_uuid.
+
+    Базовый URL за nginx: `https://asgard-crm.ru/face/api/v1`
+    (стенд защищён HTTP Basic; в продукте — токен устройства).
+
+servers:
+  - url: /face/api/v1
+    description: Через nginx стенда
+  - url: /
+    description: Прямой доступ к uvicorn (127.0.0.1:3301)
+
+tags:
+  - name: service
+  - name: employees
+  - name: recognition
+  - name: events
+  - name: admin
+  - name: lab
+    description: Образцы и оценка качества (обучение порога, разбор ошибок)
+
+paths:
+  /health:
+    get:
+      tags: [service]
+      summary: Состояние движка и счётчики
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  version: { type: string }
+                  model_id: { type: string }
+                  model_label: { type: string }
+                  dim: { type: integer }
+                  ort_threads: { type: integer }
+                  max_side: { type: integer }
+                  employees: { type: integer }
+                  embeddings: { type: integer }
+                  events: { type: integer }
+                  photo_ttl_days: { type: integer }
+                  models_available:
+                    type: array
+                    items: { type: string }
+                  samples:
+                    type: object
+                    properties:
+                      total: { type: integer }
+                      genuine: { type: integer }
+                      impostor: { type: integer }
+                  quality_gates:
+                    type: object
+                    properties:
+                      min_face_px: { type: integer }
+                      min_det_score: { type: number }
+                      min_sharpness: { type: number }
+                      min_brightness: { type: number }
+                      max_brightness: { type: number }
+                      max_yaw: { type: number }
+                      max_roll: { type: number }
+                  guide:
+                    type: object
+                    description: Схема подсказки (точки, фигуры, текст) для UI и планшета
+
+  /stats:
+    get:
+      tags: [service]
+      summary: Счётчики и текущие настройки
+      responses:
+        '200': { description: OK }
+
+  /employees:
+    get:
+      tags: [employees]
+      summary: Список сотрудников
+      parameters:
+        - in: query
+          name: include_deleted
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: { type: integer }
+                  employees:
+                    type: array
+                    items: { $ref: '#/components/schemas/Employee' }
+    post:
+      tags: [employees]
+      summary: Enroll — ФИО + согласие + 1–5 фото
+      description: |
+        Если лицо на кадре уверенно совпало с уже записанным сотрудником,
+        возвращается 409 со списком дублей. Повтор с force=true создаёт карточку
+        принудительно (только если это действительно разные люди).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [full_name, consent, photos]
+              properties:
+                full_name: { type: string }
+                position: { type: string }
+                department: { type: string }
+                tab_number: { type: string }
+                consent: { type: boolean, description: 'Согласие на биометрию обязательно' }
+                force: { type: boolean, default: false, description: 'Игнорировать проверку на дубль' }
+                photos:
+                  type: array
+                  items: { type: string, format: binary }
+                  description: До 5 кадров; каждый проходит гейты качества
+      responses:
+        '201':
+          description: Создан
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Employee'
+                  - type: object
+                    properties:
+                      added_embeddings: { type: integer }
+                      rejected:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            index: { type: integer }
+                            reasons:
+                              type: array
+                              items: { type: string }
+        '409':
+          description: Лицо уже записано (см. duplicates)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: object
+                    properties:
+                      message: { type: string }
+                      duplicates:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            employee_id: { type: string }
+                            name: { type: string, nullable: true }
+                            score: { type: number }
+        '422':
+          description: Ни один кадр не прошёл качество
+
+  /employees/sync:
+    get:
+      tags: [employees]
+      summary: Справочник для кэша планшета
+      parameters:
+        - in: query
+          name: since
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  since: { type: string, nullable: true }
+                  server_time: { type: string }
+                  count: { type: integer }
+                  employees:
+                    type: array
+                    items: { $ref: '#/components/schemas/Employee' }
+                  models:
+                    type: array
+                    items: { type: string }
+
+  /employees/{employee_id}:
+    get:
+      tags: [employees]
+      summary: Карточка сотрудника
+      parameters:
+        - $ref: '#/components/parameters/EmployeeId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Employee' }
+        '404': { description: Не найден }
+    delete:
+      tags: [employees]
+      summary: Удалить сотрудника и его эталоны
+      parameters:
+        - $ref: '#/components/parameters/EmployeeId'
+      responses:
+        '200': { description: Удалён }
+        '404': { description: Не найден }
+
+  /employees/{employee_id}/photos:
+    post:
+      tags: [employees]
+      summary: Дозаписать эталоны
+      description: |
+        Кадр проходит те же гейты качества, что и при первичной записи. Кадр,
+        уверенно принадлежащий другому сотруднику, не добавляется — попадает в
+        `conflicts` (защита от «двойников» в 1:N).
+      parameters:
+        - $ref: '#/components/parameters/EmployeeId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photos]
+              properties:
+                photos:
+                  type: array
+                  items: { type: string, format: binary }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  employee_id: { type: string }
+                  added_embeddings: { type: integer }
+                  rejected:
+                    type: array
+                    items: { type: object }
+                  conflicts:
+                    type: array
+                    description: Кадры, принадлежащие другим сотрудникам (не добавлены)
+                    items:
+                      type: object
+                      properties:
+                        index: { type: integer }
+                        employee_id: { type: string }
+                        name: { type: string, nullable: true }
+                        score: { type: number }
+                  note: { type: string }
+
+  /identify:
+    post:
+      tags: [recognition]
+      summary: Идентификация 1:N
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo: { type: string, format: binary }
+                save_event: { type: boolean, default: true }
+                device_id: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdentifyResult' }
+
+  /verify:
+    post:
+      tags: [recognition]
+      summary: Верификация 1:1 (выбранный сотрудник + фото)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [employee_id, photo]
+              properties:
+                employee_id: { type: string }
+                photo: { type: string, format: binary }
+                save_event: { type: boolean, default: true }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VerifyResult' }
+        '409':
+          description: У сотрудника нет эталонов нужной модели
+
+  /events:
+    get:
+      tags: [events]
+      summary: Журнал событий
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, default: 50, maximum: 500 }
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [LOCAL_MATCHED, PENDING_VERIFICATION, VERIFIED, MISMATCH, MANUAL_OVERRIDE, SYNC_ERROR, NO_FACE, AMBIGUOUS]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: { type: integer }
+                  events:
+                    type: array
+                    items: { $ref: '#/components/schemas/Event' }
+
+  /events/sync:
+    post:
+      tags: [events]
+      summary: Синхронизация офлайн-очереди (идемпотентно по local_uuid)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              properties:
+                events:
+                  type: array
+                  maxItems: 100
+                  items: { $ref: '#/components/schemas/SyncEventIn' }
+      responses:
+        '200':
+          description: Результат по каждому событию
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: { type: integer }
+                  results:
+                    type: array
+                    items: { $ref: '#/components/schemas/SyncEventOut' }
+
+  /events/{event_id}/override:
+    post:
+      tags: [events]
+      summary: Ручное подтверждение (MANUAL_OVERRIDE) с комментарием
+      parameters:
+        - in: path
+          name: event_id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note: { type: string, description: 'Текст; нестроковый комментарий отклоняется (400)' }
+      responses:
+        '200': { description: Обновлено }
+        '400': { description: Комментарий отсутствует или не является строкой }
+        '404': { description: Не найдено }
+
+  /events/{event_id}:
+    delete:
+      tags: [events]
+      summary: Удалить событие журнала (чистка тестовых прогонов / отзыв данных)
+      parameters:
+        - in: path
+          name: event_id
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Удалено }
+        '404': { description: Не найдено }
+
+  /admin/thresholds:
+    get:
+      tags: [admin]
+      summary: Текущие порог и отрыв
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  threshold: { type: number }
+                  margin: { type: number }
+                  photo_ttl_days: { type: integer }
+    put:
+      tags: [admin]
+      summary: Изменить порог / отрыв
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                threshold: { type: number, minimum: 0, maximum: 1 }
+                margin: { type: number, minimum: 0, maximum: 1 }
+      responses:
+        '200': { description: OK }
+
+  /admin/calibration:
+    get:
+      tags: [admin]
+      summary: Распределения score и подсказка порога
+      responses:
+        '200': { description: OK }
+
+  /admin/quality-gates:
+    put:
+      tags: [admin]
+      summary: Пороги приёма кадра (реально блокируют enroll и вердикт MATCH)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                min_face_px: { type: integer, minimum: 40, maximum: 1200 }
+                min_sharpness: { type: number, minimum: 0, maximum: 5000 }
+                min_det_score: { type: number, minimum: 0, maximum: 1 }
+                min_brightness: { type: number, minimum: 0, maximum: 255 }
+                max_brightness: { type: number, minimum: 0, maximum: 255 }
+                max_yaw: { type: number, minimum: 0, maximum: 90 }
+                max_roll: { type: number, minimum: 0, maximum: 90 }
+      responses:
+        '200': { description: OK }
+        '422': { description: Недопустимое сочетание (min_brightness ≥ max_brightness) }
+
+  /scan/preview:
+    post:
+      tags: [recognition]
+      summary: Живая подсказка — детекция, качество, ориентиры (без эмбеддинга и записи)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo: { type: string, format: binary }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detected: { type: boolean }
+                  faces_count: { type: integer }
+                  quality: { $ref: '#/components/schemas/Quality' }
+                  landmarks:
+                    type: object
+                    description: Нормализованные (0..1) точки кадра — овал, глаза, нос, рот, уши
+                  timings:
+                    type: object
+                    additionalProperties: { type: number }
+
+  /lab/samples:
+    get:
+      tags: [lab]
+      summary: Образцы для обучения
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, default: 100, maximum: 500 }
+        - in: query
+          name: employee_id
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: { type: integer }
+                  samples: { type: array, items: { type: object } }
+                  counts:
+                    type: object
+                    properties:
+                      total: { type: integer }
+                      genuine: { type: integer }
+                      impostor: { type: integer }
+    post:
+      tags: [lab]
+      summary: Добавить образцы (employee_id пустой → «чужой»)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photos]
+              properties:
+                employee_id: { type: string, nullable: true }
+                label: { type: string }
+                source: { type: string, default: lab }
+                photos:
+                  type: array
+                  maxItems: 20
+                  items: { type: string, format: binary }
+      responses:
+        '201': { description: Добавлено }
+        '404': { description: Сотрудник не найден }
+
+  /lab/samples/{sample_id}:
+    delete:
+      tags: [lab]
+      summary: Удалить образец
+      parameters:
+        - in: path
+          name: sample_id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Удалён }
+        '404': { description: Не найден }
+
+  /lab/samples/{sample_id}/promote:
+    post:
+      tags: [lab]
+      summary: Взять образец в эталоны
+      description: |
+        Отклоняется (409), если образец снят другой моделью, кадр не прошёл гейты
+        качества или сотрудник удалён.
+      parameters:
+        - in: path
+          name: sample_id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: OK }
+        '400': { description: Образец не привязан к сотруднику }
+        '409': { description: Модель не совпадает / качество / сотрудник удалён }
+
+  /lab/report:
+    get:
+      tags: [lab]
+      summary: Оценка качества работы (FAR/FRR/EER, рекомендация, проблемные кадры)
+      description: |
+        Leave-one-out по кадру и вектору. `current` считается по top1 (боевое решение),
+        `sweep` — по own; рекомендация ограничена окном порога 0.30..0.70 и отрыва
+        0.02..0.12, при малой выборке в notes прямо сказано, что данных мало.
+      responses:
+        '200': { description: OK }
+
+  /lab/report/apply:
+    post:
+      tags: [lab]
+      summary: Применить рекомендованный порог (с валидацией диапазона)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                threshold: { type: number, minimum: 0, maximum: 1 }
+                margin: { type: number, minimum: 0, maximum: 1 }
+      responses:
+        '200': { description: Применено }
+        '409': { description: Нет рекомендации (мало данных) }
+        '422': { description: Значение вне диапазона }
+
+  /admin/purge-photos:
+    post:
+      tags: [admin]
+      summary: Удалить фото старше TTL
+      responses:
+        '200': { description: OK }
+
+components:
+  parameters:
+    EmployeeId:
+      in: path
+      name: employee_id
+      required: true
+      schema: { type: string }
+
+  schemas:
+    Employee:
+      type: object
+      properties:
+        id: { type: string }
+        full_name: { type: string }
+        position: { type: string, nullable: true }
+        department: { type: string, nullable: true }
+        tab_number: { type: string, nullable: true }
+        status: { type: string }
+        model_id: { type: string }
+        consent_at: { type: string, nullable: true }
+        version: { type: integer }
+        created_at: { type: string }
+        updated_at: { type: string }
+        embeddings: { type: integer }
+
+    Quality:
+      type: object
+      properties:
+        ok: { type: boolean }
+        checks:
+          type: object
+          additionalProperties: { type: boolean }
+        reasons:
+          type: array
+          items: { type: string }
+        metrics:
+          type: object
+          additionalProperties: { type: number }
+
+    Candidate:
+      type: object
+      properties:
+        employee_id: { type: string }
+        score: { type: number }
+        name: { type: string, nullable: true }
+
+    IdentifyResult:
+      type: object
+      properties:
+        model_id: { type: string }
+        decision:
+          type: string
+          enum: [MATCH, AMBIGUOUS, NO_MATCH, NO_FACE]
+        reason: { type: string }
+        top1: { type: number, nullable: true }
+        top2: { type: number, nullable: true }
+        margin: { type: number, nullable: true }
+        threshold: { type: number, nullable: true }
+        required_margin: { type: number, nullable: true }
+        candidates:
+          type: array
+          items: { $ref: '#/components/schemas/Candidate' }
+        quality: { $ref: '#/components/schemas/Quality' }
+        faces_count: { type: integer }
+        timings:
+          type: object
+          additionalProperties: { type: number }
+        event_id: { type: string, nullable: true }
+        image_sha: { type: string, nullable: true }
+        landmarks:
+          type: object
+          description: Нормализованные (0..1) точки лица для подсказки на экране
+
+    VerifyResult:
+      type: object
+      properties:
+        model_id: { type: string }
+        decision:
+          type: string
+          enum: [MATCH, NO_MATCH, NO_FACE]
+        status:
+          type: string
+          description: |
+            Статус события. При совпавшей личности, но кадре, не прошедшем гейты качества,
+            decision=MATCH и status=PENDING_VERIFICATION (нужен повторный кадр) — это не MISMATCH.
+          enum: [VERIFIED, PENDING_VERIFICATION, MISMATCH, NO_FACE]
+        reason: { type: string }
+        score: { type: number, nullable: true }
+        threshold: { type: number, nullable: true }
+        employee_id: { type: string, nullable: true }
+        employee_name: { type: string, nullable: true }
+        quality: { $ref: '#/components/schemas/Quality' }
+        landmarks:
+          type: object
+          description: Нормализованные (0..1) точки лица для подсказки на экране
+        timings:
+          type: object
+          additionalProperties: { type: number }
+        event_id: { type: string, nullable: true }
+
+    Event:
+      type: object
+      properties:
+        id: { type: string }
+        local_uuid: { type: string, nullable: true }
+        employee_id: { type: string, nullable: true }
+        mode: { type: string }
+        status:
+          type: string
+          enum: [LOCAL_MATCHED, PENDING_VERIFICATION, VERIFIED, MISMATCH, MANUAL_OVERRIDE, SYNC_ERROR, NO_FACE, AMBIGUOUS]
+        decision: { type: string, nullable: true }
+        local_score: { type: number, nullable: true }
+        server_score: { type: number, nullable: true }
+        margin: { type: number, nullable: true }
+        top_candidates:
+          type: array
+          items: { $ref: '#/components/schemas/Candidate' }
+        device_id: { type: string, nullable: true }
+        client_time: { type: string, nullable: true }
+        server_time: { type: string }
+        image_sha: { type: string, nullable: true }
+        actor: { type: string, nullable: true }
+        reason: { type: string, nullable: true }
+        timings:
+          type: object
+          additionalProperties: { type: number }
+        review_note: { type: string, nullable: true }
+        reviewed_by: { type: string, nullable: true }
+        reviewed_at: { type: string, nullable: true }
+
+    SyncEventIn:
+      type: object
+      required: [local_uuid]
+      properties:
+        local_uuid: { type: string }
+        employee_id: { type: string, nullable: true }
+        mode: { type: string, default: manual }
+        status: { type: string, nullable: true }
+        device_id: { type: string, nullable: true }
+        client_time: { type: string, nullable: true }
+        image_sha: { type: string, nullable: true }
+        local_score: { type: number, nullable: true }
+        margin: { type: number, nullable: true }
+        candidates:
+          type: array
+          items: { type: object }
+        reason: { type: string, nullable: true }
+        actor: { type: string, nullable: true }
+
+    SyncEventOut:
+      type: object
+      properties:
+        local_uuid: { type: string }
+        event_id: { type: string, nullable: true }
+        status: { type: string }
+        decision: { type: string, nullable: true }
+        server_score: { type: number, nullable: true }
+        duplicate: { type: boolean }
+        reason: { type: string, nullable: true }

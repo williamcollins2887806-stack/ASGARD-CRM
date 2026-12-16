@@ -1,0 +1,4 @@
+карточка #2138: is_final=true analysis_finalized_at=Sat Nov 07 2026 03:23:17 GMT+0300 (Moscow Standard Time) owner=3474
+ДО «Показать ещё»: {"rows":0,"cards":150,"addBtn":0,"foot":0,"captions":0,"more":1,"metrics":"685 позиц.0 согласовано","sub":"что разобрал Мимир по документам","firstCardStatus":"проверено"}
+ПОСЛЕ «Показать ещё»: {"rows":300,"cards":0,"addBtn":1,"foot":1,"captions":1,"more":1,"metrics":"685 позиц.0 согласовано","sub":"можно править: изменить, удалить или добавить строку","firstCardStatus":""}
+поле объёма после «Показать ещё»: {"editable":true,"disabled":false,"readOnly":false}

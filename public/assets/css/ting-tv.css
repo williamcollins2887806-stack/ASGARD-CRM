@@ -1,0 +1,743 @@
+/* ASGARD Ting TV — Android TV / D-pad shell (Переговорка)
+   10-foot UI for ~50" @ 1080p–4K, sofa ~2–3 m.
+   Lobby MUST fit 1080px height (body overflow:hidden). */
+:root {
+  --ttv-bg: #0a0c10;
+  --ttv-panel: rgba(16, 20, 28, 0.92);
+  --ttv-line: rgba(255, 255, 255, 0.12);
+  --ttv-gold: #c8a84e;
+  --ttv-gold-glow: rgba(200, 168, 78, 0.55);
+  --ttv-danger: #e8475a;
+  --ttv-t1: #f4f6f8;
+  --ttv-t2: rgba(244, 246, 248, 0.72);
+  --ttv-focus: 0 0 0 4px #0a0c10, 0 0 0 8px var(--ttv-gold);
+  --ttv-radius: 22px;
+  --ttv-dock: 84px;
+}
+
+html, body.ting-tv {
+  margin: 0;
+  min-height: 100%;
+  height: 100%;
+  background: radial-gradient(1200px 700px at 50% -10%, rgba(200, 168, 78, 0.12), transparent 55%),
+    linear-gradient(165deg, #0d1118 0%, #07090d 55%, #050608 100%);
+  color: var(--ttv-t1);
+  font-family: "Manrope", system-ui, sans-serif;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ting-tv * { box-sizing: border-box; }
+.ting-tv .hidden { display: none !important; }
+
+.ttv-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* B3/overscan: у части ТВ 3–5% кадра обрезается по краям.
+     env(safe-area-inset-*) в WebView ТВ обычно 0, поэтому даём гарантированный запас. */
+  padding: max(clamp(16px, 2.2vh, 40px), env(safe-area-inset-top, 0px) + 24px)
+           max(clamp(24px, 4vw, 64px), env(safe-area-inset-right, 0px) + 32px)
+           max(clamp(16px, 2.2vh, 40px), env(safe-area-inset-bottom, 0px) + 24px)
+           max(clamp(24px, 4vw, 64px), env(safe-area-inset-left, 0px) + 32px);
+}
+
+.ttv-card {
+  width: min(1180px, 94vw);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  background: var(--ttv-panel);
+  border: 1px solid var(--ttv-line);
+  border-radius: 28px;
+  padding: clamp(22px, 2.8vh, 40px) clamp(28px, 3vw, 48px);
+  /* backdrop-filter убран: размытие области под карточкой пересчитывается
+     на каждый кадр, если под ней играет видео. На ТВ это самый дорогой
+     эффект. Плотный фон даёт тот же вид без работы на кадр. */
+  background: rgba(12, 14, 18, 0.96);
+  box-shadow: none;
+}
+
+.ttv-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: clamp(12px, 1.8vh, 24px);
+}
+.ttv-brand-left { display: flex; align-items: center; gap: 16px; }
+.ttv-logo-mark {
+  width: 56px; height: 56px; border-radius: 16px;
+  display: grid; place-items: center;
+  background: linear-gradient(145deg, #1a1f2a, #0e1218);
+  border: 1px solid rgba(200, 168, 78, 0.35);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.ttv-logo-mark svg { width: 34px; height: 34px; }
+.ttv-brand strong { display: block; font-size: clamp(24px, 2.2vw, 32px); letter-spacing: 0.02em; }
+.ttv-brand span { color: var(--ttv-t2); font-size: clamp(15px, 1.2vw, 18px); }
+.ttv-chip {
+  font-size: 14px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  padding: 10px 16px; border-radius: 999px;
+  border: 1px solid rgba(200, 168, 78, 0.45);
+  color: var(--ttv-gold); background: rgba(200, 168, 78, 0.1);
+}
+
+.ttv-h1 {
+  margin: 0 0 6px;
+  font-size: clamp(30px, 3.2vw, 44px);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+.ttv-muted {
+  margin: 0;
+  color: var(--ttv-t2);
+  font-size: clamp(17px, 1.35vw, 22px);
+  line-height: 1.4;
+}
+
+.ttv-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: clamp(18px, 2vw, 32px);
+  margin-top: clamp(14px, 2vh, 26px);
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .ttv-grid { grid-template-columns: 1fr; }
+}
+
+.ttv-field-label {
+  display: block;
+  margin: 0 0 6px;
+  color: var(--ttv-t2);
+  font-size: clamp(15px, 1.15vw, 18px);
+  font-weight: 650;
+}
+.ttv-field {
+  width: 100%;
+  height: clamp(56px, 6.2vh, 72px);
+  border-radius: 14px;
+  border: 1px solid var(--ttv-line);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--ttv-t1);
+  font-size: clamp(22px, 1.8vw, 28px);
+  padding: 0 18px;
+  outline: none;
+  margin-bottom: clamp(10px, 1.2vh, 16px);
+}
+.ttv-field:focus,
+.ttv-btn:focus,
+.ttv-dock-btn:focus,
+.ttv-settings-btn:focus,
+.ttv-field:focus-visible,
+.ttv-btn:focus-visible,
+.ttv-dock-btn:focus-visible {
+  box-shadow: var(--ttv-focus);
+  border-color: var(--ttv-gold);
+  outline: none;
+}
+
+.ttv-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: clamp(56px, 6.2vh, 72px);
+  min-width: 200px;
+  padding: 0 32px;
+  border-radius: 16px;
+  border: 1px solid transparent;
+  font-size: clamp(18px, 1.5vw, 24px);
+  font-weight: 700;
+  cursor: pointer;
+  color: #111;
+  background: linear-gradient(180deg, #e0c36a, var(--ttv-gold));
+}
+.ttv-btn:disabled { opacity: 0.45; cursor: default; }
+.ttv-btn.ghost {
+  background: transparent; color: var(--ttv-t1);
+  border-color: var(--ttv-line);
+}
+.ttv-btn.danger {
+  background: linear-gradient(180deg, #f0717f, var(--ttv-danger));
+  color: #fff;
+}
+.ttv-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 4px; }
+
+.ttv-qr-wrap {
+  text-align: center;
+  padding: clamp(12px, 1.4vh, 18px);
+  border-radius: 18px;
+  border: 1px solid var(--ttv-line);
+  background: rgba(255, 255, 255, 0.03);
+  /* не даём колонке QR раздувать карточку и обрезаться снизу */
+  align-self: start;
+  max-width: 280px;
+  justify-self: center;
+  overflow: hidden;
+}
+.ttv-qr-wrap img {
+  display: block;
+  width: min(200px, 18vw);
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 12px;
+  background: #fff;
+  object-fit: contain;
+}
+.ttv-qr-wrap p {
+  margin: 10px 0 0;
+  font-size: clamp(13px, 1.05vw, 16px);
+  color: var(--ttv-t2);
+  word-break: break-all;
+  line-height: 1.3;
+  max-height: 2.6em;
+  overflow: hidden;
+}
+
+.ttv-preview {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  max-height: min(160px, 18vh);
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--ttv-line);
+  background: #000;
+  margin-bottom: 10px;
+}
+.ttv-preview video {
+  width: 100%; height: 100%; object-fit: cover;
+  background: #000;
+  position: relative;
+  z-index: 1;
+}
+/* «ЗС» больше не на весь кадр поверх мик/камеры — кружок по центру выше дока */
+.ttv-preview .ttv-avatar {
+  position: absolute;
+  left: 50%; top: 42%;
+  transform: translate(-50%, -50%);
+  width: clamp(72px, 8vw, 96px);
+  height: clamp(72px, 8vw, 96px);
+  border-radius: 50%;
+  display: grid; place-items: center;
+  font-size: clamp(22px, 2.4vw, 32px); font-weight: 750;
+  background: linear-gradient(145deg, #1a2230, #0c1018);
+  color: var(--ttv-gold);
+  border: 2px solid rgba(200, 168, 78, 0.35);
+  z-index: 1;
+  pointer-events: none;
+}
+.ttv-pre-dock {
+  position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+  display: flex; gap: 12px;
+  z-index: 5;
+}
+.ttv-pre-dock .ttv-dock-btn {
+  width: 56px; height: 56px;
+  background: rgba(12, 16, 24, 0.88);
+  border: 1px solid rgba(255,255,255,.18);
+}
+.ttv-pre-dock .ttv-dock-btn svg { width: 24px; height: 24px; }
+
+/* Выбор устройств кнопками — native <select> на Android TV с пультом не открывается */
+.ttv-dev-row {
+  display: flex; gap: 10px; align-items: stretch; margin: 0 0 10px;
+}
+.ttv-dev-cycle {
+  flex: 1 1 auto;
+  min-height: 52px;
+  border-radius: 14px;
+  border: 1px solid var(--ttv-line);
+  background: rgba(8, 10, 14, 0.85);
+  color: var(--ttv-t1);
+  font: 600 16px/1.2 "Manrope", system-ui, sans-serif;
+  padding: 10px 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.ttv-dev-cycle:focus {
+  outline: none;
+  box-shadow: var(--ttv-focus);
+  border-color: var(--ttv-gold);
+}
+.ttv-dev-cycle small {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ttv-t2);
+}
+.ttv-hall-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(200, 168, 78, 0.12);
+  border: 1px solid rgba(200, 168, 78, 0.35);
+  color: var(--ttv-gold);
+  font: 700 15px/1 "Manrope", system-ui, sans-serif;
+}
+.ttv-qr-wrap img:not([src]),
+.ttv-qr-wrap img[src=""],
+.ttv-qr-wrap img.hidden,
+.ttv-qr-ph.hidden,
+.ttv-qr-ph[hidden] {
+  display: none !important;
+}
+.ttv-qr-ph {
+  width: min(200px, 18vw);
+  height: min(200px, 18vw);
+  margin: 0 auto;
+  border-radius: 16px;
+  border: 1px dashed var(--ttv-line);
+  display: grid; place-items: center;
+  color: var(--ttv-t2);
+  font-size: 15px;
+  text-align: center;
+  padding: 16px;
+}
+
+.ttv-msg {
+  min-height: 22px; margin-top: 8px;
+  color: #ffb4b8; font-size: clamp(15px, 1.2vw, 18px);
+}
+.ttv-msg.ok { color: #8dffb0; }
+
+/* Room — inset from TV overscan; rounded frame (not edge-to-edge) */
+.ttv-room {
+  position: fixed;
+  top: max(20px, 2.2vh, env(safe-area-inset-top, 0px));
+  right: max(28px, 2.8vw, env(safe-area-inset-right, 0px));
+  bottom: max(36px, 4vh, env(safe-area-inset-bottom, 0px));
+  left: max(28px, 2.8vw, env(safe-area-inset-left, 0px));
+  /* Одна область: сцена занимает ВСЁ место, а док и шапка лежат поверх
+     картинки. Раньше doc забирал ~110px высоты снизу, сцена становилась
+     «сплющенной» (2.7–3.1:1 вместо 16:9) — это и было «узко». */
+  display: block;
+  background: #050608;
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.ttv-room-top {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 20px 8px;
+  z-index: 10;
+  /* Мягкая подложка, чтобы текст читался на любой картинке. */
+  background: linear-gradient(180deg, rgba(3, 4, 6, .82) 0%, rgba(3, 4, 6, .45) 60%, transparent 100%);
+  pointer-events: none;
+}
+.ttv-room-top > * { pointer-events: auto; }
+.ttv-room-title { display: flex; align-items: center; gap: 14px; }
+.ttv-room-title strong { font-size: clamp(20px, 1.6vw, 26px); }
+/* Диагностика: фактическое разрешение публикации, видно с дивана. */
+.ttv-diag {
+  align-self: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .45);
+  border: 1px solid rgba(255, 255, 255, .14);
+  color: var(--ttv-t2);
+  font: 700 13px/1 var(--ttv-font, system-ui, sans-serif);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .02em;
+}
+.ttv-diag:empty { display: none; }
+.ttv-room-title .ttv-muted { font-size: clamp(15px, 1.2vw, 18px); font-variant-numeric: tabular-nums; }
+.ttv-stage-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  /* Верх — под шапку (60px), низ — под док (96px), чтобы док лежал ПОВЕРХ
+     картинки, а не отнимал у неё высоту. */
+  padding: 60px 16px 96px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.ttv-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  position: relative;
+  /* Flex, а не grid: плитка должна занимать максимум места, сохраняя 16:9.
+     Grid с place-items:center + width:100% схлопывал её до 7×4 px. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  container-type: size;
+}
+.ttv-stage > .ttv-tile {
+  /* Наибольший 16:9, который влезает: по высоте сцены, ограничен шириной. */
+  aspect-ratio: 16 / 9;
+  height: 100%;
+  width: auto;
+  flex: 0 0 auto;
+  max-width: 100%;
+  min-height: 0;
+  margin: 0 auto;
+}
+/* Hall modes: wait / spot / share — main fills stage */
+.ttv-stage.hall,
+.ttv-stage.hall-wait,
+.ttv-stage.hall-spot,
+.ttv-stage.hall-spot-rail,
+.ttv-stage.hall-share {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ttv-stage.hall > .ttv-tile.is-main,
+.ttv-stage.hall-wait > .ttv-tile.is-main,
+.ttv-stage.hall-spot > .ttv-tile.is-main,
+.ttv-stage.hall-spot-rail > .ttv-tile.is-main,
+.ttv-stage.hall-share > .ttv-tile.is-main {
+  /* Главный кадр: высота — вся сцена, ширина считается из 16:9 и ограничена
+     шириной сцены. Раньше inset:0 + aspect-ratio:auto давали 2.07:1. */
+  position: relative;
+  inset: auto;
+  height: 100%;
+  width: auto;
+  flex: 0 0 auto;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  z-index: 1;
+  border-radius: 20px;
+}
+.ttv-stage.hall-g3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 10px;
+}
+.ttv-stage.hall-g4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 10px;
+}
+.ttv-stage.hall-g5 {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 8px;
+}
+/* Второй блок (раньше стоял ниже) удалён: он перебивал 16:9 кадра,
+   ставя absolute/inset:0/aspect-ratio:auto → картинка 2.07:1. */
+.ttv-stage.hall-share > .ttv-tile.is-share-main video {
+  object-fit: contain;
+  background: #000;
+}
+/* Два участника: плитки в ряд, каждая 16:9, сумма влезает в сцену.
+   Правила контейнера не было вообще: .ttv-stage.hall-dual наследовал flex от
+   .ttv-stage.hall, плитки шли в строку без ограничения ширины, и вторая
+   уезжала за правый край (замер: overflow +633px при 1920px). */
+.ttv-stage.hall-dual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  overflow: hidden;
+}
+.ttv-stage.hall-dual > .ttv-tile.is-gallery {
+  position: relative;
+  /* Галерея: держим 16:9 и НЕ растягиваем по ширине ячейки.
+     Раньше width:100% + height:auto давали плитку выше ячейки: грид её
+     подрезал, а object-fit:cover добивал кадр — отсюда «как в масштабе».
+     Теперь ширина задана явно (половина сцены минус зазор), а высота
+     считается из aspect-ratio — иначе max-width ломает соотношение. */
+  aspect-ratio: 16 / 9;
+  width: calc(50% - 6px);
+  height: auto;
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 18px;
+}
+/* Пропорция ячейки решает, чем ограничивать плитку.
+   g3: ячейка 2.1:1 (шире кадра) — ограничивает ВЫСОТА, иначе плитка выше строки.
+   g4/g5: ячейка 1.57:1 (уже кадра) — ограничивает ШИРИНА, иначе плитка шире
+   ячейки, и max-width ломает 16:9 (было 1.568 и 1.247). */
+.ttv-stage.hall-g3 > .ttv-tile.is-gallery {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 14px;
+}
+.ttv-stage.hall-g4 > .ttv-tile.is-gallery,
+.ttv-stage.hall-g5 > .ttv-tile.is-gallery {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 14px;
+}
+.ttv-stage > .ttv-tile.is-self-pip,
+.ttv-tile.is-self-pip {
+  position: absolute !important;
+  right: 20px;
+  /* Выше dock, пока панель видна (T-TV-01). */
+  bottom: calc(var(--ttv-dock, 84px) + 20px);
+  width: clamp(120px, 12vw, 200px);
+  aspect-ratio: 16 / 9;
+  height: auto;
+  max-height: 20vh;
+  z-index: 6;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  border-radius: 14px;
+}
+.ttv-room:has(.ttv-dock.is-idle) .ttv-tile.is-self-pip {
+  bottom: 18px;
+}
+.ttv-stage.hall > .ttv-tile.is-main video,
+.ttv-stage.hall > .ttv-tile.is-main .ttv-av-fallback,
+.ttv-stage.hall-wait > .ttv-tile.is-main video,
+.ttv-stage.hall-wait > .ttv-tile.is-main .ttv-av-fallback,
+.ttv-stage.hall-spot > .ttv-tile.is-main video,
+.ttv-stage.hall-spot > .ttv-tile.is-main .ttv-av-fallback,
+.ttv-stage.hall-spot-rail > .ttv-tile.is-main video,
+.ttv-stage.hall-spot-rail > .ttv-tile.is-main .ttv-av-fallback,
+.ttv-stage.hall-share > .ttv-tile.is-main video,
+.ttv-stage.hall-share > .ttv-tile.is-main .ttv-av-fallback {
+  position: absolute;
+  inset: 0;
+}
+.ttv-tile video.is-cam-off {
+  opacity: 0;
+  pointer-events: none;
+}
+/* Rail: equal flex tiles, NO scroll on TV */
+.ttv-filmstrip {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 10px;
+  overflow: hidden;
+  padding-top: 10px;
+  height: clamp(96px, 14vh, 140px);
+  align-items: stretch;
+}
+.ttv-filmstrip.hidden { display: none !important; }
+.ttv-filmstrip .ttv-tile.is-rail,
+.ttv-filmstrip .ttv-tile.ttv-overflow {
+  flex: 1 1 0;
+  min-width: 0;
+  aspect-ratio: auto;
+  height: 100%;
+  border-radius: 14px;
+}
+.ttv-filmstrip .ttv-tile.is-parked {
+  display: none !important;
+}
+.ttv-tile.ttv-overflow {
+  border: 2px solid rgba(200, 168, 78, 0.35);
+  background: linear-gradient(145deg, #1a2230, #0c1018);
+}
+.ttv-tile.ttv-overflow .ttv-av-fallback {
+  font-size: clamp(28px, 2.4vw, 40px);
+}
+
+.ttv-tile {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  background: #11151c;
+  aspect-ratio: 16 / 9;
+  min-height: 0;
+}
+.ttv-tile.is-speaking {
+  border-color: var(--ttv-gold);
+  /* Без box-shadow: тень вокруг плитки перерисовывается на каждом кадре
+     видео. Рамка справляется с той же задачей бесплатно. */
+}
+.ttv-stage.hall-wait::after {
+  content: 'Ожидание участников';
+  position: absolute;
+  left: 50%;
+  bottom: max(28px, 4vh);
+  transform: translateX(-50%);
+  z-index: 4;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: clamp(15px, 1.2vw, 18px);
+  font-weight: 650;
+  color: var(--ttv-t2);
+  pointer-events: none;
+}
+.ttv-tile video {
+  /* contain, а не cover: камера телефона/4:3 не должна обрезать лицо.
+     Плитка уже держит 16:9, поэтому для 16:9-камер разницы нет. */
+  width: 100%; height: 100%; object-fit: contain; background: #000;
+  pointer-events: none;
+}
+.ttv-tile video::-webkit-media-controls { display: none !important; }
+.ttv-tile .ttv-lbl {
+  position: absolute; left: 12px; bottom: 12px;
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 14px; border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: clamp(15px, 1.2vw, 18px);
+  font-weight: 650;
+  max-width: calc(100% - 24px);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ttv-tile .ttv-av-fallback {
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  font-size: clamp(40px, 3.5vw, 56px); font-weight: 750; color: var(--ttv-gold);
+  background: linear-gradient(145deg, #1a2230, #0c1018);
+}
+
+.ttv-dock {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  display: flex; justify-content: center;
+  /* Док лежит поверх сцены: картинка получает всю высоту. */
+  padding: 12px 20px max(20px, 2.4vh);
+  z-index: 8;
+  /* Плавное появление/уход с пульта: док не перекрывает картинку постоянно */
+  transition: opacity .32s cubic-bezier(.22,.61,.36,1),
+              transform .32s cubic-bezier(.22,.61,.36,1);
+  will-change: opacity, transform;
+}
+/* Автоскрытие через 10 с бездействия (10-foot UI, как на ТВ-приставках). */
+.ttv-dock.is-idle {
+  opacity: 0;
+  transform: translateY(28px);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ttv-dock { transition: none; }
+}
+.ttv-dock-inner {
+  display: flex; gap: 16px; align-items: center;
+  padding: 14px 22px;
+  border-radius: 999px;
+  background: rgba(12, 14, 18, 0.96);
+  border: 1px solid var(--ttv-line);
+  /* backdrop-filter убран: док висит над сценой, и размытие пересчитывалось
+     на каждый кадр видео под ним. */
+}
+.ttv-dock-btn {
+  width: var(--ttv-dock); height: var(--ttv-dock);
+  border-radius: 50%;
+  border: 1px solid var(--ttv-line);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ttv-t1);
+  display: grid; place-items: center;
+  cursor: pointer;
+}
+.ttv-dock-btn svg { width: 32px; height: 32px; }
+.ttv-dock-btn.active {
+  border-color: rgba(200, 168, 78, 0.55);
+  background: rgba(200, 168, 78, 0.16);
+  color: var(--ttv-gold);
+}
+.ttv-dock-btn.off { opacity: 0.75; }
+.ttv-dock-btn.danger {
+  background: var(--ttv-danger); border-color: transparent; color: #fff;
+}
+
+.ttv-people {
+  position: absolute; right: 28px; top: 8px; bottom: 8px;
+  width: min(380px, 34vw);
+  background: rgba(10, 12, 16, 0.94);
+  border: 1px solid var(--ttv-line);
+  border-radius: 18px;
+  padding: 16px;
+  z-index: 8;
+  overflow: auto;
+}
+.ttv-people h3 { margin: 0 0 12px; font-size: 20px; }
+.ttv-people-item {
+  padding: 14px 12px; border-radius: 12px;
+  border: 1px solid transparent;
+  font-size: 17px;
+}
+.ttv-people-item.is-speaking {
+  border-color: rgba(200, 168, 78, 0.45);
+  background: rgba(200, 168, 78, 0.08);
+}
+
+.ttv-audio-unlock {
+  position: absolute;
+  left: 50%;
+  bottom: max(110px, 14vh);
+  transform: translateX(-50%);
+  z-index: 20;
+  min-height: 56px;
+  padding: 14px 28px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.ttv-audio-unlock.hidden { display: none !important; }
+
+.ttv-toast {
+  position: fixed; left: 50%; bottom: 130px; transform: translateX(-50%);
+  z-index: 40;
+  padding: 16px 24px; border-radius: 14px;
+  background: rgba(0, 0, 0, 0.78); color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: clamp(16px, 1.3vw, 20px); font-weight: 650;
+  max-width: 70vw; text-align: center;
+}
+.ttv-toast.hidden { display: none !important; }
+
+.ttv-settings {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ttv-line);
+}
+.ttv-settings-btn {
+  background: transparent; border: 1px dashed var(--ttv-line);
+  color: var(--ttv-t2); border-radius: 12px;
+  padding: 12px 16px;
+  font-size: clamp(15px, 1.15vw, 18px);
+  cursor: pointer;
+}
+
+.ttv-wait-pulse {
+  width: 96px; height: 96px; margin: 0 auto 18px;
+  border-radius: 24px;
+  display: grid; place-items: center;
+  border: 1px solid rgba(200, 168, 78, 0.4);
+  animation: none;
+}
+@keyframes ttvPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(200, 168, 78, 0.35); }
+  50% { box-shadow: 0 0 0 18px rgba(200, 168, 78, 0); }
+}
+
+/* 1080p sofa: keep lobby one screen, enlarge controls */
+@media (min-width: 1280px) and (max-height: 1200px) {
+  .ttv-preview { max-height: 180px; }
+  .ttv-settings select.ttv-field { height: 52px; font-size: 18px; }
+}
+
+/* 4K / very wide TV reported as large CSS viewport */
+@media (min-width: 2560px) {
+  .ttv-card { width: min(1600px, 88vw); }
+  .ttv-dock { --ttv-dock: 96px; }
+}

@@ -1,0 +1,406 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<Document ProgramVersion="15.2.4.53070" Generator="GrandSmeta" DocumentType="{2B0470FD-477C-4359-9F34-EEBE36B7D340}" GrandSmetaSign="FHAAAAM7OziAiw+Dn7/Du7CDv8O7l6vLo8O7i4O3o5SJvchQ7OEM4NUUxOUVERDEzODk0OTY0QTBCN0NFOTNGMUFDNDM=">
+  <Properties LocNum="5-1-13Р Инв.№088647/0004" RegNum="40091749" Object="Линия связи кабельная на участке от ОРС-1 до ПБ КС-1" Constr="Магистральный газопровод Бованенково - Ухта. III нитка" Description="ПРОЧИЕ МТР ПОСТАВКИ ПОДРЯДЧИКА (КЛС3)"/>
+  <GsDocSignatures>
+    <Item Caption="Основание" ID="100" Value="0441.043.Р.8/1/1.0004.КЛС.111.41403.000-КЛС3.СО6 (изм. 0) инв.108399/0004"/>
+    <Item Caption="Составил" ID="300" Value="С.В. Шабунина"/>
+    <Item Caption="Проверил" ID="310" Value="С.В. Губарев"/>
+    <Item Caption="Смета составлена в ценах по состоянию на:" ID="102" Value="01.01.2025"/>
+    <Item Caption="Шифр затрат" ID="121" Value="121"/>
+    <Item Caption="Журнал" ID="124" Value="0441.043.Р.8/1/1.0004.КЛС.111.41403.000-СМ3"/>
+  </GsDocSignatures>
+  <RegionalK Options="Percent Base"/>
+  <TerZoneK Caption="Территориальная поправка к базе 2001г" Options="Base PzAll EmAll"/>
+  <WinterCatalog WinterMode="None" WinterLinkMode="Table">
+    <CommonWinterK/>
+  </WinterCatalog>
+  <RegionInfo RegionName="Госстрой" Zone84ID="1" Zone01ID="1" AdmRegionZone="25.259"/>
+  <FRSN_Info>
+    <Overhd_Info BaseType="GSN" BaseName="Методика по разработке и применению нормативов накладных расходов при определении сметной стоимости строительства, реконструкции, капитального ремонта, сноса объектов капитального строительства. Утверждена приказом Минстроя России от 21 декабря 2020 г. № 812/пр. Внесены изменения приказом Минстроя России от 02.09.2021 г. № 636/пр. Внесены изменения приказом Минстроя России от 26.07.2022 г. № 611/пр." RegNumber="377" RegDate="16.04.2021" OrderDetails="Приказы Минстроя России № 812/пр от 21.12.2020, № 636/пр от 02.09.2021, № 611/пр от 26.07.2022"/>
+    <Profit_Info BaseType="GSN" BaseName="Методика по разработке и применению нормативов сметной прибыли при определении сметной стоимости строительства, реконструкции, капитального ремонта, сноса объектов капитального строительства. Утверждена приказом Минстроя России от 11 декабря 2020 г. № 774/пр. Внесены изменения приказом Минстроя России от 22.04.2022 г. № 317/пр." RegNumber="376" RegDate="16.04.2021" OrderDetails="Приказы Минстроя России № 774/пр от 11.12.2020, № 317/пр от 22.04.2022"/>
+  </FRSN_Info>
+  <Parameters Options="AddZatr ZpmByTz 2020Mode SeparateFot MultPosK 2022Mode 2020NoRound 2022AuxMatK" Mode2020Order="2025" BasePrices="2001" BaseCalcVrs="Vr2001" TzDigits="2" BlockRoundMode="Smart" MultKPosCalcMode="UseTotalMult" TempZone="1" TsnTempZone="1" MatDigits="4" MatRoundMode="None" PosKDigits="7" ItogOptions="SeparateVrs IgnoreZeroQty IgnoreZeroPrice" FirstItogItem="K" ItogExpandTo="Default" PropsConfigName="НС. Ресурсный метод расчета(Методики 421(в ред.557, 55 и 30), 812(в ред.636 и 611), 774(в ред.317))">
+    <CommonNK ActiveItems="Vk Ck Mk"/>
+    <CommonPK ActiveItems="Vk Ck Mk"/>
+    <MtsnNPZpm/>
+    <Numbering Mode="Sequential" Options="Auto"/>
+  </Parameters>
+  <Indexes IndexesMode="None" IndexesLinkMode="Default"/>
+  <AddZatrats>
+    <AddZatrGlava Glava="8"/>
+    <AddZatrGlava Glava="9"/>
+    <AddZatrGlava Glava="10"/>
+    <AddZatrGlava Glava="11"/>
+    <AddZatrGlava Glava="12"/>
+    <AddZatrGlava Glava="13"/>
+    <AddZatrGlava Glava="14"/>
+    <AddZatrGlava Glava="15"/>
+  </AddZatrats>
+  <OsInfo OSChapter="1" LinkType="RS">
+    <CCChapter Cons="5" Rec="5" Road="5"/>
+  </OsInfo>
+  <CennikAutoLoad Enabled="True" MatchFields="Code" Fields="PriceBase PriceCurr" Groups="Tzr Tzm Mch Mat" SubGroups="Standart Positions" Options="IgnoreCodePrefix" PriceTypes="PriceBase PriceCurr">
+    <DocLink GrandLinks="grand://File/C%3A/Users/SShabunina/Documents/%D0%93%D1%80%D0%B0%D0%BD%D0%B4-%D0%A1%D0%BC%D0%B5%D1%82%D0%B0/%D0%9C%D0%BE%D0%B8%20%D0%B1%D0%B0%D0%B7%D1%8B/25.259.xml" Link="grand://file/c%3a/users/sshabunina/documents/%d0%93%d1%80%d0%b0%d0%bd%d0%b4-%d0%a1%d0%bc%d0%b5%d1%82%d0%b0/%d0%9c%d0%be%d0%b8%20%d0%b1%d0%b0%d0%b7%d1%8b/25.259.xml" Caption="Выбран один документ"/>
+  </CennikAutoLoad>
+  <VidRab_Catalog>
+    <Vids_Rab Type="Виды работ 2001г" CatFile="ВР Методика 2020 и 636 и 317 и 611">
+      <VidRab_Group Caption="Прочие работы" ID="15">
+        <Vid_Rab Caption="Отдельные виды затрат, относимые на стоимость прочих работ" ID="2955" OsColumn="П" Category="OtherRelated" NaclMask="ФОТ" PlanMask="ФОТ"/>
+      </VidRab_Group>
+      <VidRab_Group Caption="Монтажные работы" ID="10003">
+        <Vid_Rab Caption="Материалы для монтажных работ" ID="10092" OsColumn="М" Category="Mounting" NaclMask="ФОТ" PlanMask="ФОТ"/>
+      </VidRab_Group>
+      <VidRab_Group Caption="Оборудование" ID="1021">
+        <Vid_Rab Caption="Оборудование" ID="10087" OsColumn="О" Category="Equipment" NaclMask="ФОТ" PlanMask="ФОТ"/>
+      </VidRab_Group>
+      <VidRab_Group Caption="Общестроительные работы" ID="0">
+        <Vid_Rab Caption="Материалы для строительных работ" ID="10091" Category="Construction" NaclMask="ФОТ" PlanMask="ФОТ"/>
+      </VidRab_Group>
+      <VidRab_Group Caption="Сантехнические работы" ID="4">
+        <Vid_Rab Caption="Материалы" ID="2950" NaclMask="ФОТ" PlanMask="ФОТ"/>
+      </VidRab_Group>
+    </Vids_Rab>
+    <Vids_Rab Type="Виды работ 1984г"/>
+  </VidRab_Catalog>
+  <Chapters>
+    <Chapter Caption="ПРОЧИЕ МТР ПОСТАВКИ ПОДРЯДЧИКА" SysID="1">
+      <Position Caption="Муфта с ЗН ПЭ 100 ГАЗ/ВОДА 110 SDR 11 PN 10/16 ТУ 22.21.29-048-73011750-2021" Number="1" Code="С113-272859-С" Units="шт." SysID="1" PriceLevel="Curr" Comment="ЕС МТР: 1224814.361ГК4723768#Autodocs:272859" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,7">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="2046" Comment="ЕС МТР: 1224814.361" Ws="2046"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="8184"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Анкерное крепление для опознавательных столбов 110712-00169" Number="2" Code="С113-260652-С" Units="шт." SysID="2" PriceLevel="Curr" Comment="ЕС МТР: 1359994.838ГК4285850#Autodocs:260652" Quantity="60" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,2">
+        <Quantity Fx="=60" Result="60"/>
+        <PriceCurr MT="80,36" Comment="ЕС МТР: 1359994.838" Ws="83,26"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="4821,6"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Лента сигнальная 40мм 500м 100мкм (Я) &quot;Осторожно! Оптический кабель&quot; Кат № 120808-00021 ЛСО-40" Number="3" Code="С113-127426-С" Units="рул" SysID="3" PriceLevel="Curr" Comment="ЕС МТР: 1521702.229ГК4385935#Autodocs:127426" Quantity="22" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="13,7">
+        <Quantity Fx="=22" Result="22"/>
+        <PriceCurr MT="481,98" Comment="ЕС МТР: 1521702.229" Ws="481,98"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="10603,56"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Столбик опознавательный для подземных кабельных линий связи СОС (h=2200) 110501-00004" Number="4" Code="С113-260613-С" Units="шт." SysID="4" PriceLevel="Curr" Comment="ЕС МТР: 1359994.1493ГК4238162#Autodocs:260613" Quantity="60" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="1,54">
+        <Quantity Fx="=60" Result="60"/>
+        <PriceCurr MT="967,23" Comment="ЕС МТР: 1359994.1493" Ws="1033"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="58033,8"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Табличка металлическая односторонняя, 300х400х0,8мм 110501-00009" Number="5" Code="25.1.06.03-0000-0007" Units="шт." SysID="5" PriceLevel="Curr" Comment="ГК4396827#Autodocs:260609" Quantity="60" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="1,31">
+        <Quantity Fx="=60" Result="60"/>
+        <PriceCurr MT="487,05" Comment="ССЦ 2025 зона 159 северные районы отпускные цены (ЭММ без учета ЗПМ)" Ws="487,05"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="29223"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Адаптер ввода труб 50 мм, арт. 110611-00011 ССД-Пайп ТУ 22.21.21-082-27564371-2017" Number="6" Code="С113-515434-С" Units="шт." SysID="6" PriceLevel="Curr" Comment="ЕС МТР: 1359994.6690ГК4841355#Autodocs:515434" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,05">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="178,42" Comment="ЕС МТР: 1359994.6690" Ws="190,54"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="713,68"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Адаптер ввода труб ССД-Пайп 110 мм, 110611-00032 ТУ 22.21.21-082-27564371-2017" Number="7" Code="С113-432712-С" Units="шт." SysID="7" PriceLevel="Curr" Comment="ЕС МТР: 1359994.6694ГК4517836#Autodocs:432712" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,22">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="305" Comment="ЕС МТР: 1359994.6694" Ws="305"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="1220"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Адаптер герметичного ввода 110 мм 110804-06927" Number="8" Code="С113-307893-С" Units="шт." SysID="8" PriceLevel="Curr" Comment="Заявка ЕС МТР: 286342ГК4558988#Autodocs:307893" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,135">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="1716,6" Comment="Заявка ЕС МТР: 286342 от 26.09.2024" Ws="1833,33"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="6866,4"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Адаптер герметичного ввода 50 мм арт.110804-06924" Number="9" Code="С113-515438-С" Units="шт." SysID="9" PriceLevel="Curr" Comment="Заявка ЕС МТР: 437721ГК4841875#Autodocs:515438" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,052">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="360,82" Comment="Заявка ЕС МТР: 437721 от 10.12.2025" Ws="385,35"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="1443,28"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Камера оптическая трубопроводная, КОТ-2-ССД арт. 110104-00034 ТУ 22.29.29-085-27564371-2017" Number="10" Code="С1649-285319" Units="шт." SysID="10" PriceLevel="Curr" Comment="ЕС МТР: 1359994.481ГК4559903#Autodocs:285319" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="33">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="18491,67" Comment="ЕС МТР: 1359994.481" Ws="18491,67"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="73966,68"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Комплект якорного крепления, арт. 110301-01779 КОТ-2-ССД" Number="11" Code="С113-475254-С" Units="шт." SysID="11" PriceLevel="Curr" Comment="Заявка ЕС МТР: 323955ГК91133812#Autodocs:475254" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="3,3">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="1618,57" Comment="Заявка ЕС МТР: 323955 от 26.12.2024" Ws="1618,57"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="6474,28"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Маркер 3М шаровой интеллектуальный программируемый с внутренней памятью для линий связи 7000006161 Scotchmark™. 1421-XR/iD, ТУ 78-8130-8841-2" Number="12" Code="С1659-87234" Units="шт." SysID="12" PriceLevel="Curr" Comment="ЕС МТР: 1665844.29ГК4822045#Autodocs:87234" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,35">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="4558,38" Comment="ЕС МТР: 1665844.29" Ws="4558,38"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="18233,52"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Муфта соединительная резьбовая 110 мм для трубы ССД-Пайп OD=110 мм, 110611-00029 ССД-Пайп ТУ 22.21.21-082-27564371 – 2017" Number="13" Code="С113-432695-С" Units="шт." SysID="13" PriceLevel="Curr" Comment="ЕС МТР: 1224845.2296ГК4259272#Autodocs:432695" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,18">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="284,51" Comment="ЕС МТР: 1224845.2296" Ws="303,85"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="1138,04"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Муфта соединительная резьбовая 50 мм, арт 110611-00008 ССД-Пайп ТУ 22.21.21-082-27564371-2017" Number="14" Code="С113-515431-С" Units="шт." SysID="14" PriceLevel="Curr" Comment="ЕС МТР: 1224845.2101ГКZ1182719#Autodocs:515431" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,02">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="101,26" Comment="ЕС МТР: 1224845.2101" Ws="108,14"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="405,04"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Переходник ССД-Пайп на гладкую трубу 110 мм арт.110611-00070 ТУ 22.21.21-082-27564371-2017" Number="15" Code="С113-513134-С" Units="шт." SysID="15" PriceLevel="Curr" Comment="Заявка ЕС МТР: 434639ГК4836240#Autodocs:513134" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,31">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="694,76" Comment="Заявка ЕС МТР: 434639 от 25.11.2025" Ws="742"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="2779,04"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Плита 1,4х1,4 анкерная колодца связи (В15), арт. 110402-00066 ПАКС ТУ 23.61.12-083-27564371-2017" Number="16" Code="С113-475253-С" Units="шт." SysID="16" PriceLevel="Curr" Comment="ЕС МТР: 1585521.108ГК4561588#Autodocs:475253" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="720">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="5675,46" Comment="ЕС МТР: 1585521.108" Ws="5675,46"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="22701,84"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Трубка термоусаживаемая ССД ТУТ 115/34-1500 Номенклатурный № 120604-00005" Number="17" Code="С113-272999-С" Units="шт." SysID="17" PriceLevel="Curr" Comment="ЕС МТР: 134499N.1714ГК92333026#Autodocs:272999" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,83">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="2005,62" Comment="ЕС МТР: 134499N.1714" Ws="2142"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="8022,48"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Трубка термоусаживаемая ССД ТУТ 33/8-1500 Номенкл.№ 120601-00009" Number="18" Code="С113-119238-С" Units="шт." SysID="18" PriceLevel="Curr" Comment="ЕС МТР: 134499N.1553ГК3947540#Autodocs:119238" Quantity="6" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,05">
+        <Quantity Fx="=6" Result="6"/>
+        <PriceCurr MT="539" Comment="ЕС МТР: 134499N.1553" Ws="575,66"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="3234"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Трубка термоусаживаемая, арт. 120602-00008 ССД ТУТ 65/19-1500 ТУ 95 1613-01" Number="19" Code="С113-374878-С" Units="шт." SysID="19" PriceLevel="Curr" Comment="ЕС МТР: 134499N.1637ГК3963777#Autodocs:374878" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,49">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="1152,6" Comment="ЕС МТР: 134499N.1637" Ws="1152,6"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="4610,4"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Комплект №5 для ввода ОК (МТОК-М6, Б1, В2) ССД Кат. №130106-00065 ТУ 27.33.13-058-27564371-2021" Number="20" Code="С113-312984-С" Units="шт." SysID="20" PriceLevel="Curr" Comment="ЕС МТР: 1359965.25ГК4836858#Autodocs:312984" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,92">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="8670,15" Comment="ЕС МТР: 1359965.25" Ws="8670,15"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="34680,6"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Комплект герметика место 2 (для муфт МПЗ и МЧЗ). 120808-00085 ТУ 27.33.13-058-27564371-2021" Number="21" Code="С113-313243-С" Units="шт." SysID="21" PriceLevel="Curr" Comment="ЕС МТР: 1359994.1374ГК4730187#Autodocs:313243" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,87">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="1243,92" Comment="ЕС МТР: 1359994.1374" Ws="1243,92"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="4975,68"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Комплект для вывода 1 провода ГПП из круглого патрубка ССД МТОК-Б1, В2, В3, К6, М6, ББ арт. 130106-00035" Number="22" Code="С113-285457-С" Units="шт." SysID="22" PriceLevel="Curr" Comment="ЕС МТР: 1359994.2163ГК98050244#Autodocs:285457" Quantity="8" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,07">
+        <Quantity Fx="=8" Result="8"/>
+        <PriceCurr MT="388,63" Comment="ЕС МТР: 1359994.2163" Ws="388,63"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="3109,04"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Комплект провода заземления 4м ССД 130104-00008 ТУ 27.33.13-058-27564371-2021" Number="23" Code="С113-312987-С" Units="шт." SysID="23" PriceLevel="Curr" Comment="ЕС МТР: 134499H.23ГК90376811#Autodocs:312987" Quantity="8" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,4">
+        <Quantity Fx="=8" Result="8"/>
+        <PriceCurr MT="1783,22" Comment="ЕС МТР: 134499H.23" Ws="1783,22"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="14265,76"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Муфта чугунная защитная МЧЗ ССД Кат. №130104-00034 27.33.13-058-27564371-2021" Number="24" Code="С113-314057-С" Units="шт." SysID="24" PriceLevel="Curr" Comment="ЕС МТР: 1359901.2759ГК4723377#Autodocs:314057" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="23">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="10382,72" Comment="ЕС МТР: 1359901.2759" Ws="10382,72"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="41530,88"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Муфта, арт. 130103-00045 МТОК-В2/216-1КТ3645-К ССД ТУ 27.33.13-058-27564371-2021" Number="25" Code="С113-312985-С" Units="шт." SysID="25" PriceLevel="Curr" Comment="ЕС МТР: 1359901.2774ГК4836605#Autodocs:312985" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="2,13">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="5555,76" Comment="ЕС МТР: 1359901.2774" Ws="5555,76"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="22223,04"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Трубка термоусаживаемая ТУТ 12/3-1500, Номенкл.№ 120602-00011 ССД ТТ-02(БП-7.04.01)" Number="26" Code="С113-514376-С" Units="шт." SysID="26" PriceLevel="Curr" Comment="ЕС МТР: 134499N.1807ГК4838338#Autodocs:514376" Quantity="8" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="0,07">
+        <Quantity Fx="=8" Result="8"/>
+        <PriceCurr MT="398,53" Comment="ЕС МТР: 134499N.1807" Ws="425,63"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="3188,24"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Полоса стальная горячекатаная оцинкованная 40x4 СТ3 ГОСТ 103-2006" Number="27" Code="08.3.07.01-0000-0011" Units="т" SysID="27" PriceLevel="Curr" Comment="ГКZ236875#Autodocs:67947" Quantity="40*0,00126" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="1000">
+        <Quantity Fx="=40*0,00126" Result="0,0504"/>
+        <PriceCurr MT="74948,81" Comment="ССЦ 2025 зона 159 северные районы отпускные цены (ЭММ без учета ЗПМ) (ЕС МТР: 1090855.263)" Ws="74948,81"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="3777,42"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Пункт контрольно-измерительный КИП.ЭФС.2.1.6-0 ТУ 3435-005-57060080-2012" Number="28" Code="С16410-95992" Units="шт." SysID="28" PriceLevel="Curr" Comment="ЕС МТР: 1347017.2404ГК4634299#Autodocs:95992" Quantity="4" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="11,5">
+        <Quantity Fx="=4" Result="4"/>
+        <PriceCurr MT="17732,72" Comment="ЕС МТР: 1347017.2404" Ws="18938,54"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="70930,88"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+      <Position Caption="Уголок В-50х50х5 ГОСТ 8509-93/Ст3сп5 ГОСТ 535-2005" Number="29" Code="59.1.08.03-0754-0001" Units="т" SysID="29" PriceLevel="Curr" Comment="ГК2044630#Autodocs:31391" Quantity="30*0,00377" Index8401Code="0" PzSync="Yes" Vr2001="10092" GroupId="0" Mass="1000">
+        <Quantity Fx="=30*0,00377" Result="0,1131"/>
+        <PriceCurr MT="41981,06" Comment="ССЦ 2025 зона 159 северные районы отпускные цены (ЭММ без учета ЗПМ) (ЕС МТР: 1090854.1785)" Ws="41981,06"/>
+        <Itog>
+          <ItogRes>
+            <Itog>
+              <Itog Caption="Всего по позиции" DataType="TotalWithNP" TotalCurr="4748,06"/>
+            </Itog>
+          </ItogRes>
+        </Itog>
+      </Position>
+    </Chapter>
+  </Chapters>
+  <ReportOptions Options="Grouping SeparateZakPodr" Kk="1" RangingGroups="Mch Mat">
+    <RangingRates Mch="20" Mat="20"/>
+  </ReportOptions>
+  <Itog>
+    <ItogRes>
+      <Itog Caption="ВСЕГО по смете" DataType="SmetaTotal" PZ="466104,24">
+        <Itog Caption="Итого прямые затраты (справочно)" DataType="PZ" PZ="466104,24">
+          <Itog Caption="в том числе:"/>
+          <Itog Caption="Материалы" DataType="MAT" PZ="466104,24"/>
+        </Itog>
+        <Itog Caption="Монтажные работы" DataType="OS_Mount" PZ="466104,24">
+          <Itog Caption="в том числе:"/>
+          <Itog Caption="материалы" DataType="MAT" PZ="466104,24"/>
+        </Itog>
+        <Itog Caption="ВСЕГО по смете" PZ="466104,24"/>
+      </Itog>
+    </ItogRes>
+  </Itog>
+</Document>

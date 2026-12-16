@@ -1,0 +1,942 @@
+﻿/*
+ * Дополнения к стилям планшета.
+ *
+ * ВАЖНО: это НЕ перерисовка. Всё, что было в утверждённом рендере (kiosk-*,
+ * tm-*, карточки, тайлы, модалки), берётся из tablet.css дословно.
+ * Здесь только то, чего в рендере не было вовсе:
+ *   .tm-form, .tm-field     — поля ввода логина/пароля
+ *   .tm-tile*               — плитки меню
+ *   .tm-roster*             — Дружина списком
+ *   .tm-ts*                 — таблица табеля
+ *   .tm-reason*             — выбор причины ухода
+ *   .tm-close-*             — экран повторной проверки
+ *   .tm-qr-*                — сканер (в рендере была только статичная рамка)
+ *   .kiosk__video           — превью камеры (в рендере камеры не было)
+ *   .tm-alco*               — экран алкотеста
+ *   .tm-result*             — итог отметки
+ *   .tm-boot                — загрузка
+ *
+ * Палитра и типографика — ТОЛЬКО через переменные. Хардкод цветов в правилах
+ * запрещён: он ломает тему и тёмный режим. Значения, которых нет в tokens.css,
+ * объявлены один раз в :root ниже.
+ */
+
+/* ── собственные токены дополнений ──────────────────────────────────────
+ *
+ * В рендере этих оттенков нет: там не было ни камеры, ни QR-рамки, ни
+ * индикатора записи. Подставлять «похожий» цвет из палитры — значит уехать
+ * от утверждённого вида, поэтому объявляем явно.
+ */
+:root {
+  --tm-cam-1: #050a14;
+  --tm-cam-2: #0e1a2e;
+  --tm-cam-3: #1e4d8c;
+  --tm-rec: #ff4d4d;
+  --tm-scan-beam: #7fd3ff;
+  --tm-toast-bg: #14202e;
+  --tm-ok-soft: #e8f6ee;
+}
+
+/* ── корневой каркас приложения ──────────────────────────────────────────
+ *
+ * Рендер рассчитывал, что .kiosk лежит внутри полноэкранной страницы:
+ * у него height: 100% от родителя. В React-приложении такого родителя нет,
+ * и без явной высоты kiosk схлопывается по содержимому (проверено: занимал
+ * 493 px при экране 1200 px). Это не правка стилей рендера — это задание
+ * контекста, который в рендере обеспечивала сама страница.
+ */
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+#root > .kiosk {
+  flex: 1;
+  min-height: 100vh;
+  height: auto;
+}
+
+#root > .tm-page {
+  flex: 1;
+}
+
+/* ── анимация входа ──────────────────────────────────────────────────────
+ *
+ * В рендере .kiosk__panel имеет opacity: 0 и появляется только после
+ * добавления класса .is-enter (это делал app.js через requestAnimationFrame).
+ * В React такого кода нет, и панель оставалась НЕВИДИМОЙ — проверено в
+ * браузере: opacity: 0 при видимых размерах.
+ *
+ * Поэтому анимация входа запускается сама, без класса: она короткая
+ * (280 мс) и повторяется при монтировании экрана, как в оригинале.
+ * Кривая и смещение — ровно из рендера, не «похожие».
+ */
+.kiosk__panel {
+  opacity: 1;
+  transform: none;
+  animation: step-enter 280ms var(--ease, cubic-bezier(.2,.8,.2,1)) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kiosk__panel { animation: none; }
+}
+
+/* ── каркас страницы ─────────────────────────────────────────────────── */
+
+.tm-page {
+  padding: 24px 32px;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  background: var(--bg, #f6f8fb);
+  color: var(--ink, #14202e);
+}
+
+.tm-page--center {
+  align-items: center;
+  justify-content: center;
+}
+
+.tm-page--wide { padding: 20px 28px; }
+
+.tm-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.tm-page-head h1 {
+  margin: 2px 0 0;
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+.tm-kicker {
+  font-size: 12px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink-2, #5b6b7d);
+  font-weight: 600;
+}
+
+.tm-muted { color: var(--ink-2, #5b6b7d); }
+.tm-grow, .grow { flex: 1; }
+
+.tm-instruction {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-2, #43535f);
+  margin: 0;
+}
+
+.tm-note {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-3, #7a8894);
+  margin: 4px 0 0;
+}
+
+.tm-note--warn { color: var(--warn-ink, #a2610a); }
+
+.tm-error {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--danger-soft, #fdecec);
+  color: var(--danger-ink, #a51f1f);
+  font-size: 13px;
+  line-height: 1.45;
+  border-left: 3px solid var(--danger, #c0392b);
+}
+
+.tm-boot {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  font-size: 15px;
+  color: var(--ink-2, #5b6b7d);
+}
+
+/* ── поля ввода ──────────────────────────────────────────────────────── */
+
+.tm-form { display: flex; flex-direction: column; gap: 14px; }
+
+.tm-field { display: flex; flex-direction: column; gap: 6px; }
+
+.tm-field__label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2, #4a5b6a);
+}
+
+.tm-field__wrap { position: relative; display: flex; }
+
+.tm-field__input {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--brd, #d6dee8);
+  background: #fff;
+  /* 16px обязателен: меньше — мобильные браузеры зумируют страницу */
+  font-size: 16px;
+  color: var(--ink, #14202e);
+  outline: none;
+  transition: border-color .15s, box-shadow .15s;
+  font-family: inherit;
+}
+
+.tm-field__input:focus {
+  border-color: var(--accent, #2b6cb0);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent, #2b6cb0) 18%, transparent);
+}
+
+.tm-field__input--area { resize: vertical; min-height: 84px; line-height: 1.5; }
+
+.tm-field__eye {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  font-size: 11.5px;
+  color: var(--ink-3, #7a8894);
+  cursor: pointer;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-family: inherit;
+}
+
+.tm-field__eye:hover { background: var(--panel, #eef2f7); }
+
+/* ── меню: шапка и метрики ───────────────────────────────────────────── */
+
+.tm-page--menu { gap: 22px; }
+
+.tm-menu-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.tm-menu-head h1 { margin: 2px 0 4px; font-size: 28px; font-weight: 700; }
+
+.tm-menu-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid var(--brd, #e2e8f0);
+  min-width: 220px;
+}
+
+.tm-menu-status strong { display: block; font-size: 13px; }
+
+.tm-menu-status small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ink-3, #7a8894);
+  margin-top: 2px;
+}
+
+.tm-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-width: 720px; }
+
+.tm-metric {
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--brd, #e2e8f0);
+}
+
+.tm-metric__label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--ink-3, #7a8894);
+  font-weight: 600;
+}
+
+.tm-metric__value {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.1;
+  margin-top: 4px;
+  color: var(--accent-ink, #1b4f86);
+}
+
+.tm-metric__value--mono {
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-size: 34px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tm-metric__hint { font-size: 12px; color: var(--ink-3, #7a8894); margin-top: 2px; }
+
+/* ── плитки меню ─────────────────────────────────────────────────────── */
+
+.tm-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+  max-width: 1100px;
+}
+
+.tm-tile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px solid var(--brd, #e2e8f0);
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: transform .12s, box-shadow .15s, border-color .15s;
+  min-height: 84px;
+  font-family: inherit;
+}
+
+.tm-tile:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(20, 32, 46, .08);
+}
+
+.tm-tile:active:not(:disabled) { transform: translateY(0); }
+
+.tm-tile:disabled { opacity: .45; cursor: not-allowed; }
+
+.tm-tile--primary {
+  background: var(--accent, #2b6cb0);
+  border-color: var(--accent, #2b6cb0);
+  color: #fff;
+}
+
+.tm-tile--danger { border-color: var(--danger, #c0392b); }
+
+.tm-tile--danger .tm-tile__icon { color: var(--danger, #c0392b); }
+
+.tm-tile__icon {
+  font-size: 22px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--panel, #eef2f7);
+  color: var(--accent, #2b6cb0);
+  flex-shrink: 0;
+}
+
+.tm-tile--primary .tm-tile__icon {
+  background: rgba(255, 255, 255, .18);
+  color: #fff;
+}
+
+.tm-tile__body strong { display: block; font-size: 15px; font-weight: 650; }
+
+.tm-tile__body small {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-3, #7a8894);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.tm-tile--primary .tm-tile__body small { color: rgba(255, 255, 255, .82); }
+
+.tm-menu-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+/* ── превью камеры ───────────────────────────────────────────────────── */
+
+.kiosk__video {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+/* Видео создаётся императивно в ScanScreen: React им не владеет. */
+.kiosk__video video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* Зеркалим: человек ждёт видеть себя как в зеркале, иначе поворот головы
+     «вправо» визуально идёт влево и мастер путается. */
+  transform: scaleX(-1);
+}
+
+.kiosk__cam-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 18px;
+  text-align: center;
+  font-size: 13px;
+  color: rgba(255, 255, 255, .9);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .6);
+  padding: 0 24px;
+}
+
+.kiosk__cam-error {
+  position: absolute;
+  inset: auto 20px 60px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(165, 31, 31, .92);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* ── подтверждение / результат ───────────────────────────────────────── */
+
+.tm-confirm-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.tm-confirm-actions .btn { flex: 1; }
+
+.tm-result {
+  padding: 18px 20px;
+  border-radius: 16px;
+  border-left: 4px solid var(--ok, #1f8a4c);
+  background: #fff;
+  margin-bottom: 12px;
+}
+
+.tm-result--warn { border-left-color: var(--warn, #d68910); }
+.tm-result--danger { border-left-color: var(--danger, #c0392b); }
+
+.tm-result__title { font-size: 19px; font-weight: 700; }
+
+.tm-result p { margin: 6px 0 0; font-size: 13.5px; color: var(--ink-2, #43535f); }
+
+.tm-result__status {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--ink-3, #7a8894);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  font-weight: 600;
+}
+
+/* ── алкотест ────────────────────────────────────────────────────────── */
+
+.tm-alco {
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--brd, #e2e8f0);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tm-alco__badge {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--warn-soft, #fdf3e3);
+  color: var(--warn-ink, #a2610a);
+  font-size: 11.5px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+
+.tm-warn-box {
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--warn-soft, #fdf3e3);
+  border-left: 3px solid var(--warn, #d68910);
+}
+
+.tm-warn-box strong { display: block; font-size: 15px; margin-bottom: 4px; }
+
+.tm-warn-box p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2, #43535f);
+}
+
+.tm-steps-list {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--ink-2, #43535f);
+}
+
+.tm-warn-line {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--warn-ink, #a2610a);
+  font-weight: 600;
+}
+
+/* ── Дружина ─────────────────────────────────────────────────────────── */
+
+.tm-roster {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+}
+
+.tm-roster__row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid var(--brd, #e2e8f0);
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  cursor: default;
+}
+
+.tm-roster__row--click { cursor: pointer; }
+.tm-roster__row--click:hover { border-color: var(--accent, #2b6cb0); }
+
+.tm-roster__photo {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--panel, #eef2f7);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-weight: 700;
+  color: var(--ink-3, #7a8894);
+}
+
+.tm-roster__photo img { width: 100%; height: 100%; object-fit: cover; }
+
+.tm-roster__body { flex: 1; min-width: 0; }
+
+/* ФИО контрастное — прямое требование раздела 13 архитектуры */
+.tm-roster__name {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--ink, #14202e);
+  line-height: 1.3;
+}
+
+.tm-roster__role {
+  font-size: 12.5px;
+  color: var(--ink-2, #5b6b7d);
+  margin-top: 2px;
+}
+
+.tm-roster__status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.tm-roster__chevron { color: var(--ink-3, #7a8894); font-size: 20px; }
+
+.tm-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.tm-status__dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+.tm-status--ok { background: var(--tm-ok-soft); color: var(--ok-ink, #1a6b3d); }
+.tm-status--warn { background: var(--warn-soft, #fdf3e3); color: var(--warn-ink, #a2610a); }
+.tm-status--danger { background: var(--danger-soft, #fdecec); color: var(--danger-ink, #a51f1f); }
+
+.tm-block-count {
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-size: 12px;
+  color: var(--danger-ink, #a51f1f);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Табель ──────────────────────────────────────────────────────────── */
+
+.tm-ts-wrap { overflow: auto; max-height: calc(100vh - 260px); border-radius: 14px; }
+
+.tm-ts {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  background: #fff;
+  font-size: 13px;
+}
+
+.tm-ts th {
+  position: sticky;
+  top: 0;
+  background: var(--panel, #eef2f7);
+  padding: 10px 8px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--ink-2, #4a5b6a);
+  border-bottom: 1px solid var(--brd, #dce3ec);
+  white-space: nowrap;
+}
+
+.tm-ts td {
+  padding: 8px;
+  text-align: center;
+  border-bottom: 1px solid var(--brd, #eef1f5);
+  font-variant-numeric: tabular-nums;
+}
+
+.tm-ts tr.is-selected td { background: color-mix(in oklab, var(--accent, #2b6cb0) 9%, transparent); }
+
+.tm-ts tr.is-selected .tm-ts__fio-btn {
+  outline: 2px solid var(--accent, #2b6cb0);
+  outline-offset: -2px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--accent, #2b6cb0) 12%, transparent);
+}
+
+.tm-ts td.is-dim { color: transparent; }
+
+.tm-ts__fio { text-align: left; min-width: 220px; }
+
+.tm-ts__fio-btn {
+  border: 0;
+  background: transparent;
+  padding: 6px 8px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink, #14202e);
+  width: 100%;
+  border-radius: 8px;
+}
+
+.tm-ts__fio-btn small {
+  display: block;
+  font-weight: 400;
+  font-size: 11.5px;
+  color: var(--ink-2, #5b6b7d);
+  margin-top: 1px;
+}
+
+/* ── уход ────────────────────────────────────────────────────────────── */
+
+.tm-reasons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.tm-reason {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--brd, #dce3ec);
+  background: #fff;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--ink, #14202e);
+}
+
+.tm-reason.is-on {
+  border-color: var(--accent, #2b6cb0);
+  background: color-mix(in oklab, var(--accent, #2b6cb0) 10%, #fff);
+  font-weight: 650;
+}
+
+/* ── закрытие смены ──────────────────────────────────────────────────── */
+
+.tm-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--panel, #eef2f7);
+  overflow: hidden;
+}
+
+.tm-progress__bar {
+  height: 100%;
+  background: var(--accent, #2b6cb0);
+  transition: width .25s ease;
+}
+
+.tm-close-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.tm-close-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--brd, #e6ebf2);
+  font-size: 13.5px;
+}
+
+.tm-close-row.is-done { opacity: .6; }
+
+.tm-close-row__check {
+  width: 18px;
+  color: var(--ok-ink, #1a6b3d);
+  font-weight: 700;
+}
+
+.tm-close-candidate {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid var(--accent, #2b6cb0);
+}
+
+/* ── завершение ──────────────────────────────────────────────────────── */
+
+.tm-completed { text-align: center; max-width: 620px; }
+
+.tm-completed__mark {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 18px;
+  background: var(--ok-soft, #e8f6ee);
+  color: var(--ok-ink, #1a6b3d);
+  font-size: 34px;
+  font-weight: 700;
+}
+
+.tm-completed h1 { margin: 0 0 8px; font-size: 30px; }
+
+.tm-completed__type {
+  font-size: 14px;
+  color: var(--ink-2, #4a5b6a);
+  margin: 0 0 14px;
+}
+
+/* ── QR ──────────────────────────────────────────────────────────────── */
+
+.tm-qr-layout {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.tm-qr-camera {
+  border-radius: 18px;
+  overflow: hidden;
+  background: linear-gradient(160deg,
+    var(--tm-cam-1) 0%, var(--tm-cam-2) 40%, var(--tm-cam-3) 100%);
+  color: #fff;
+  position: relative;
+  min-height: 340px;
+}
+
+.tm-qr-camera__top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  font-size: 11.5px;
+  letter-spacing: .08em;
+  font-weight: 600;
+}
+
+.tm-qr-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tm-rec);
+  animation: tm-pulse 1.6s infinite;
+}
+
+@keyframes tm-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+
+.tm-qr-viewfinder {
+  position: relative;
+  margin: 10px;
+  height: 260px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, .35);
+}
+
+.tm-qr-video { position: absolute; inset: 0; }
+.tm-qr-video video { width: 100%; height: 100%; object-fit: cover; }
+
+.tm-qr-corner {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border: 2.5px solid #fff;
+}
+
+.tm-qr-corner--tl { top: 12px; left: 12px; border-right: 0; border-bottom: 0; border-radius: 6px 0 0 0; }
+.tm-qr-corner--tr { top: 12px; right: 12px; border-left: 0; border-bottom: 0; border-radius: 0 6px 0 0; }
+.tm-qr-corner--bl { bottom: 12px; left: 12px; border-right: 0; border-top: 0; border-radius: 0 0 0 6px; }
+.tm-qr-corner--br { bottom: 12px; right: 12px; border-left: 0; border-top: 0; border-radius: 0 0 6px 0; }
+
+.tm-qr-scanline {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--tm-scan-beam), transparent);
+  animation: tm-scan 2.4s linear infinite;
+}
+
+@keyframes tm-scan {
+  0% { top: 14%; }
+  100% { top: 86%; }
+}
+
+.tm-qr-camera__hint {
+  text-align: center;
+  font-size: 12.5px;
+  padding: 8px 16px 16px;
+  color: rgba(255, 255, 255, .82);
+}
+
+.tm-qr-info {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--brd, #e2e8f0);
+}
+
+.tm-qr-ok strong { display: block; font-size: 16px; }
+
+.tm-qr-ok p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--ink-2, #43535f);
+}
+
+/* ── модалки и тосты ─────────────────────────────────────────────────── */
+
+.tm-modal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(10, 18, 32, .55);
+  z-index: 60;
+  padding: 24px;
+}
+
+.tm-modal__card {
+  background: #fff;
+  border-radius: 18px;
+  padding: 26px 28px;
+  max-width: 520px;
+  width: 100%;
+  box-shadow: 0 24px 64px rgba(10, 18, 32, .28);
+}
+
+.tm-modal__card h2 { margin: 0 0 10px; font-size: 21px; line-height: 1.25; }
+
+.tm-modal__card p {
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-2, #43535f);
+}
+
+.tm-modal__actions { display: flex; gap: 12px; }
+
+.tm-modal__actions .btn { flex: 1; }
+
+.toast {
+  position: fixed;
+  bottom: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 20px;
+  border-radius: 12px;
+  background: var(--tm-toast-bg);
+  color: #fff;
+  z-index: 70;
+  box-shadow: 0 10px 32px rgba(10, 18, 32, .3);
+  max-width: 460px;
+}
+
+.toast--warn { background: var(--warn-ink, #a2610a); }
+.toast--danger { background: var(--danger-ink, #a51f1f); }
+
+.toast__t { font-size: 14px; font-weight: 650; }
+
+.toast__s {
+  font-size: 12.5px;
+  opacity: .86;
+  margin-top: 3px;
+  line-height: 1.4;
+}
+
+/* ── адаптив: планшет горизонтально ──────────────────────────────────── */
+
+@media (max-width: 900px) {
+  .tm-page { padding: 16px 18px; }
+  .tm-metrics { grid-template-columns: 1fr; }
+  .tm-qr-layout { grid-template-columns: 1fr; }
+  .tm-menu-head { flex-direction: column; }
+  .tm-menu-status { width: 100%; }
+  .tm-confirm-actions { flex-direction: column; }
+  .tm-ts__fio { min-width: 150px; }
+}
+
+/* ── reduced motion ──────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-tile, .tm-progress__bar, .tm-qr-scanline, .tm-qr-live-dot {
+    animation: none !important;
+    transition: none !important;
+  }
+}

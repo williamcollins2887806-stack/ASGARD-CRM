@@ -1,0 +1,470 @@
+{
+ "1042": {
+  "docScrollW": 1042,
+  "clientW": 1042,
+  "bodyScrollW": 1042,
+  "rootW": 960,
+  "rootScrollW": 958,
+  "rowW": 922,
+  "rowScrollW": 922,
+  "overlap": [
+   "rp-dv-row__name ↔ rp-dv-row__src",
+   "rp-dv-row__labor ↔ rp-dv-row__src",
+   "rp-dv-row__qty ↔ rp-dv-row__src",
+   "rp-dv-row__foul ↔ rp-dv-row__src",
+   "rp-dv-row__period ↔ rp-dv-row__src",
+   "rp-dv-row__tech ↔ rp-dv-row__src",
+   "rp-dv-row__del ↔ rp-dv-row__src"
+  ],
+  "clipped": [
+   "name(+742)",
+   "tech_equip(+482)"
+  ],
+  "cells": [
+   {
+    "cls": "rp-dv-row__num",
+    "x": 70,
+    "w": 28,
+    "h": 22
+   },
+   {
+    "cls": "rp-dv-row__name",
+    "x": 108,
+    "w": 114,
+    "h": 73
+   },
+   {
+    "cls": "rp-dv-row__labor",
+    "x": 232,
+    "w": 150,
+    "h": 79
+   },
+   {
+    "cls": "rp-dv-row__qty",
+    "x": 392,
+    "w": 152,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__foul",
+    "x": 554,
+    "w": 78,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__period",
+    "x": 642,
+    "w": 150,
+    "h": 42
+   },
+   {
+    "cls": "rp-dv-row__tech",
+    "x": 802,
+    "w": 132,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__del",
+    "x": 944,
+    "w": 28,
+    "h": 24
+   },
+   {
+    "cls": "rp-dv-row__src",
+    "x": 108,
+    "w": 864,
+    "h": 14
+   }
+  ]
+ },
+ "1100": {
+  "docScrollW": 1100,
+  "clientW": 1100,
+  "bodyScrollW": 1100,
+  "rootW": 1018,
+  "rootScrollW": 1016,
+  "rowW": 980,
+  "rowScrollW": 980,
+  "overlap": [
+   "rp-dv-row__name ↔ rp-dv-row__src",
+   "rp-dv-row__labor ↔ rp-dv-row__src",
+   "rp-dv-row__qty ↔ rp-dv-row__src",
+   "rp-dv-row__foul ↔ rp-dv-row__src",
+   "rp-dv-row__period ↔ rp-dv-row__src",
+   "rp-dv-row__tech ↔ rp-dv-row__src",
+   "rp-dv-row__del ↔ rp-dv-row__src"
+  ],
+  "clipped": [
+   "name(+684)",
+   "tech_equip(+482)"
+  ],
+  "cells": [
+   {
+    "cls": "rp-dv-row__num",
+    "x": 70,
+    "w": 28,
+    "h": 22
+   },
+   {
+    "cls": "rp-dv-row__name",
+    "x": 108,
+    "w": 172,
+    "h": 73
+   },
+   {
+    "cls": "rp-dv-row__labor",
+    "x": 290,
+    "w": 150,
+    "h": 79
+   },
+   {
+    "cls": "rp-dv-row__qty",
+    "x": 450,
+    "w": 152,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__foul",
+    "x": 612,
+    "w": 78,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__period",
+    "x": 700,
+    "w": 150,
+    "h": 42
+   },
+   {
+    "cls": "rp-dv-row__tech",
+    "x": 860,
+    "w": 132,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__del",
+    "x": 1002,
+    "w": 28,
+    "h": 24
+   },
+   {
+    "cls": "rp-dv-row__src",
+    "x": 108,
+    "w": 922,
+    "h": 14
+   }
+  ]
+ },
+ "1200": {
+  "docScrollW": 1200,
+  "clientW": 1200,
+  "bodyScrollW": 1200,
+  "rootW": 1118,
+  "rootScrollW": 1116,
+  "rowW": 1080,
+  "rowScrollW": 1080,
+  "overlap": [
+   "rp-dv-row__name ↔ rp-dv-row__src",
+   "rp-dv-row__labor ↔ rp-dv-row__src",
+   "rp-dv-row__qty ↔ rp-dv-row__src",
+   "rp-dv-row__foul ↔ rp-dv-row__src",
+   "rp-dv-row__period ↔ rp-dv-row__src",
+   "rp-dv-row__tech ↔ rp-dv-row__src",
+   "rp-dv-row__del ↔ rp-dv-row__src"
+  ],
+  "clipped": [
+   "name(+584)",
+   "tech_equip(+482)"
+  ],
+  "cells": [
+   {
+    "cls": "rp-dv-row__num",
+    "x": 70,
+    "w": 28,
+    "h": 22
+   },
+   {
+    "cls": "rp-dv-row__name",
+    "x": 108,
+    "w": 272,
+    "h": 73
+   },
+   {
+    "cls": "rp-dv-row__labor",
+    "x": 390,
+    "w": 150,
+    "h": 79
+   },
+   {
+    "cls": "rp-dv-row__qty",
+    "x": 550,
+    "w": 152,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__foul",
+    "x": 712,
+    "w": 78,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__period",
+    "x": 800,
+    "w": 150,
+    "h": 42
+   },
+   {
+    "cls": "rp-dv-row__tech",
+    "x": 960,
+    "w": 132,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__del",
+    "x": 1102,
+    "w": 28,
+    "h": 24
+   },
+   {
+    "cls": "rp-dv-row__src",
+    "x": 108,
+    "w": 1022,
+    "h": 14
+   }
+  ]
+ },
+ "1280": {
+  "docScrollW": 1280,
+  "clientW": 1280,
+  "bodyScrollW": 1280,
+  "rootW": 1198,
+  "rootScrollW": 1196,
+  "rowW": 1160,
+  "rowScrollW": 1160,
+  "overlap": [
+   "rp-dv-row__name ↔ rp-dv-row__src",
+   "rp-dv-row__labor ↔ rp-dv-row__src",
+   "rp-dv-row__qty ↔ rp-dv-row__src",
+   "rp-dv-row__foul ↔ rp-dv-row__src",
+   "rp-dv-row__period ↔ rp-dv-row__src",
+   "rp-dv-row__tech ↔ rp-dv-row__src",
+   "rp-dv-row__del ↔ rp-dv-row__src"
+  ],
+  "clipped": [
+   "name(+504)",
+   "tech_equip(+482)"
+  ],
+  "cells": [
+   {
+    "cls": "rp-dv-row__num",
+    "x": 70,
+    "w": 28,
+    "h": 22
+   },
+   {
+    "cls": "rp-dv-row__name",
+    "x": 108,
+    "w": 352,
+    "h": 73
+   },
+   {
+    "cls": "rp-dv-row__labor",
+    "x": 470,
+    "w": 150,
+    "h": 79
+   },
+   {
+    "cls": "rp-dv-row__qty",
+    "x": 630,
+    "w": 152,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__foul",
+    "x": 792,
+    "w": 78,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__period",
+    "x": 880,
+    "w": 150,
+    "h": 42
+   },
+   {
+    "cls": "rp-dv-row__tech",
+    "x": 1040,
+    "w": 132,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__del",
+    "x": 1182,
+    "w": 28,
+    "h": 24
+   },
+   {
+    "cls": "rp-dv-row__src",
+    "x": 108,
+    "w": 1102,
+    "h": 14
+   }
+  ]
+ },
+ "1440": {
+  "docScrollW": 1440,
+  "clientW": 1440,
+  "bodyScrollW": 1440,
+  "rootW": 1358,
+  "rootScrollW": 1356,
+  "rowW": 1320,
+  "rowScrollW": 1320,
+  "overlap": [
+   "rp-dv-row__name ↔ rp-dv-row__src",
+   "rp-dv-row__labor ↔ rp-dv-row__src",
+   "rp-dv-row__qty ↔ rp-dv-row__src",
+   "rp-dv-row__foul ↔ rp-dv-row__src",
+   "rp-dv-row__period ↔ rp-dv-row__src",
+   "rp-dv-row__tech ↔ rp-dv-row__src",
+   "rp-dv-row__del ↔ rp-dv-row__src"
+  ],
+  "clipped": [
+   "name(+344)",
+   "tech_equip(+482)"
+  ],
+  "cells": [
+   {
+    "cls": "rp-dv-row__num",
+    "x": 70,
+    "w": 28,
+    "h": 22
+   },
+   {
+    "cls": "rp-dv-row__name",
+    "x": 108,
+    "w": 512,
+    "h": 73
+   },
+   {
+    "cls": "rp-dv-row__labor",
+    "x": 630,
+    "w": 150,
+    "h": 79
+   },
+   {
+    "cls": "rp-dv-row__qty",
+    "x": 790,
+    "w": 152,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__foul",
+    "x": 952,
+    "w": 78,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__period",
+    "x": 1040,
+    "w": 150,
+    "h": 42
+   },
+   {
+    "cls": "rp-dv-row__tech",
+    "x": 1200,
+    "w": 132,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__del",
+    "x": 1342,
+    "w": 28,
+    "h": 24
+   },
+   {
+    "cls": "rp-dv-row__src",
+    "x": 108,
+    "w": 1262,
+    "h": 14
+   }
+  ]
+ },
+ "1600": {
+  "docScrollW": 1600,
+  "clientW": 1600,
+  "bodyScrollW": 1600,
+  "rootW": 1518,
+  "rootScrollW": 1516,
+  "rowW": 1480,
+  "rowScrollW": 1480,
+  "overlap": [
+   "rp-dv-row__name ↔ rp-dv-row__src",
+   "rp-dv-row__labor ↔ rp-dv-row__src",
+   "rp-dv-row__qty ↔ rp-dv-row__src",
+   "rp-dv-row__foul ↔ rp-dv-row__src",
+   "rp-dv-row__period ↔ rp-dv-row__src",
+   "rp-dv-row__tech ↔ rp-dv-row__src",
+   "rp-dv-row__del ↔ rp-dv-row__src"
+  ],
+  "clipped": [
+   "name(+184)",
+   "tech_equip(+482)"
+  ],
+  "cells": [
+   {
+    "cls": "rp-dv-row__num",
+    "x": 70,
+    "w": 28,
+    "h": 22
+   },
+   {
+    "cls": "rp-dv-row__name",
+    "x": 108,
+    "w": 672,
+    "h": 73
+   },
+   {
+    "cls": "rp-dv-row__labor",
+    "x": 790,
+    "w": 150,
+    "h": 79
+   },
+   {
+    "cls": "rp-dv-row__qty",
+    "x": 950,
+    "w": 152,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__foul",
+    "x": 1112,
+    "w": 78,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__period",
+    "x": 1200,
+    "w": 150,
+    "h": 42
+   },
+   {
+    "cls": "rp-dv-row__tech",
+    "x": 1360,
+    "w": 132,
+    "h": 40
+   },
+   {
+    "cls": "rp-dv-row__del",
+    "x": 1502,
+    "w": 28,
+    "h": 24
+   },
+   {
+    "cls": "rp-dv-row__src",
+    "x": 108,
+    "w": 1422,
+    "h": 14
+   }
+  ]
+ }
+}

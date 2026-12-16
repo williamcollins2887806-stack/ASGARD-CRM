@@ -1,0 +1,4366 @@
+/* ═══════════════════════════════════════════════════════════════
+   ASGARD DOC-HUB — прототип реестра счетов / СФ / УПД
+   Токены: design-tokens.css (Nordic Dark + Red/Blue/Gold)
+   ═══════════════════════════════════════════════════════════════ */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg1);
+  color: var(--t1);
+  font-family: var(--ff);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--blue-l); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.dh-app {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  background:
+    radial-gradient(1200px 500px at 12% -10%, color-mix(in srgb, var(--blue) 18%, transparent), transparent 55%),
+    radial-gradient(900px 420px at 92% 0%, color-mix(in srgb, var(--gold) 12%, transparent), transparent 50%),
+    var(--bg1);
+}
+
+/* ── Rail ── */
+.dh-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 10px;
+  border-right: 1px solid var(--brd-m);
+  background: color-mix(in srgb, var(--bg0) 55%, var(--bg2));
+}
+.dh-rail__logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  color: var(--bg0);
+  background: var(--grad-corp);
+  margin-bottom: 12px;
+  box-shadow: var(--shadow-md);
+}
+.dh-rail__btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--t3);
+  display: grid;
+  place-items: center;
+  transition: var(--base);
+}
+.dh-rail__btn svg { width: 20px; height: 20px; }
+.dh-rail__btn:hover,
+.dh-rail__btn.is-on {
+  color: var(--t1);
+  background: var(--bg3);
+  border-color: var(--brd);
+}
+.dh-rail__btn.is-on {
+  border-color: color-mix(in srgb, var(--gold) 45%, var(--brd));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 20%, transparent);
+}
+.dh-rail__spacer { flex: 1; }
+
+/* ── Shell ── */
+.dh-shell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100vh;
+}
+
+.dh-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 28px 6px;
+}
+.dh-top__title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dh-top__eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.dh-top__h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.dh-top__sub {
+  margin: 0;
+  color: var(--t3);
+  font-size: 12.5px;
+}
+.dh-top__actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.dh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--brd);
+  background: var(--bg3);
+  color: var(--t1);
+  font-weight: 650;
+  font-size: 13px;
+  transition: var(--base);
+  white-space: nowrap;
+}
+.dh-btn:hover {
+  border-color: color-mix(in srgb, var(--gold) 35%, var(--brd));
+  background: var(--bg4);
+}
+.dh-btn:active { transform: translateY(1px); }
+.dh-btn--ghost {
+  background: transparent;
+}
+.dh-coach.is-collapsed { display: none; }
+
+.dh-btn--primary {
+  border-color: transparent;
+  background: var(--grad-gold);
+  color: var(--bg0);
+  font-weight: 800;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--gold) 28%, transparent);
+}
+.dh-step.is-on .n { background: var(--gold); color: var(--bg0); }
+.dh-step.is-done .n { background: var(--ok); color: var(--t1); }
+
+.dh-qa {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  padding: 3px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--bg3) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brd) 70%, transparent);
+  opacity: 1;
+  transition: opacity var(--fast);
+}
+.dh-qa button {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--t2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background .14s ease, color .14s ease, border-color .14s ease, transform .14s ease;
+}
+.dh-qa button:hover:not(:disabled) {
+  background: var(--bg2);
+  border-color: color-mix(in srgb, var(--gold) 45%, var(--brd));
+  color: var(--t1);
+  transform: translateY(-1px);
+}
+.dh-qa button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--gold) 70%, transparent);
+  outline-offset: 1px;
+}
+.dh-qa button:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+.dh-qa button svg { width: 16px; height: 16px; }
+.dh-qa .lbl { display: none; }
+.dh-btn--primary:hover {
+  filter: brightness(1.05);
+  border-color: transparent;
+}
+.dh-btn--danger {
+  border-color: color-mix(in srgb, var(--red) 40%, var(--brd));
+  background: var(--red-bg);
+  color: var(--err-t);
+}
+.dh-btn--ok {
+  border-color: color-mix(in srgb, var(--ok) 40%, var(--brd));
+  background: var(--ok-bg);
+  color: var(--ok-t);
+}
+.dh-btn--sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.dh-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+.dh-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.dh-main {
+  flex: 1;
+  padding: 4px 28px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.dh-view { display: none; flex-direction: column; gap: 14px; }
+.dh-view.is-on { display: flex; }
+
+/* ── Coach / tip strip ── */
+.dh-coach {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--blue-l) 28%, var(--brd));
+  background:
+    linear-gradient(120deg, color-mix(in srgb, var(--blue) 14%, transparent), transparent 55%),
+    var(--bg2);
+}
+.dh-coach__ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--info-bg);
+  color: var(--info-t);
+  flex-shrink: 0;
+  font-weight: 800;
+  font-size: 13px;
+}
+.dh-coach__body { min-width: 0; flex: 1; }
+.dh-coach__body strong { color: var(--t1); font-weight: 750; }
+.dh-coach__body p {
+  margin: 2px 0 0;
+  color: var(--t2);
+  font-size: 13px;
+}
+.dh-coach__close {
+  border: 0;
+  background: transparent;
+  color: var(--t3);
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+.dh-coach__close:hover { background: var(--bg3); color: var(--t1); }
+
+.dh-alert {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--brd));
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--warn) 14%, transparent), transparent 60%),
+    var(--bg2);
+}
+.dh-alert strong { font-weight: 800; }
+.dh-alert span { color: var(--t2); font-size: 13px; }
+.dh-alert .dh-btn { margin-left: auto; }
+
+/* ── KPI ── */
+.dh-kpis {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+.dh-kpi {
+  position: relative;
+  overflow: hidden;
+  text-align: left;
+  padding: 8px 10px 7px;
+  min-height: 62px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(165deg, color-mix(in srgb, var(--t1) 4%, transparent), transparent 42%),
+    var(--bg2);
+  color: inherit;
+  transition: var(--base);
+}
+.dh-kpi::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--gold), var(--amber));
+}
+.dh-kpi.is-warn::before { background: linear-gradient(90deg, var(--amber), var(--red-l)); }
+.dh-kpi.is-err::before { background: linear-gradient(90deg, var(--red), var(--red-l)); }
+.dh-kpi.is-ok::before { background: linear-gradient(90deg, var(--ok), var(--cyan)); }
+.dh-kpi.is-info::before { background: linear-gradient(90deg, var(--blue), var(--blue-l)); }
+.dh-kpi:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--gold) 40%, var(--brd));
+  box-shadow: var(--shadow-md);
+}
+.dh-kpi.is-on {
+  border-color: var(--gold);
+  box-shadow: var(--gold-glow);
+}
+.dh-kpi .k {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 800;
+  color: var(--t3);
+}
+.dh-kpi .v {
+  margin-top: 4px;
+  font-size: 24px;
+  font-weight: 850;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.dh-kpi .s {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--t3);
+}
+
+/* ── Toolbar / chips ── */
+.dh-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dh-search {
+  position: relative;
+  flex: 1;
+  min-width: 220px;
+  max-width: 420px;
+}
+.dh-search svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 15px;
+  height: 15px;
+  color: var(--t3);
+  pointer-events: none;
+}
+.dh-search input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px 0 36px;
+  border-radius: 10px;
+  border: 1px solid var(--brd);
+  background: var(--bg2);
+  outline: none;
+  transition: var(--base);
+}
+.dh-search input:focus {
+  border-color: color-mix(in srgb, var(--gold) 50%, var(--brd));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 16%, transparent);
+}
+
+.dh-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dh-chip {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--brd);
+  background: var(--bg2);
+  color: var(--t2);
+  font-size: 12px;
+  font-weight: 650;
+  transition: var(--base);
+}
+.dh-chip:hover { color: var(--t1); border-color: var(--brd); background: var(--bg3); }
+.dh-chip.is-on {
+  color: var(--t1);
+  border-color: color-mix(in srgb, var(--gold) 55%, var(--brd));
+  background: color-mix(in srgb, var(--gold) 12%, var(--bg2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 18%, transparent);
+}
+.dh-chip .n {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+  color: var(--t3);
+  font-weight: 700;
+}
+.dh-chip.is-on .n { color: var(--gold); }
+
+/* V500: баннер ответа по запросу закрывающих — строка под счётом.
+   В потоке, поэтому ничего не перекрывает. Левая золотая полоса — маркер
+   «здесь переписка», не ошибка: красный цвет оставим настоящим отказам. */
+.dh-closing-reply > td {
+  padding: 0 8px 8px !important;
+  border-bottom: 1px solid var(--brd-m);
+}
+.dh-closing-reply__in {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--bg3);
+  border-left: 3px solid var(--gold);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--t2);
+  animation: dhReplyIn 180ms ease-out;
+}
+@keyframes dhReplyIn {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: none; }
+}
+.dh-closing-reply__ico {
+  flex: 0 0 auto;
+  color: var(--gold);
+  font-size: 13px;
+}
+.dh-closing-reply__text {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--t1);
+}
+.dh-closing-reply__when {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+.dh-closing-reply__open {
+  flex: 0 0 auto;
+  appearance: none;
+  border: 1px solid var(--brd-m);
+  background: transparent;
+  color: var(--t2);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 130ms, color 130ms, border-color 130ms;
+}
+.dh-closing-reply__open:hover {
+  background: var(--bg4);
+  color: var(--t1);
+  border-color: var(--brd);
+}
+html[data-theme="light"] .dh-closing-reply__in {
+  background: #f8fafc;
+  color: #334155;
+}
+html[data-theme="light"] .dh-closing-reply__text { color: #0f172a; }
+html[data-theme="light"] .dh-closing-reply__open { color: #475569; }
+html[data-theme="light"] .dh-closing-reply__open:hover { background: #eef2f7; color: #0f172a; }
+
+/* 01.12.2026: записка директора для бухгалтерии — баннер под счётом в реестре.
+   Отдельный цвет (синий акцент), чтобы не путать с перепиской контрагента
+   (там золотой) и с ошибками разбора. Виден только бухгалтерии и директорам. */
+.dh-dir-note > td {
+  padding: 0 8px 8px !important;
+  border-bottom: 1px solid var(--brd-m);
+}
+.dh-dir-note__in {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--blue) 8%, var(--bg3));
+  border-left: 3px solid var(--blue);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--t2);
+  animation: dhReplyIn 180ms ease-out;
+}
+.dh-dir-note__ico {
+  flex: 0 0 auto;
+  color: var(--blue);
+  font-size: 13px;
+}
+.dh-dir-note__label {
+  flex: 0 0 auto;
+  font-weight: 700;
+  color: var(--t2);
+}
+.dh-dir-note__text {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--t1);
+}
+html[data-theme="light"] .dh-dir-note__in {
+  background: #eff6ff;
+  color: #1e3a5f;
+}
+html[data-theme="light"] .dh-dir-note__label { color: #1e3a5f; }
+html[data-theme="light"] .dh-dir-note__text { color: #0f172a; }
+
+/* 04.12.2026: записка ИНИЦИАТОРА бухгалтерии — баннер под счётом в реестре и
+   блок в карточке. Другой цвет (золото), чтобы не путать с запиской директора
+   (синяя) и с ответом контрагента. Заказчик: «бухгалтер когда откроет карточку
+   увидит баннер комментарий». */
+.dh-init-note > td {
+  padding: 0 8px 8px !important;
+  border-bottom: 1px solid var(--brd-m);
+}
+.dh-init-note__in {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gold) 10%, var(--bg3));
+  border-left: 3px solid var(--gold);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--t2);
+  animation: dhReplyIn 180ms ease-out;
+}
+.dh-init-note__ico { flex: 0 0 auto; color: var(--gold); font-size: 13px; }
+.dh-init-note__label { flex: 0 0 auto; font-weight: 700; color: var(--t2); }
+.dh-init-note__new {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--gold);
+  color: #1a1a1a;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.dh-init-note__text {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--t1);
+}
+.dh-init-note__who {
+  flex: 0 0 auto;
+  color: var(--t3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.dh-init-note__reply {
+  margin: 4px 0 0 24px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
+  border-left: 2px solid var(--ok);
+  font-size: 12px;
+  color: var(--t2);
+}
+html[data-theme="light"] .dh-init-note__in { background: #fffbeb; color: #78350f; }
+html[data-theme="light"] .dh-init-note__label { color: #78350f; }
+html[data-theme="light"] .dh-init-note__text { color: #0f172a; }
+
+/* Платёжка в карточке реестра: «чем заплатили». */
+.dh-proof__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--t1);
+  flex-wrap: wrap;
+}
+.dh-proof__tick { color: var(--ok); font-weight: 800; }
+.dh-proof__who { color: var(--t3); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.dh-proof__note {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--t2);
+  line-height: 1.5;
+}
+.dh-proof__acts { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.dh-proof__hint { font-size: 12px; color: var(--t3); }
+
+/* Карточка реестра: полный текст записки инициатора. */
+.dh-init-note-card__in { display: flex; gap: 8px; align-items: flex-start; }
+.dh-init-note-card__text {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--t1);
+  white-space: pre-wrap;
+}
+
+/* D-549: счёт прошёл без согласования директора / превысил лимит автоплатежа.
+   Зелёный — норма (правило сработало), жёлтый — счёт всё же ушёл директору. */
+.dh-auto-approve > td {
+  padding: 0 8px 8px !important;
+  border-bottom: 1px solid var(--brd-m);
+}
+.dh-auto-approve__in {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--green, #22c55e) 8%, var(--bg3));
+  border-left: 3px solid var(--green, #22c55e);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--t2);
+}
+.dh-auto-approve--over .dh-auto-approve__in {
+  background: color-mix(in srgb, #eab308 11%, var(--bg3));
+  border-left-color: #eab308;
+}
+.dh-auto-approve__ico { flex: 0 0 auto; font-size: 12px; }
+.dh-auto-approve__label {
+  flex: 0 0 auto;
+  font-weight: 700;
+  color: var(--t1);
+}
+.dh-auto-approve--over .dh-auto-approve__label { color: var(--t1); }
+.dh-auto-approve__why {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--t3);
+}
+html[data-theme="light"] .dh-auto-approve__in { background: #f0fdf4; color: #166534; }
+html[data-theme="light"] .dh-auto-approve--over .dh-auto-approve__in { background: #fefce8; color: #854d0e; }
+html[data-theme="light"] .dh-auto-approve__why { color: #64748b; }
+
+/* V500: кнопка запуска контура истребования закрывающих. Золотая — это
+   главное действие в тулбаре, и цвет должен читаться как «здесь начинают». */
+.dh-chip--gold {
+  height: 32px;
+  padding: 0 14px;
+  border-color: transparent;
+  background: var(--grad-gold);
+  color: #1a1206;
+  font-weight: 700;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--gold) 26%, transparent);
+}
+.dh-chip--gold:hover {
+  background: linear-gradient(90deg, #dcb34f, #f0cf6a);
+  color: #1a1206;
+  border-color: transparent;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--gold) 32%, transparent);
+}
+.dh-chip--gold .n {
+  margin-left: 6px;
+  color: rgba(26, 18, 6, .66);
+  font-weight: 800;
+}
+html[data-theme="light"] .dh-chip--gold { color: #1a1206; }
+html[data-theme="light"] .dh-chip--gold .n { color: rgba(26, 18, 6, .66); }
+
+.dh-seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--brd);
+  background: var(--bg2);
+  gap: 2px;
+}
+.dh-seg button {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--t3);
+  font-weight: 700;
+  font-size: 12px;
+}
+.dh-seg button.is-on {
+  background: var(--bg4);
+  color: var(--t1);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ── Table card ── */
+.dh-card {
+  border-radius: 14px;
+  border: 1px solid var(--brd);
+  background: var(--bg2);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+.dh-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--brd-m);
+  background: color-mix(in srgb, var(--bg3) 55%, var(--bg2));
+}
+.dh-card__head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.dh-card__head span {
+  color: var(--t3);
+  font-size: 12px;
+}
+.dh-card__head .dh-btn { margin-left: auto; }
+
+.dh-table-wrap {
+  overflow: auto;
+  max-height: calc(100vh - 250px);
+  min-height: 320px;
+}
+.dh-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: 1100px;
+  table-layout: fixed;
+}
+.dh-table th,
+.dh-table td {
+  padding: 11px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--brd-m);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.dh-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg3);
+  color: var(--t3);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.dh-table tbody tr {
+  transition: background var(--fast);
+  cursor: pointer;
+}
+.dh-table tbody tr:hover { background: color-mix(in srgb, var(--bg4) 55%, transparent); }
+
+/* ═══ V394 + D-305 + D-383 + D-385: светофор Doc Hub — ЗАЛИВКА СТРОКИ ═══
+   Заказчик 20.10.2026: «сделай именно заливку строки, но так чтобы всё было читаемо».
+   Заказчик 27.10.2026: «на светлой теме светофор не работает».
+   Заказчик 28.10.2026: «строки все сливаются в единый цвет, почти ничего не видно».
+
+   Почему предыдущая версия не сработала на светлой теме:
+     1) заливка 14–18 % поверх --bg1 давала грязный серо-бежевый оттенок —
+        на белом фоне четыре цвета выглядели почти одинаково;
+     2) полоса слева 5 px терялась между строками;
+     3) правило .is-selected шло ниже и перебивало фон.
+
+   Теперь: насыщенность поднята до 26–30 %, полоса слева 6 px, ЧЁТКАЯ
+   цветная рамка снизу — на белом фоне строка читается однозначно.
+   Тёмная тема сохраняется: color-mix с --bg1 даёт там плотный тёмный тон. */
+.dh-table tbody tr.is-traffic-red {
+  background: color-mix(in srgb, var(--err) 26%, var(--bg1));
+  box-shadow: inset 6px 0 0 var(--red), inset 0 -1px 0 color-mix(in srgb, var(--err) 45%, transparent);
+}
+.dh-table tbody tr.is-traffic-red:hover { background: color-mix(in srgb, var(--err) 34%, var(--bg1)); }
+.dh-table tbody tr.is-traffic-blue {
+  background: color-mix(in srgb, var(--info, var(--blue)) 26%, var(--bg1));
+  box-shadow: inset 6px 0 0 var(--blue-l), inset 0 -1px 0 color-mix(in srgb, var(--info, var(--blue)) 45%, transparent);
+}
+.dh-table tbody tr.is-traffic-blue:hover { background: color-mix(in srgb, var(--info, var(--blue)) 34%, var(--bg1)); }
+.dh-table tbody tr.is-traffic-yellow {
+  background: color-mix(in srgb, var(--warn) 30%, var(--bg1));
+  box-shadow: inset 6px 0 0 var(--amber, var(--gold-l)), inset 0 -1px 0 color-mix(in srgb, var(--warn) 45%, transparent);
+}
+.dh-table tbody tr.is-traffic-yellow:hover { background: color-mix(in srgb, var(--warn) 38%, var(--bg1)); }
+.dh-table tbody tr.is-traffic-green {
+  background: color-mix(in srgb, var(--ok) 24%, var(--bg1));
+  box-shadow: inset 6px 0 0 var(--green, #2d8659), inset 0 -1px 0 color-mix(in srgb, var(--ok) 45%, transparent);
+}
+.dh-table tbody tr.is-traffic-green:hover { background: color-mix(in srgb, var(--ok) 32%, var(--bg1)); }
+/* Читаемость: заголовок строки (контрагент) не тонет в заливке. */
+.dh-table tbody tr.is-traffic-red .dh-stack .a { color: var(--err-t, var(--red)); }
+.dh-table tbody tr.is-traffic-green .dh-stack .a { color: var(--t1); }
+/* Выбранная строка: золотая рамка, фон светофора СОХРАНЯЕТСЯ —
+   иначе пропадает главный сигнал строки. */
+.dh-table tbody tr.is-selected { outline: 2px solid var(--gold); outline-offset: -2px; }
+.dh-table tbody tr.is-selected.is-traffic-red { background: color-mix(in srgb, var(--err) 26%, var(--bg1)); }
+.dh-table tbody tr.is-selected.is-traffic-blue { background: color-mix(in srgb, var(--info, var(--blue)) 26%, var(--bg1)); }
+.dh-table tbody tr.is-selected.is-traffic-yellow { background: color-mix(in srgb, var(--warn) 30%, var(--bg1)); }
+.dh-table tbody tr.is-selected.is-traffic-green { background: color-mix(in srgb, var(--ok) 24%, var(--bg1)); }
+
+/* D-XXX / 02.11.2026: на светлой теме color-mix(--ok 24%, --bg1) почти незаметен —
+   таблица сидит на белой карточке (--bg2), а микс шёл с серым --bg1. Пастель + полоса. */
+html[data-theme="light"] .dh-table tbody tr.is-traffic-red {
+  background: #FCE9EC;
+  box-shadow: inset 6px 0 0 #C41E31, inset 0 -1px 0 rgba(196, 30, 49, 0.28);
+}
+html[data-theme="light"] .dh-table tbody tr.is-traffic-red:hover,
+html[data-theme="light"] .dh-table tbody tr.is-selected.is-traffic-red {
+  background: #F8D5DB;
+}
+html[data-theme="light"] .dh-table tbody tr.is-traffic-blue {
+  background: #E8EEFC;
+  box-shadow: inset 6px 0 0 #1D4ED8, inset 0 -1px 0 rgba(29, 78, 216, 0.28);
+}
+html[data-theme="light"] .dh-table tbody tr.is-traffic-blue:hover,
+html[data-theme="light"] .dh-table tbody tr.is-selected.is-traffic-blue {
+  background: #D9E3FA;
+}
+html[data-theme="light"] .dh-table tbody tr.is-traffic-yellow {
+  background: #FFF3D6;
+  box-shadow: inset 6px 0 0 #B45309, inset 0 -1px 0 rgba(180, 83, 9, 0.28);
+}
+html[data-theme="light"] .dh-table tbody tr.is-traffic-yellow:hover,
+html[data-theme="light"] .dh-table tbody tr.is-selected.is-traffic-yellow {
+  background: #FFE9B5;
+}
+html[data-theme="light"] .dh-table tbody tr.is-traffic-green {
+  background: #E3F5EA;
+  box-shadow: inset 6px 0 0 #12874A, inset 0 -1px 0 rgba(18, 135, 74, 0.30);
+}
+html[data-theme="light"] .dh-table tbody tr.is-traffic-green:hover,
+html[data-theme="light"] .dh-table tbody tr.is-selected.is-traffic-green {
+  background: #D0EEDB;
+}
+/* U3(д): исходящие строки — класс ставился из JS, но CSS не было. */
+.dh-table tbody tr.is-out {
+  border-left: 3px solid var(--gold);
+}
+
+/* Бейдж-светофор (первая колонка). */
+.dh-col-tl { width: 34px; text-align: center; }
+.dh-tl { display: inline-flex; align-items: center; gap: 2px; position: relative; }
+.dh-tl__dot {
+  width: 12px; height: 12px; border-radius: 50%;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 18%, transparent);
+}
+.dh-tl--red .dh-tl__dot { background: var(--red); color: var(--red); }
+.dh-tl--blue .dh-tl__dot { background: var(--blue-l); color: var(--blue-l); }
+.dh-tl--yellow .dh-tl__dot { background: var(--amber); color: var(--amber); }
+.dh-tl--green .dh-tl__dot { background: color-mix(in srgb, var(--green, #4caf50) 80%, #fff); color: var(--green, #4caf50); }
+.dh-tl__flag { font-size: 11px; line-height: 1; }
+
+/* Баннер корректировки (крупный, красный). */
+.dh-corr-banner {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 0 0 12px; padding: 10px 14px; border-radius: 12px;
+  background: color-mix(in srgb, var(--red) 14%, var(--bg2));
+  border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
+  border-left-width: 4px;
+}
+.dh-corr-banner__t { font-weight: 700; color: var(--red); letter-spacing: .02em; }
+.dh-corr-banner__c { color: var(--t2); font-size: 13px; flex: 1 1 180px; }
+.dh-corr-banner__x {
+  margin-left: auto; padding: 4px 12px; border-radius: 8px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
+  background: color-mix(in srgb, var(--red) 10%, transparent); color: var(--t1);
+}
+.dh-corr-banner__x:hover { background: color-mix(in srgb, var(--red) 22%, transparent); }
+
+/* Модалка корректировки. */
+.dh-modal__card--corr { max-width: 480px; }
+.dh-corr-kinds { border: 0; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.dh-corr-kinds legend { font-size: 12px; color: var(--t3); margin-bottom: 4px; }
+.dh-corr-kinds label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.dh-corr-comment { display: grid; gap: 4px; font-size: 12px; color: var(--t3); }
+.dh-corr-comment textarea {
+  width: 100%; resize: vertical; padding: 8px 10px; border-radius: 10px;
+  border: 1px solid var(--brd); background: var(--bg2); color: var(--t1); font: inherit;
+}
+.dh-qa__corr { font-size: 14px; line-height: 1; }
+.dh-qa__corr.is-on { color: var(--red); }
+.dh-btn--danger {
+  background: color-mix(in srgb, var(--red) 85%, #000);
+  color: #fff; border-color: transparent;
+}
+.dh-btn--danger:hover { background: var(--bsys-danger-2); }
+
+/* ═══ V394: условия оплаты в карточке ═══ */
+.dh-check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.dh-stage {
+  display: grid; grid-template-columns: 72px 1fr 150px auto auto; gap: 8px;
+  align-items: center; margin-bottom: 6px;
+}
+.dh-stage input[type="number"], .dh-stage input[type="date"] {
+  padding: 6px 8px; border-radius: 8px; border: 1px solid var(--brd);
+  background: var(--bg2); color: var(--t1); font: inherit; width: 100%;
+}
+.dh-stage__paid { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--t3); white-space: nowrap; }
+.dh-stage__x {
+  border: 1px solid var(--brd); background: var(--bg2); color: var(--t3);
+  border-radius: 8px; width: 28px; height: 28px; cursor: pointer;
+}
+.dh-stage__x:hover { color: var(--red); border-color: var(--red); }
+@media (max-width: 720px) {
+  .dh-stage { grid-template-columns: 64px 1fr; grid-auto-rows: auto; }
+}
+
+/* ═══ V401: реквизиты для платёжки в модалке бухгалтера ═══ */
+.proc-pay-req {
+  display: grid; grid-template-columns: auto 1fr; gap: 4px 12px;
+  margin: 8px 0 12px; font-size: 13px;
+}
+.proc-pay-req dt { color: var(--t3); white-space: nowrap; }
+.proc-pay-req dd {
+  margin: 0; display: flex; align-items: center; gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.proc-pay-req__v { font-family: var(--ff-mono, monospace); }
+.proc-pay-req__cp {
+  border: 1px solid var(--brd); background: var(--bg2); color: var(--t3);
+  border-radius: 6px; width: 24px; height: 22px; cursor: pointer; line-height: 1;
+  flex: 0 0 auto;
+}
+.proc-pay-req__cp:hover { color: var(--gold); border-color: var(--gold); }
+
+/* ═══ U7: доступность Doc Hub ═══ */
+/* Видимый фокус для клавиатурной навигации (не мешает мыши). */
+.dh-app :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+/* Фокус-трап drawer: активный элемент внутри панели выделен сильнее. */
+.dh-drawer--portal :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+/* Дальтоники: цвет светофора дублируется формой/иконкой (не только цветом). */
+.dh-tl__dot { position: relative; }
+.dh-tl--red .dh-tl__dot::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: #fff; }
+.dh-tl--blue .dh-tl__dot { border-radius: 3px; }
+.dh-tl--yellow .dh-tl__dot { border-radius: 50% 50% 0 0; }
+/* Уважение «уменьшить движение». */
+@media (prefers-reduced-motion: reduce) {
+  .dh-app *, .dh-drawer--portal * {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ═══ V394: вкладка «Акты сверки» ═══ */
+.dh-arch__bar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.dh-arch__bar label { display: flex; align-items: center; gap: 6px; color: var(--t2); font-size: 13px; }
+.dh-chart-box {
+  background: var(--bg2); border: 1px solid var(--brd); border-radius: 14px;
+  padding: 14px 16px; margin-bottom: 12px;
+}
+.dh-chart-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px; }
+.dh-chart-cap { color: var(--t2); font-size: 13px; font-weight: 600; }
+.dh-chart-legend { display: flex; gap: 12px; font-size: 12px; color: var(--t3); }
+.dh-lg { display: inline-flex; align-items: center; gap: 5px; }
+.dh-lg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.dh-lg-docs { background: var(--blue-l, var(--blue)); }
+.dh-lg-paid { background: var(--green, #4caf50); }
+.dh-canvas { width: 100%; display: block; }
+.dh-kpis--arch { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.dh-acts__bar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.dh-acts__bar .input {
+  padding: 6px 8px; border-radius: 8px; border: 1px solid var(--brd);
+  background: var(--bg2); color: var(--t1); font: inherit;
+}
+/* V394: экран «Входящие СФ» (кладовщик). Минимум полей, двухшаговый флоу. */
+.dh-sf__bar {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.dh-sf__chk {
+  display: flex; align-items: center; gap: 6px;
+  color: var(--t2); font-size: 13px; cursor: pointer;
+}
+.dh-sf__chk input { accent-color: var(--gold, #d4a017); }
+/* D-291 (заказчик 20.10.2026): «ползунок СФ получена перекрывается текстом».
+   Колонка действий была sticky-right с полупрозрачным фоном (96%) — кнопка
+   и подпись «✔ отмечено» наезжали друг на друга. Для таблицы входящих СФ
+   делаем фон непрозрачным и не даём содержимому сжиматься. */
+.dh-sf__table .dh-actions,
+.dh-sf__table td.dh-actions {
+  background: var(--bg2, #0f172a);
+  min-width: 190px;
+  white-space: nowrap;
+}
+.dh-sf__table td.dh-actions .dh-qa {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.dh-sf__table td.dh-actions .dh-btn { flex: 0 0 auto; }
+.dh-sf__table td.dh-actions .dh-sf__done { flex: 0 0 auto; }
+.dh-sf__done { font-size: 13px; white-space: nowrap; }
+.dh-act-balance {
+  padding: 12px 16px; margin: 0; border-top: 1px solid var(--brd);
+  font-size: 14px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap;
+  border-left: 4px solid var(--brd);
+}
+.dh-act-balance.is-pos { border-left-color: var(--green, #4caf50); background: color-mix(in srgb, var(--green, #4caf50) 7%, transparent); }
+.dh-act-balance.is-neg { border-left-color: var(--red); background: color-mix(in srgb, var(--red) 7%, transparent); }
+.dh-money--ok { color: var(--green, #4caf50); }
+.dh-money--err { color: var(--red); }
+
+.dh-mono {
+  font-family: var(--ff-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.dh-muted { color: var(--t3); }
+.dh-strong { font-weight: 750; color: var(--t1); }
+.dh-money {
+  font-family: var(--ff-mono);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.dh-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 750;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.dh-pill--ok {
+  background: color-mix(in srgb, var(--ok, #22c55e) 28%, var(--ok-bg, #14532d));
+  color: #dcfce7;
+  border-color: color-mix(in srgb, var(--ok, #22c55e) 55%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok, #22c55e) 18%, transparent);
+}
+.dh-pill--warn {
+  background: color-mix(in srgb, var(--warn, #f59e0b) 26%, var(--warn-bg, #451a03));
+  color: #fef3c7;
+  border-color: color-mix(in srgb, var(--warn, #f59e0b) 50%, transparent);
+}
+.dh-pill--err {
+  background: color-mix(in srgb, var(--red, #ef4444) 30%, var(--err-bg, #450a0a));
+  color: #fee2e2;
+  border-color: color-mix(in srgb, var(--red, #ef4444) 55%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red, #ef4444) 20%, transparent);
+}
+.dh-pill--info {
+  background: color-mix(in srgb, var(--info, #38bdf8) 28%, var(--info-bg, #0c4a6e));
+  color: #e0f2fe;
+  border-color: color-mix(in srgb, var(--info, #38bdf8) 50%, transparent);
+}
+.dh-pill--muted { background: var(--bg4); color: var(--t2); border-color: var(--brd); }
+.dh-pill--gold {
+  background: color-mix(in srgb, var(--gold, #d4a017) 28%, var(--gold-bg, #422006));
+  color: var(--gold-l, #f5d76e);
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 50%, transparent);
+}
+
+/* ── V498: заявка (перевозка / вывоз / утилизация / услуга) ───────────────
+   Заявка живёт в том же реестре, но это НЕ счёт: акцент фиолетовый, чтобы
+   строку нельзя было спутать со счётом даже боковым зрением. */
+.dh-pill--req {
+  background: color-mix(in srgb, #8b5cf6 26%, var(--bg2));
+  color: #ede9fe;
+  border-color: color-mix(in srgb, #8b5cf6 52%, transparent);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.dh-req-meta {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--t3);
+}
+/* Левая полоса строки-заявки — тот же фиолетовый, что у плашки. */
+.dh-table tbody tr.is-request { box-shadow: inset 3px 0 0 0 #8b5cf6; }
+.dh-table tbody tr.is-request .dh-col-status .dh-pill { background: color-mix(in srgb, #8b5cf6 18%, var(--bg3)); border-color: color-mix(in srgb, #8b5cf6 40%, transparent); }
+html[data-theme="light"] .dh-pill--req {
+  background: #ede9fe;
+  color: #5b21b6;
+  border-color: #c4b5fd;
+}
+html[data-theme="light"] .dh-req-meta { color: #6b7280; }
+
+/* V498: карточка заявки — короткая, без блоков счёта. */
+.dh-drawer__card--request .dh-section__h { color: #a78bfa; }
+.dh-req-candidates { margin-top: 10px; }
+.dh-req-cand-list { display: flex; flex-direction: column; gap: 6px; }
+.dh-req-cand {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 8px 10px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--brd); background: var(--bg3);
+  color: var(--t1); font: inherit; text-align: left;
+}
+.dh-req-cand:hover { border-color: #8b5cf6; background: color-mix(in srgb, #8b5cf6 12%, var(--bg3)); }
+.dh-req-cand .a { font-weight: 650; }
+.dh-req-cand .b { font-size: 11.5px; color: var(--t3); }
+.dh-row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ── D-378: плашки ОБС и письма ──────────────────────────────────────────
+   Показываются только у счетов с payment_source='obs'. У обычных строк
+   блока нет вовсе, поэтому реестр не зарастает серыми бейджами.
+
+   Размер повторяет .dh-pill (22px / 11px / 750), чтобы строка не «прыгала»
+   и плашки не выглядели крупнее соседних. Цвета — только токены темы. */
+.dh-obs-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.dh-obs-pill {
+  letter-spacing: 0.02em;
+}
+/* V483: «за чей счёт доставка» — такая же маленькая плашка, как ОБС.
+   Стоит в ячейке суммы сразу после неё, поэтому не должна раздувать строку. */
+.dh-deliv {
+  margin-left: 6px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: help;
+}
+/* На узких экранах реестр и так плотный — оставляем только смысл, без рамки. */
+@media (max-width: 720px) {
+  .dh-deliv { margin-left: 4px; font-size: 10px; }
+}
+/* V483: плашка способа подписания акта сверки. Под статусом, отдельной строкой —
+   чтобы «получен» и «ЭДО» читались как два разных факта, а не один. */
+.dh-acts-ch {
+  margin-top: 3px;
+}
+.dh-recon-ch {
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  font-family: inherit;
+}
+.dh-recon-ch:hover { filter: brightness(1.08); }
+.dh-recon-ch:focus-visible { outline: 2px solid var(--brd); outline-offset: 1px; }
+.dh-obs-letter {
+  cursor: default;
+}
+.dh-obs-letter--open {
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  font-family: inherit;
+}
+.dh-obs-letter--open:hover {
+  filter: brightness(1.08);
+}
+.dh-obs-letter-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+/* V488: кнопка удаления письма. Маленькая и тихая — рядом с открытием
+   письма, но не перетягивает внимание: удаление всегда через подтверждение. */
+.dh-obs-del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--brd);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg-2, #6b7280);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background .12s ease, color .12s ease, border-color .12s ease;
+}
+.dh-obs-del:hover {
+  background: var(--err-bg, #fee2e2);
+  border-color: var(--err, #dc2626);
+  color: var(--err, #dc2626);
+}
+.dh-obs-del:focus-visible { outline: 2px solid var(--brd); outline-offset: 1px; }
+.dh-obs-del:disabled { opacity: .5; cursor: default; }
+/* В карточке счёта кнопка текстовая — та же тихая роль, но с подписью. */
+.dh-obs-del--wide {
+  width: auto;
+  height: auto;
+  margin-left: 6px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.dh-obs-gen {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  background: transparent;
+  color: var(--t2);
+  border: 1px solid var(--brd);
+  transition: background .12s, color .12s, border-color .12s;
+}
+.dh-obs-gen:hover {
+  background: var(--bg4);
+  color: var(--t1);
+  border-color: var(--brd-strong, var(--brd));
+}
+.dh-obs-gen:disabled {
+  opacity: .55;
+  cursor: default;
+}
+/* Кнопка «Через ОБС» в карточке (промоут при сохранении письма). */
+.dh-obs-gen--promote {
+  color: var(--gold, #c8a84e);
+  border-color: color-mix(in srgb, var(--gold, #c8a84e) 55%, var(--brd));
+  font-weight: 800;
+}
+.dh-obs-gen--promote:hover {
+  background: color-mix(in srgb, var(--gold, #c8a84e) 14%, transparent);
+  color: var(--gold, #c8a84e);
+  border-color: var(--gold, #c8a84e);
+}
+
+/* В реестре у НЕ-ОБС счёта: «ОБС?» — вопрос/действие, не статус.
+   Статус «ОБС» (золотая плашка) показываем только когда payment_source=obs. */
+.dh-obs-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px 0 7px;
+  border-radius: 7px;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  color: var(--t2);
+  background: transparent;
+  border: 1px dashed color-mix(in srgb, var(--gold, #c8a84e) 70%, var(--brd));
+  transition: background .12s, color .12s, border-color .12s, border-style .12s;
+}
+.dh-obs-ask__mark {
+  color: var(--gold, #c8a84e);
+  font-weight: 800;
+}
+.dh-obs-ask__go {
+  color: var(--t3, var(--t2));
+  font-weight: 600;
+  font-size: 10px;
+  opacity: 0.85;
+}
+.dh-obs-ask__go::before {
+  content: '→ ';
+  opacity: 0.7;
+}
+.dh-obs-ask:hover {
+  color: var(--t1);
+  background: color-mix(in srgb, var(--gold, #c8a84e) 12%, transparent);
+  border-style: solid;
+  border-color: var(--gold, #c8a84e);
+}
+.dh-obs-ask:hover .dh-obs-ask__go {
+  color: var(--gold, #c8a84e);
+  opacity: 1;
+}
+.dh-obs-ask:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--gold, #c8a84e) 55%, transparent);
+  outline-offset: 2px;
+}
+
+/* ═══ D-386: блок «Откуда платим» в карточке счёта ═══════════════════════
+   Заказчик 28.10.2026: переключатель контура, выбор договора и индикатор
+   лимита существенности — всё в карточке, у бухгалтерии. Цвета только
+   токенами темы (гейт: нет хардкод-цветов). */
+.dh-src-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.dh-src-card {
+  text-align: left;
+  padding: 12px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-family: inherit;
+  background: transparent;
+  border: 1px solid var(--brd);
+  color: var(--t1);
+  transition: border-color .12s, background .12s;
+}
+.dh-src-card:hover:not(:disabled) { background: var(--bg4); }
+.dh-src-card.is-on {
+  border-color: var(--gold, var(--brd-strong, var(--brd)));
+  background: color-mix(in srgb, var(--gold, #c8a84e) 12%, transparent);
+}
+.dh-src-card:disabled { cursor: default; opacity: .75; }
+.dh-src-card .t { font-weight: 800; font-size: 13px; margin-bottom: 3px; }
+.dh-src-card .s { font-size: 11.5px; color: var(--t2); line-height: 1.3; }
+
+/* Индикатор лимита существенности: остаток и использованный процент. */
+.dh-lim {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--brd);
+  background: var(--bg4);
+}
+.dh-lim__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.dh-lim__lab { font-size: 11.5px; font-weight: 750; color: var(--t1); }
+.dh-lim__pct { font-size: 11.5px; font-weight: 800; color: var(--t2); }
+.dh-lim__bar {
+  height: 7px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--t3, #94a3b8) 22%, transparent);
+  overflow: hidden;
+}
+.dh-lim__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--ok, #22c55e);
+  transition: width .3s;
+}
+.dh-lim__nums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 7px;
+  font-size: 11px;
+  color: var(--t2);
+}
+.dh-lim__nums strong { color: var(--t1); }
+.dh-lim__warn,
+.dh-lim__note {
+  margin-top: 7px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.dh-lim__note { color: var(--t2); }
+.dh-lim__warn { color: var(--danger-ink, #ef4444); font-weight: 700; }
+
+/* Тон индикатора: зелёный — лимита хватает; жёлтый — остаток меньше
+   половины; красный — счёт в остаток не влезает. */
+.dh-lim.is-ok .dh-lim__bar > span { background: var(--ok, #22c55e); }
+.dh-lim.is-warn { border-color: color-mix(in srgb, var(--gold, #c8a84e) 55%, var(--brd)); }
+.dh-lim.is-warn .dh-lim__bar > span { background: var(--gold, #c8a84e); }
+.dh-lim.is-bad { border-color: color-mix(in srgb, var(--danger-ink, #ef4444) 55%, var(--brd)); }
+.dh-lim.is-bad .dh-lim__bar > span { background: var(--danger-ink, #ef4444); }
+
+/* Состояние письма внутри карточки + кнопки скачивания. */
+.dh-obs-state {
+  font-size: 11.5px;
+  color: var(--t2);
+  line-height: 1.4;
+}
+.dh-obs-state.is-ok { color: var(--ok, #22c55e); }
+.dh-obs-state.is-bad { color: var(--danger-ink, #ef4444); }
+.dh-obs-state .dh-obs-gen { margin-left: 8px; }
+.dh-obs-state .dh-att-dl__btn { height: 20px; padding: 0 8px; font-size: 10.5px; }
+
+/* ═══ D-386: справочник договоров ОБС (настройка, только админ) ══════════ */
+.dh-cn { display: flex; flex-direction: column; gap: 14px; }
+.dh-cn__head {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 16px; flex-wrap: wrap;
+}
+.dh-cn__title { font-size: 17px; font-weight: 800; color: var(--t1); }
+.dh-cn__hint { font-size: 12px; color: var(--t2); margin-top: 4px; max-width: 62ch; line-height: 1.4; }
+.dh-cn__num { font-weight: 750; color: var(--t1); font-size: 13px; }
+.dh-cn__sub { font-size: 11px; color: var(--t3); margin-top: 2px; }
+.dh-cn__num-r { text-align: right; font-variant-numeric: tabular-nums; }
+.dh-cn__act { white-space: nowrap; text-align: right; }
+.dh-cn__act .dh-btn + .dh-btn { margin-left: 4px; }
+
+/* Сводка по всем договорам */
+.dh-cn__totals {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.dh-cn__total {
+  padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--brd); background: var(--bg4);
+  display: flex; flex-direction: column; gap: 3px;
+}
+.dh-cn__total span { font-size: 11px; color: var(--t3); }
+.dh-cn__total strong { font-size: 15px; color: var(--t1); font-variant-numeric: tabular-nums; }
+.dh-cn__total.is-bad { border-color: color-mix(in srgb, var(--danger-ink, #ef4444) 55%, var(--brd)); }
+.dh-cn__total.is-bad strong { color: var(--danger-ink, #ef4444); }
+
+/* Таблица */
+.dh-cn__wrap {
+  border: 1px solid var(--brd); border-radius: 12px; overflow: auto;
+  background: color-mix(in srgb, var(--bg3, #1e293b) 40%, transparent);
+}
+.dh-cn__table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.dh-cn__table thead th {
+  text-align: left; padding: 9px 12px; font-size: 11px; font-weight: 700;
+  color: var(--t3); text-transform: uppercase; letter-spacing: .04em;
+  background: color-mix(in srgb, var(--bg2, #0f172a) 80%, transparent);
+  border-bottom: 1px solid var(--brd); white-space: nowrap;
+}
+.dh-cn__table td {
+  padding: 10px 12px; border-bottom: 1px solid
+    color-mix(in srgb, var(--brd) 60%, transparent); vertical-align: middle;
+}
+.dh-cn__table tbody tr:last-child td { border-bottom: 0; }
+.dh-cn__table tbody tr:hover { background: color-mix(in srgb, var(--bg4) 60%, transparent); }
+.dh-cn__table tr.is-off { opacity: .55; }
+
+/* Индикатор лимита внутри строки таблицы — компактный */
+.dh-lim--inline { margin: 0; padding: 0; border: 0; background: transparent; }
+.dh-lim--inline .dh-lim__nums { margin-top: 4px; font-size: 10.5px; gap: 2px 10px; }
+
+/* Форма договора — чуть шире обычной модалки */
+.dh-cmodal__card--form { max-width: 560px; }
+.dh-cmodal__body { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.dh-cmodal__err {
+  margin-top: 6px; padding: 8px 10px; border-radius: 8px; font-size: 12px;
+  color: var(--danger-ink, #ef4444);
+  background: color-mix(in srgb, var(--danger-ink, #ef4444) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger-ink, #ef4444) 35%, transparent);
+}
+
+/* D-386: предупреждение о счетах без договора — лимит по ним не считается */
+.dh-cn__warn {
+  display: flex; gap: 12px; align-items: flex-start;
+  padding: 12px 14px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--gold, #c8a84e) 55%, var(--brd));
+  background: color-mix(in srgb, var(--gold, #c8a84e) 10%, transparent);
+}
+.dh-cn__warn-ico {
+  flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: 13px;
+  background: var(--gold, #c8a84e); color: var(--bg0, #0b1220);
+}
+.dh-cn__warn strong { font-size: 13px; color: var(--t1); }
+.dh-cn__warn p { margin: 4px 0 0; font-size: 12px; color: var(--t2); line-height: 1.45; max-width: 78ch; }
+
+
+/* Спиннер «Формируется…» — тот же смысл, что у плашки, без сторонних картинок */
+.dh-spin {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.4px solid currentColor;
+  border-right-color: transparent;
+  animation: dh-spin .7s linear infinite;
+  flex-shrink: 0;
+}
+
+/* D-383: файл + скачивание PDF/Word в одной ячейке.
+   Компактно: плашка-статус сверху, две маленькие кнопки под ней.
+   Раньше в колонке был только индикатор, и скачать файл в нужном
+   формате было нельзя (браузер сохранял blob без имени). */
+.dh-att-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
+}
+.dh-att-dl {
+  display: flex;
+  gap: 3px;
+}
+.dh-att-dl__btn {
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  font-family: inherit;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  background: transparent;
+  color: var(--t3);
+  border: 1px solid var(--brd);
+  transition: background .12s, color .12s, border-color .12s;
+}
+.dh-att-dl__btn:hover {
+  background: var(--bg4);
+  color: var(--t1);
+  border-color: var(--brd-strong, var(--brd));
+}
+.dh-att-dl__btn:disabled {
+  opacity: .5;
+  cursor: default;
+}
+@keyframes dh-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dh-spin { animation-duration: 2.4s; }
+}
+
+.dh-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.dh-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dh-stack .a { font-weight: 700; color: var(--t1); }
+.dh-stack .b { font-size: 11.5px; color: var(--t3); }
+
+.dh-table th:last-child,
+.dh-table td:last-child {
+  /* sticky actions handled by .dh-table--rich .dh-actions to avoid overlap */
+}
+.dh-table:not(.dh-table--rich) th:last-child,
+.dh-table:not(.dh-table--rich) td:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: var(--bg2);
+  box-shadow: -8px 0 16px color-mix(in srgb, var(--bg0) 35%, transparent);
+}
+.dh-table:not(.dh-table--rich) th:last-child {
+  z-index: 3;
+  background: var(--bg3);
+}
+.dh-table:not(.dh-table--rich) tbody tr:hover td:last-child {
+  background: color-mix(in srgb, var(--bg4) 70%, var(--bg2));
+}
+.dh-table:not(.dh-table--rich) tbody tr.is-selected td:last-child {
+  background: color-mix(in srgb, var(--gold) 10%, var(--bg2));
+}
+.dh-table:not(.dh-table--rich) tbody tr.is-overdue-pay td:last-child {
+  background: color-mix(in srgb, var(--red) 8%, var(--bg2));
+}
+.dh-table:not(.dh-table--rich) tbody tr.is-overdue-sf td:last-child {
+  background: color-mix(in srgb, var(--amber) 9%, var(--bg2));
+}
+
+.dh-flags {
+  display: inline-flex;
+  gap: 4px;
+}
+.dh-flag {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  font-size: 9px;
+  font-weight: 900;
+  background: var(--bg4);
+  color: var(--t3);
+  border: 1px solid var(--brd-m);
+}
+.dh-flag.is-on {
+  background: var(--gold-bg);
+  color: var(--gold-l);
+  border-color: color-mix(in srgb, var(--gold) 35%, transparent);
+}
+
+/* ── Drawer ── */
+.dh-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.55);
+  z-index: var(--z-overlay);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+.dh-overlay.is-on {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.dh-drawer {
+  position: fixed;
+  top: 0;
+  right: calc(var(--hg-rail-w, 0px) + 24px);
+  width: min(560px, 96vw);
+  height: 100vh;
+  z-index: calc(var(--z-overlay) + 1);
+  background: var(--bg2);
+  border-left: 1px solid var(--brd);
+  box-shadow: var(--shadow-xl);
+  transform: translateX(104%);
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex;
+  flex-direction: column;
+}
+.dh-drawer.is-on { transform: translateX(0); }
+.dh-drawer__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 18px 14px;
+  border-bottom: 1px solid var(--brd-m);
+  background:
+    linear-gradient(165deg, color-mix(in srgb, var(--gold) 8%, transparent), transparent 50%),
+    var(--bg2);
+}
+.dh-drawer__head h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.dh-drawer__head p {
+  margin: 4px 0 0;
+  color: var(--t3);
+  font-size: 12.5px;
+}
+.dh-drawer__body {
+  flex: 1;
+  overflow: auto;
+  padding: 16px 18px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.dh-drawer__foot {
+  display: flex;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--brd-m);
+  background: var(--bg3);
+}
+
+.dh-section {
+  border: 1px solid var(--brd-m);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg3) 40%, var(--bg2));
+  overflow: hidden;
+}
+.dh-section__h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--brd-m);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--t3);
+}
+.dh-section__b { padding: 12px; display: grid; gap: 10px; }
+
+.dh-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.dh-field label {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--t3);
+  margin-bottom: 4px;
+}
+.dh-field .val {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--t1);
+}
+.dh-field .hint {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--t3);
+}
+
+.dh-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.dh-tl-item {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 10px;
+  position: relative;
+  padding-bottom: 14px;
+}
+.dh-tl-item:last-child { padding-bottom: 0; }
+.dh-tl-item::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 16px;
+  bottom: 0;
+  width: 1px;
+  background: var(--brd);
+}
+.dh-tl-item:last-child::before { display: none; }
+.dh-tl-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--brd);
+  background: var(--bg2);
+  margin-top: 2px;
+}
+.dh-tl-item.is-done .dh-tl-dot {
+  border-color: var(--ok);
+  background: var(--ok);
+  box-shadow: 0 0 0 3px var(--ok-bg);
+}
+.dh-tl-item.is-now .dh-tl-dot {
+  border-color: var(--gold);
+  background: var(--gold);
+  box-shadow: 0 0 0 3px var(--gold-bg);
+}
+.dh-tl-item.is-wait .dh-tl-dot {
+  border-color: var(--amber);
+}
+.dh-tl-title { font-weight: 750; font-size: 13px; }
+.dh-tl-meta { font-size: 11.5px; color: var(--t3); margin-top: 2px; }
+
+.dh-attach {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--brd);
+  background: var(--bg3);
+}
+.dh-attach__ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--blue-bg);
+  color: var(--blue-l);
+  font-weight: 800;
+  font-size: 11px;
+}
+.dh-attach__meta { flex: 1; min-width: 0; }
+.dh-attach__meta .a { font-weight: 700; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dh-attach__meta .b { font-size: 11px; color: var(--t3); }
+/* D-291: кнопки «Открыть / Скачать» справа, не сжимаются. */
+.dh-attach__acts { display: flex; gap: 6px; flex: 0 0 auto; flex-wrap: wrap; }
+
+/* ── Modal ── */
+.dh-modal-root {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: none;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 48px 16px;
+  background: rgba(0,0,0,0.62);
+  overflow: auto;
+}
+.dh-modal-root.is-on { display: flex; }
+.dh-modal {
+  width: min(760px, 96vw);
+  background: var(--bg2);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 16px;
+  box-shadow: var(--shadow-xl), 0 0 80px rgba(0,0,0,0.3);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: dh-pop 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.dh-modal--sm { width: min(440px, 94vw); }
+.dh-modal--lg { width: min(980px, 96vw); }
+@keyframes dh-pop {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+.dh-modal__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--brd-m);
+}
+.dh-modal__head h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.dh-modal__head p {
+  margin: 4px 0 0;
+  color: var(--t3);
+  font-size: 12.5px;
+}
+.dh-modal__sub {
+  margin: 4px 0 0;
+  color: var(--t3);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.dh-modal__body {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 70vh;
+  overflow: auto;
+}
+.dh-modal__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--brd-m);
+  background: var(--bg3);
+}
+
+.dh-x {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--t3);
+  display: grid;
+  place-items: center;
+}
+.dh-x:hover { background: var(--bg3); color: var(--t1); }
+
+/* form controls */
+.dh-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.dh-form-grid .span-2 { grid-column: 1 / -1; }
+.dh-ctrl label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--t2);
+}
+.dh-ctrl label .tip {
+  font-weight: 550;
+  color: var(--t3);
+  font-size: 11px;
+}
+.dh-ctrl input,
+.dh-ctrl select,
+.dh-ctrl textarea {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--brd);
+  background: var(--bg3);
+  outline: none;
+  transition: var(--base);
+}
+.dh-ctrl textarea {
+  height: auto;
+  min-height: 84px;
+  padding: 10px 12px;
+  resize: vertical;
+}
+.dh-ctrl input:focus,
+.dh-ctrl select:focus,
+.dh-ctrl textarea:focus {
+  border-color: color-mix(in srgb, var(--gold) 50%, var(--brd));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 14%, transparent);
+}
+.dh-ctrl .help {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--t3);
+}
+.dh-ctrl.is-err input,
+.dh-ctrl.is-err select {
+  border-color: color-mix(in srgb, var(--red) 55%, var(--brd));
+}
+.dh-ctrl.is-err .help { color: var(--err-t); }
+
+.dh-vat-box {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--gold) 25%, var(--brd));
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--gold) 8%, transparent), transparent 60%),
+    var(--bg3);
+}
+.dh-vat-box .dh-ctrl input { background: var(--bg2); }
+.dh-vat-box .big {
+  font-family: var(--ff-mono);
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--gold-l);
+}
+
+.dh-steps {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.dh-step {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--brd-m);
+  background: var(--bg3);
+  color: var(--t3);
+  font-size: 12px;
+  font-weight: 700;
+}
+.dh-step .n {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--bg4);
+  font-size: 11px;
+}
+.dh-step.is-on {
+  border-color: color-mix(in srgb, var(--gold) 40%, var(--brd));
+  color: var(--t1);
+  background: color-mix(in srgb, var(--gold) 10%, var(--bg3));
+}
+.dh-step.is-on .n { background: var(--gold); color: var(--bg0); }
+.dh-step.is-done { color: var(--ok-t); }
+.dh-step.is-done .n { background: var(--ok); color: #fff; }
+
+.dh-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.dh-choice label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--brd);
+  background: var(--bg3);
+  cursor: pointer;
+  transition: var(--base);
+}
+.dh-choice label:hover {
+  border-color: color-mix(in srgb, var(--gold) 35%, var(--brd));
+}
+.dh-choice input { display: none; }
+.dh-choice input:checked + .box,
+.dh-choice label:has(input:checked) {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 10%, var(--bg3));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 20%, transparent);
+}
+.dh-choice .t { font-weight: 800; font-size: 13.5px; }
+.dh-choice .d { font-size: 12px; color: var(--t3); }
+
+.dh-checkrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dh-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--brd);
+  background: var(--bg3);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.dh-check input { accent-color: var(--gold); }
+
+.dh-dup {
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--amber) 40%, var(--brd));
+  background: var(--warn-bg);
+}
+.dh-dup strong { display: block; margin-bottom: 4px; }
+.dh-dup p { margin: 0; color: var(--t2); font-size: 12.5px; }
+
+/* ── Confirm pop ── */
+.dh-confirm {
+  width: min(420px, 94vw);
+}
+.dh-confirm .preview {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bg3);
+  border: 1px solid var(--brd-m);
+  font-size: 13px;
+}
+.dh-confirm .preview b { color: var(--gold-l); }
+
+/* ── Guide / coverage pages ── */
+.dh-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.dh-gcard {
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--brd);
+  background:
+    linear-gradient(165deg, color-mix(in srgb, var(--t1) 3%, transparent), transparent 45%),
+    var(--bg2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 170px;
+}
+.dh-gcard .n {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--gold-bg);
+  color: var(--gold-l);
+  font-weight: 900;
+  font-size: 12px;
+}
+.dh-gcard h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+.dh-gcard p {
+  margin: 0;
+  color: var(--t2);
+  font-size: 13px;
+  flex: 1;
+}
+.dh-gcard .who {
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--t3);
+}
+
+.dh-map {
+  width: 100%;
+  border-collapse: collapse;
+}
+.dh-map th, .dh-map td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--brd-m);
+  text-align: left;
+  font-size: 13px;
+  vertical-align: top;
+}
+.dh-map th {
+  color: var(--t3);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: var(--bg3);
+}
+.dh-map td code {
+  font-family: var(--ff-mono);
+  font-size: 11.5px;
+  color: var(--blue-l);
+}
+
+.dh-toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.dh-toast__item {
+  pointer-events: auto;
+  min-width: 260px;
+  max-width: 360px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--brd);
+  background: var(--bg3);
+  box-shadow: var(--shadow-lg);
+  animation: dh-pop 0.25s ease;
+  font-size: 13px;
+}
+.dh-toast__item.is-ok { border-color: color-mix(in srgb, var(--ok) 40%, var(--brd)); }
+.dh-toast__item.is-warn { border-color: color-mix(in srgb, var(--warn) 40%, var(--brd)); }
+
+.empty {
+  padding: 48px 20px;
+  text-align: center;
+  color: var(--t3);
+}
+
+.dh-table-wrap--auto { max-height: none; }
+.dh-subline { font-size: 11px; margin-top: 3px; color: var(--t3); }
+.dh-gap-row { margin-top: 8px; display: flex; gap: 8px; }
+.dh-check--bare { border: 0; padding: 0; background: transparent; }
+.dh-confirm .preview { line-height: 1.55; }
+
+@media (max-width: 1280px) {
+  .dh-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dh-guide-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 900px) {
+  .dh-app { grid-template-columns: 1fr; }
+  .dh-rail { flex-direction: row; overflow: auto; border-right: 0; border-bottom: 1px solid var(--brd-m); padding: 10px; }
+  .dh-rail__spacer { display: none; }
+  .dh-main, .dh-top { padding-left: 14px; padding-right: 14px; }
+  .dh-form-grid, .dh-grid-2, .dh-choice, .dh-vat-box { grid-template-columns: 1fr; }
+  .dh-guide-grid { grid-template-columns: 1fr; }
+  .dh-kpis { grid-template-columns: 1fr 1fr; }
+}
+
+/* Embedded in CRM shell (no prototype rail) */
+.dh-app--embedded {
+  min-height: 0;
+  display: block;
+  font-family: var(--ff);
+  background:
+    radial-gradient(1200px 500px at 12% -10%, color-mix(in srgb, var(--blue, #3b82f6) 18%, transparent), transparent 55%),
+    radial-gradient(900px 420px at 92% 0%, color-mix(in srgb, var(--gold, #d4a017) 12%, transparent), transparent 50%),
+    var(--bg1, var(--bg, #0b1220));
+  border-radius: 14px;
+  padding: 4px 2px 12px;
+}
+.dh-app--embedded .dh-shell { margin: 0; max-width: none; }
+/* D-291 (заказчик 20.10.2026): «когда скроллишь, верхний блок с подписями
+   идёт вниз на прозрачном фоне». Sticky-шапка была объявлена без фона —
+   под ней просвечивала таблица. Теперь непрозрачный фон + разделитель. */
+.dh-app--embedded .dh-top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--bg1, var(--bg0, #0b0f1a));
+  border-bottom: 1px solid var(--brd-m, var(--brd, #334155));
+  padding-bottom: 10px;
+  box-shadow: 0 2px 10px -8px rgba(0, 0, 0, 0.6);
+}
+.dh-scope { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--t2, #94a3b8); margin-left: 12px; }
+.dh-modal[hidden], .dh-drawer[hidden], .dh-overlay[hidden] { display: none !important; }
+.dh-modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 12000; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.dh-modal__card { background: var(--panel, #0f172a); border: 1px solid var(--line, #334155); border-radius: 14px; max-width: 640px; width: 100%; max-height: 90vh; overflow: auto; padding: 20px; }
+
+/* Embedded drawer: keep flex column from base .dh-drawer; offset under Huginn */
+.dh-app--embedded .dh-overlay,
+.dh-overlay--portal {
+  z-index: 10990;
+  background: rgba(0, 0, 0, 0.35);
+}
+.dh-app--embedded .dh-drawer,
+.dh-drawer--portal {
+  right: calc(var(--hg-rail-w, 56px) + 24px);
+  width: min(520px, calc(100vw - var(--hg-rail-w, 56px) - 48px));
+  height: 100vh;
+  max-height: 100vh;
+  padding: 0;
+  overflow: hidden;
+  z-index: 11000;
+  background: var(--bg2, var(--panel, #0f172a));
+}
+body.hg-dock-open .dh-app--embedded .dh-drawer {
+  right: calc(var(--hg-panel-w, 400px) + var(--hg-rail-w, 56px) + 24px);
+  width: min(520px, calc(100vw - var(--hg-panel-w, 400px) - var(--hg-rail-w, 56px) - 48px));
+}
+body.hg-dock-collapsed .dh-app--embedded .dh-drawer {
+  right: calc(var(--hg-rail-w, 56px) + 24px);
+}
+.dh-app--embedded .dh-drawer__card,
+.dh-drawer--portal .dh-drawer__card {
+  min-height: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.dh-app--embedded .dh-drawer__body,
+.dh-drawer--portal .dh-drawer__body {
+  flex: 1 1 auto;
+  overflow: auto;
+  min-height: 0;
+}
+.dh-app--embedded .dh-drawer__foot,
+.dh-drawer--portal .dh-drawer__foot {
+  position: relative;
+  flex: 0 0 auto;
+  margin-top: 0;
+  padding: 12px 18px;
+  background: var(--bg3, #1e293b);
+  border-top: 1px solid var(--brd-m, #334155);
+  justify-content: flex-start;
+}
+.dh-drawer__close {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--brd, #334155);
+  background: var(--bg3, #1e293b);
+  color: var(--t2, #94a3b8);
+}
+.dh-drawer__close:hover { color: var(--t1); background: var(--bg4, #334155); }
+.dh-drawer__head-main { min-width: 0; flex: 1; }
+.dh-drawer__src--muted { color: var(--t3, #64748b); }
+
+.dh-empty { padding: 32px; text-align: center; color: var(--t2); }
+.dh-table-wrap { overflow: auto; }
+.dh-hscroll-bar {
+  position: fixed;
+  left: 12px;
+  right: calc(var(--hg-rail-w, 56px) + 24px);
+  bottom: 0;
+  height: 14px;
+  z-index: 10950;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: color-mix(in srgb, var(--bg0, #020617) 70%, transparent);
+  border-top: 1px solid var(--brd, #334155);
+  backdrop-filter: blur(8px);
+}
+body.hg-dock-open .dh-hscroll-bar {
+  right: calc(var(--hg-panel-w, 400px) + var(--hg-rail-w, 56px) + 24px);
+}
+.dh-hscroll-bar[hidden] { display: none !important; }
+.dh-hscroll-bar__inner { height: 1px; pointer-events: none; }
+.dh-num { text-align: right; font-variant-numeric: tabular-nums; }
+.dh-mini { padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--t1); cursor: pointer; }
+.dh-hint { font-size: 13px; color: var(--t2); margin: 0 0 12px; }
+.dh-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.dh-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.dh-field input, .dh-field select, .dh-field textarea { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--glass, transparent); color: var(--t1); }
+.dh-dl { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; font-size: 14px; }
+.dh-dl dt { color: var(--t2); }
+.dh-modal__foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+/* Facets / wizard / guide (embedded) */
+.dh-kpis { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.dh-facets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--brd, var(--line, #334155));
+  background: color-mix(in srgb, var(--bg3, #1e293b) 45%, transparent);
+}
+.dh-facet {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--t3, #94a3b8);
+  min-width: 160px;
+}
+.dh-facet input,
+.dh-facet select {
+  /* D-291 (заказчик 20.10.2026): «выпадающие списки сломаны — только пол текста
+     показывается». Причина: глобальное `input, select, textarea { padding:12px 16px }`
+     из app.css плюс `select { appearance:none; padding-right:36px }` не влезали
+     в жёсткий height:34px — текст обрезался по центру строки.
+     Теперь высота по содержимому, отступы безопасные, стрелка не наезжает. */
+  height: auto;
+  min-height: 34px;
+  padding: 7px 34px 7px 10px;
+  line-height: 1.25;
+  border-radius: 8px;
+  border: 1px solid var(--brd, var(--line, #334155));
+  background-color: var(--bg2, var(--panel, #0f172a));
+  color: var(--t1, #e2e8f0);
+  font-weight: 550;
+  font-size: 13px;
+  min-width: 180px;
+}
+/* input без стрелки — отступ справа обычный. */
+.dh-facet input { padding-right: 10px; }
+/* Сортировка: длинные подписи не должны обрезаться многоточием. */
+.dh-facet--sort select { min-width: 250px; }
+/* D-306: под-ответственный — свободная подпись. Шире обычного фасета,
+   потому что ФИО вводятся руками и фильтруются мультивыбором. */
+.dh-facet--note { min-width: 200px; }
+/* D-306c: подпись под-ответственного приватна — помечаем это в UI. */
+.dh-facet__priv {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--t3, #94a3b8);
+  border: 1px solid var(--brd, #334155);
+  text-transform: none;
+}
+.dh-note-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 34px;
+  justify-content: center;
+  padding: 6px 10px;
+  border: 1px dashed var(--brd, #334155);
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--t3, #94a3b8);
+}
+.dh-note-empty__hint { font-size: 11px; opacity: .75; }
+.dh-field__hint { font-weight: 400; font-size: 11px; color: var(--t3, #94a3b8); margin-left: 6px; }
+.dh-field--note input { font-size: 13px; }
+.dh-facet--check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-width: auto;
+  height: 34px;
+  margin-bottom: 1px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--t2, #94a3b8);
+}
+.dh-facet--check input { accent-color: var(--gold, #d4a017); width: auto; height: auto; min-width: 0; }
+.dh-wiz .dh-steps { margin-bottom: 12px; }
+.dh-file input[type="file"] {
+  padding: 8px;
+  border: 1px dashed var(--brd, var(--line, #334155));
+  border-radius: 8px;
+  background: var(--bg3, transparent);
+  width: 100%;
+}
+.dh-modal__card--wiz { max-width: 860px; width: min(860px, 96vw); }
+.dh-wiz-review { margin-bottom: 12px; }
+.dh-review-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 16px;
+}
+.dh-review-card {
+  border: 1px solid var(--brd-m, #334155);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--bg3, #1e293b) 55%, var(--bg2, #0f172a));
+}
+.dh-review-card .k {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--t3, #64748b);
+  margin-bottom: 4px;
+}
+.dh-review-card .v {
+  font-size: 13.5px;
+  font-weight: 750;
+  color: var(--t1, #f8fafc);
+  line-height: 1.35;
+}
+.dh-review-card .s {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--t3, #64748b);
+}
+.dh-review-card .dh-money {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 15px;
+  color: var(--gold-l, #f5d76e);
+}
+@media (max-width: 720px) {
+  .dh-review-grid { grid-template-columns: 1fr; }
+}
+.dh-drawer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.dh-coach--compact { padding: 10px 12px; }
+.dh-top__actions .dh-btn.is-on {
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 45%, var(--brd, #334155));
+  background: color-mix(in srgb, var(--gold, #d4a017) 12%, transparent);
+}
+.dh-guide-coverage { margin-top: 8px; }
+.dh-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.dh-app--wizard .dh-main { max-width: 920px; margin: 0 auto; }
+.dh-wizard-page {
+  background: var(--bg2);
+  border: 1px solid var(--brd-m);
+  border-radius: var(--r-lg, 14px);
+  padding: 20px 22px 16px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22);
+}
+.dh-wiz--page { display: flex; flex-direction: column; gap: 14px; }
+.dh-wiz--page .dh-coach { margin-bottom: 4px; }
+.dh-wiz__foot { margin-top: 8px; justify-content: flex-end; }
+
+.dh-app--embedded .dh-toolbar { align-items: center; gap: 10px; flex-wrap: wrap; }
+.dh-app--embedded .dh-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 220px;
+  max-width: 420px;
+  padding: 0 12px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--brd, var(--line, #334155));
+  background: var(--bg2, #0f172a);
+}
+.dh-app--embedded .dh-search svg {
+  /* D-375: в embedded-режиме .dh-search — flex-контейнер с паддингом 12px,
+     поэтому иконка должна быть обычным flex-элементом. Базовое правило
+     `.dh-search svg` задаёт position:absolute; left:12px — при flex-раскладке
+     иконка накладывалась на текст, и плейсхолдер «Номер, поставщик, объект…»
+     начинался прямо под лупой (видно на скриншоте заказчика).
+     Явно сбрасываем абсолютное позиционирование. */
+  position: static;
+  left: auto;
+  top: auto;
+  transform: none;
+  width: 16px;
+  height: 16px;
+  color: var(--t3, #94a3b8);
+  flex-shrink: 0;
+}
+.dh-app--embedded .dh-search input {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  width: 100%;
+  min-width: 0;
+}
+.dh-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--brd, #334155);
+  background: color-mix(in srgb, var(--bg3, #1e293b) 50%, transparent);
+  color: var(--t2, #94a3b8);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.dh-chip .n {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gold, #d4a017) 22%, transparent);
+  color: var(--t1, #e2e8f0);
+  font-size: 11px;
+  font-weight: 800;
+}
+.dh-chip.is-on {
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 55%, var(--brd, #334155));
+  color: var(--t1, #e2e8f0);
+  background: color-mix(in srgb, var(--gold, #d4a017) 10%, var(--bg2, #0f172a));
+}
+.dh-card--registry { margin-top: 4px; }
+.dh-card--registry .dh-table-wrap { border-radius: 0 0 var(--r-lg, 14px) var(--r-lg, 14px); }
+.dh-card--wiz .dh-card__body { padding: 0 18px 14px; }
+.dh-coach--wiz-master {
+  margin-bottom: 12px;
+  background: color-mix(in srgb, var(--gold, #d4a017) 8%, var(--bg2, #111827));
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 35%, var(--brd, #334155));
+}
+.dh-type-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 14px;
+}
+.dh-type-card {
+  text-align: left;
+  border: 1.5px solid var(--brd, #334155);
+  background: color-mix(in srgb, var(--bg2, #111827) 80%, transparent);
+  border-radius: 12px;
+  padding: 12px 12px 10px;
+  color: var(--t1);
+}
+.dh-type-card .t { font-weight: 800; font-size: 13px; margin-bottom: 3px; }
+.dh-type-card .s { font-size: 11px; color: var(--t2, #94a3b8); line-height: 1.35; }
+.dh-type-card.is-on {
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 70%, var(--brd, #334155));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold, #d4a017) 25%, transparent);
+}
+.dh-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.dh-view--guide .dh-guide-grid { margin-top: 4px; }
+.dh-view--guide .dh-gcard {
+  background: color-mix(in srgb, var(--bg2, #111827) 92%, transparent);
+  border: 1px solid var(--brd-m, #334155);
+}
+.dh-drawer__src {
+  margin-top: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold, #d4a017);
+}
+.dh-drawer__card { display: flex; flex-direction: column; min-height: 100%; height: 100%; }
+.dh-drawer__foot {
+  position: relative;
+  flex: 0 0 auto;
+  margin-top: auto;
+  padding: 12px 18px;
+  border-top: 1px solid var(--brd, #334155);
+  background: var(--bg3, #1e293b);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-start;
+}
+.dh-dup {
+  border: 1.5px solid color-mix(in srgb, var(--gold, #d4a017) 55%, var(--brd, #334155));
+  background: color-mix(in srgb, var(--gold, #d4a017) 10%, var(--bg2, #111827));
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin: 8px 0 12px;
+}
+.dh-dup strong { display: block; margin-bottom: 4px; color: var(--gold, #d4a017); }
+.dh-vat-box {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--gold, #d4a017) 28%, var(--brd, #334155));
+  background: color-mix(in srgb, var(--bg3, #1e293b) 55%, transparent);
+  margin-bottom: 12px;
+}
+.dh-vat-box__big {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--gold, #d4a017);
+  min-height: 32px;
+}
+.dh-kpi {
+  position: relative;
+  overflow: hidden;
+}
+.dh-kpi::before {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--gold), color-mix(in srgb, var(--gold) 40%, transparent));
+}
+.dh-mode-cards { grid-template-columns: 1fr 1fr; gap: 12px; }
+.dh-mode-card { min-height: 72px; padding: 16px 14px; }
+.dh-table--rich .dh-pill { white-space: nowrap; }
+.dh-app--embedded .dh-coach#dhCoach:not(.is-collapsed) { margin-bottom: 10px; }
+
+.dh-dir-cards, .dh-mode-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0 0 14px;
+}
+.dh-dir-card, .dh-mode-card {
+  text-align: left;
+  border: 1.5px solid var(--brd, #334155);
+  background: color-mix(in srgb, var(--bg2, #111827) 80%, transparent);
+  border-radius: 12px;
+  padding: 14px 14px 12px;
+  color: var(--t1);
+  transition: .15s ease;
+}
+.dh-dir-card:hover, .dh-mode-card:hover {
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 40%, var(--brd, #334155));
+}
+.dh-dir-card.is-on, .dh-mode-card.is-on {
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 70%, var(--brd, #334155));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold, #d4a017) 25%, transparent);
+  background: color-mix(in srgb, var(--gold, #d4a017) 8%, var(--bg2, #111827));
+}
+.dh-dir-card__t, .dh-mode-card .t { font-weight: 800; font-size: 14px; margin-bottom: 4px; }
+.dh-dir-card__d, .dh-mode-card .s { font-size: 12px; color: var(--t2, #94a3b8); line-height: 1.35; }
+
+.dh-drop {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 14px;
+  border: 1.5px dashed color-mix(in srgb, var(--gold, #d4a017) 35%, var(--brd, #334155));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg3, #1e293b) 70%, transparent);
+  cursor: pointer;
+}
+.dh-drop input[type="file"] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.dh-drop { position: relative; }
+.dh-drop__t { font-weight: 700; color: var(--t1); }
+.dh-drop__s { font-size: 12px; color: var(--t2, #94a3b8); }
+
+/* V484: компактная зона догрузки в карточке счёта (не мастер — там крупная).
+   Плюс подсветка при перетаскивании: иначе непонятно, что файл можно бросить. */
+.dh-drop--attach {
+  padding: 10px 12px;
+  gap: 2px;
+  margin-top: 8px;
+}
+.dh-drop--attach .dh-drop__t { font-size: 13px; }
+.dh-drop--attach.is-over {
+  border-color: var(--gold, #d4a017);
+  background: color-mix(in srgb, var(--gold, #d4a017) 12%, transparent);
+}
+
+.dh-lines { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.dh-line {
+  display: grid;
+  grid-template-columns: 1.6fr 0.7fr 0.55fr 0.45fr 32px;
+  gap: 6px;
+  align-items: center;
+}
+.dh-line input {
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--brd, #334155);
+  background: var(--bg3, #1e293b);
+  color: var(--t1);
+}
+.dh-line__x {
+  border: none;
+  background: transparent;
+  color: var(--t2);
+  cursor: pointer;
+  font-size: 14px;
+}
+.dh-hidden-json { display: none !important; }
+
+.dh-empty { text-align: center; padding: 48px 20px; color: var(--t2); }
+.dh-empty__ico { font-size: 28px; opacity: .5; margin-bottom: 8px; }
+.dh-empty__t { font-weight: 800; color: var(--t1); margin-bottom: 6px; }
+
+.dh-mini--ico {
+  min-width: 36px;
+  justify-content: center;
+  border-radius: 9px;
+}
+.dh-mini--pay {
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 40%, var(--brd, #334155));
+  color: var(--gold-l, #f5d070);
+}
+.dh-csv-preview {
+  max-height: 280px;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bg0, #0b1220);
+  border: 1px solid var(--brd, #334155);
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+.dh-modal__card--wide { max-width: 820px; width: min(820px, 94vw); }
+.dh-vat-live { margin: 4px 0 12px; min-height: 28px; }
+.dh-vat-live__row {
+  display: grid;
+  grid-template-columns: auto 1fr auto 1fr;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--info, #3b82f6) 10%, var(--bg2, #111827));
+  border: 1px solid color-mix(in srgb, var(--info, #3b82f6) 25%, transparent);
+  font-size: 12.5px;
+  color: var(--t2);
+}
+.dh-vat-live__row b { color: var(--t1); font-weight: 800; }
+.dh-empty--sm { padding: 18px 12px; }
+
+@media (max-width: 1280px) {
+  .dh-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .dh-kpis { grid-template-columns: 1fr 1fr; }
+  .dh-facet { min-width: 100%; }
+  .dh-facet input, .dh-facet select { min-width: 0; width: 100%; }
+  .dh-dir-cards, .dh-mode-cards { grid-template-columns: 1fr; }
+  .dh-line { grid-template-columns: 1fr 1fr; }
+}
+
+.dh-coach--wiz-master.is-collapsed { display: none; }
+.dh-app--wizard .dh-top__sub { max-width: 42rem; }
+.dh-wiz--page .dh-coach { padding: 10px 12px; }
+.dh-drawer .dh-money { font-size: 16px; font-weight: 800; color: var(--t1, #e2e8f0); }
+.dh-drawer .dh-section__h { letter-spacing: 0.08em; }
+.dh-visual-quiet .dh-coach.is-collapsed { display: none; }
+.dh-table--rich tbody tr { transition: background .12s ease; }
+/* V501: золотой hover только у строк БЕЗ светофора. Иначе он затирал
+   color status fill на наведении (был один из двух багов). */
+.dh-table--rich tbody tr:not([class*="is-traffic"]):hover { background: color-mix(in srgb, var(--gold, #d4a017) 6%, transparent); }
+
+.dh-sum-hero {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--gold, #d4a017) 45%, var(--brd, #334155));
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--gold, #d4a017) 16%, #0b1220), #0b1220 55%);
+  min-height: 96px;
+}
+.dh-sum-hero__main {
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  color: #f8fafc !important;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  text-shadow: 0 1px 0 rgba(0,0,0,.35);
+}
+.dh-sum-hero__sub, .dh-sum-hero__due {
+  margin-top: 5px;
+  font-size: 12.5px;
+  color: #cbd5e1 !important;
+}
+.dh-sum-hero__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--gold, #d4a017) 25%, transparent);
+}
+.dh-sum-hero__grid .k {
+  display: block;
+  font-size: 10px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  margin-bottom: 2px;
+}
+.dh-sum-hero__grid .v {
+  display: block;
+  font-weight: 800;
+  font-size: 14px;
+  color: #f1f5f9;
+  font-variant-numeric: tabular-nums;
+}
+.dh-drawer__amt {
+  margin-top: 6px;
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--gold-l, #f5d76e);
+  font-variant-numeric: tabular-nums;
+}
+.dh-section--sums .dh-section__h { color: var(--gold-l, #f5d76e); }
+
+.dh-table--rich { border-collapse: separate; border-spacing: 0; table-layout: fixed; min-width: 1680px; }
+.dh-table--rich th, .dh-table--rich td {
+  padding: 10px 8px;
+  vertical-align: top;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* D-383: ширины колонок — ТОЛЬКО через классы, не через nth-child.
+   Дефект (заказчик 27.10.2026: «таблица поменялась, стала не читаемой»):
+   ширины были привязаны к ПОРЯДКОВОМУ НОМЕРУ колонки. Стоило добавить
+   колонку «Файл» — все последующие сдвинулись, и «Сумма» получила ширину
+   «Получения», «НДС» — ширину «Суммы» и так далее. Таблица разъехалась.
+
+   Теперь каждая колонка объявляет свой класс. Порядок колонок можно менять,
+   добавлять новые — вёрстка не поедет. */
+.dh-col-status   { width: 116px; }
+.dh-col-dir      { width: 48px; text-align: center; }
+.dh-col-num      { width: 104px; }
+.dh-col-cp       { width: 176px; }
+.dh-col-work     { width: 132px; }
+.dh-col-contract { width: 118px; }
+.dh-col-recv     { width: 84px; }
+.dh-col-purpose  { width: 76px; }
+.dh-col-owners   { width: 124px; }
+.dh-col-amount   { width: 130px; }
+.dh-col-attach   { width: 84px; }
+.dh-col-vat      { width: 96px; }
+.dh-col-pay      { width: 110px; }
+.dh-col-sf       { width: 110px; }
+.dh-col-tl       { width: 34px; text-align: center; }
+.dh-actions      { width: 156px; }
+.dh-table--rich .dh-col-work,
+.dh-table--rich .dh-col-contract,
+.dh-table--rich .dh-col-owners { white-space: normal; }
+.dh-table--rich .dh-col-work .a,
+.dh-table--rich .dh-col-contract .a,
+.dh-table--rich .dh-col-owners .a {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.dh-table--rich .dh-money {
+  font-family: var(--ff-mono);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #f8fafc;
+  font-size: 14px;
+  letter-spacing: -0.02em;
+}
+.dh-table--rich .dh-col-vat { white-space: normal; }
+.dh-table--rich .dh-col-sf { white-space: normal; min-width: 88px; }
+.dh-table--rich .dh-col-purpose { white-space: nowrap; }
+.dh-table--rich .dh-actions {
+  position: sticky;
+  right: 0;
+  background: color-mix(in srgb, var(--bg2, #0f172a) 96%, transparent);
+  box-shadow: -10px 0 14px -12px rgba(0,0,0,.6);
+  z-index: 2;
+}
+.dh-table--rich thead .dh-actions { z-index: 3; background: var(--bg3, #1e293b); }
+/* Смысловые акценты кнопок действий (только токены темы) */
+.dh-qa__pay:hover:not(:disabled) { color: var(--info-t, #60a5fa) !important; border-color: color-mix(in srgb, var(--info) 45%, transparent) !important; }
+.dh-qa__sf:hover:not(:disabled) { color: var(--ok-t, #4ade80) !important; border-color: color-mix(in srgb, var(--ok) 45%, transparent) !important; }
+.dh-qa__paid { color: var(--ok-t, #4ade80) !important; }
+.dh-qa__undo { color: var(--warn-t, #fbbf24) !important; }
+/* D-305: удаление строки — красный только при наведении, чтобы не пугать. */
+.dh-qa__del { color: var(--t3) !important; }
+.dh-qa__del:hover:not(:disabled) { color: var(--err-t, #f87171) !important; border-color: color-mix(in srgb, var(--err) 45%, transparent) !important; }
+.dh-qa__corr.is-on {
+  color: var(--err-t, #f87171) !important;
+  background: color-mix(in srgb, var(--err) 16%, transparent);
+  border-color: color-mix(in srgb, var(--err) 45%, transparent) !important;
+}
+
+.dh-sum-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--gold, #d4a017) 40%, var(--brd, #334155));
+  background: color-mix(in srgb, var(--gold, #d4a017) 10%, var(--bg2, #111827));
+}
+.dh-sum-strip .k {
+  display: block;
+  font-size: 10px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--t2, #94a3b8);
+  margin-bottom: 3px;
+}
+.dh-sum-strip .v {
+  display: block;
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--t1, #f8fafc);
+  font-variant-numeric: tabular-nums;
+}
+.dh-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.dh-gcard {
+  border: 1px solid var(--brd, #334155);
+  border-radius: 14px;
+  padding: 16px 16px 14px;
+  background: color-mix(in srgb, var(--bg2, #111827) 88%, transparent);
+  min-height: 148px;
+}
+.dh-gcard .n {
+  font-size: 11px;
+  letter-spacing: .12em;
+  color: var(--gold-l, #f5d76e);
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+.dh-gcard h3 { margin: 0 0 8px; font-size: 15px; }
+.dh-gcard p { margin: 0 0 12px; color: var(--t2, #94a3b8); font-size: 12.5px; line-height: 1.45; }
+.dh-gcard .who {
+  font-size: 11px;
+  color: var(--t3, #64748b);
+  border-top: 1px solid var(--brd, #334155);
+  padding-top: 8px;
+}
+
+.dh-qtr-chips { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.dh-qchip {
+  border: 1px solid var(--brd, #334155);
+  background: var(--bg3, #1e293b);
+  color: var(--t2, #94a3b8);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.dh-qchip.is-on {
+  color: var(--bg0, #0b1220);
+  background: var(--gold, #d4a017);
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 70%, #fff);
+}
+.dh-facet--qtr span { display:block; margin-bottom: 4px; font-size: 11px; color: var(--t3,#64748b); text-transform: uppercase; letter-spacing: .06em; }
+.dh-qtr-live {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--info, #38bdf8) 40%, var(--brd, #334155));
+  background: color-mix(in srgb, var(--info, #38bdf8) 14%, var(--bg2, #0f172a));
+  color: var(--t1, #f8fafc);
+  font-size: 13px;
+  font-weight: 800;
+}
+.dh-qtr-live.is-on { display: flex; }
+.dh-qtr-live .arrow { color: var(--info, #38bdf8); font-weight: 900; }
+.dh-qtr-sep td { padding: 0 !important; background: transparent !important; border: 0 !important; }
+.dh-qtr-sep__in {
+  /* Not sticky inside <tr> — multiple sticky seps stack and hide rows in tables.
+     Live sticky banner (#dhQtrLive) covers the “current quarter while scrolling” need. */
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 4px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--gold, #d4a017) 35%, var(--brd, #334155));
+  background: color-mix(in srgb, var(--gold, #d4a017) 12%, var(--bg2, #0f172a));
+  color: var(--t1, #f8fafc);
+  font-size: 13px;
+}
+.dh-qtr-sep__in.is-next {
+  border-color: color-mix(in srgb, var(--info, #38bdf8) 45%, var(--brd, #334155));
+  background: color-mix(in srgb, var(--info, #38bdf8) 12%, var(--bg2, #0f172a));
+}
+.dh-qtr-sep__arrow { font-weight: 900; color: var(--info, #38bdf8); }
+.dh-qtr-sep__hint { color: var(--t3, #64748b); font-size: 11px; margin-left: auto; }
+
+/* ══════════════════════════════════════════════
+   PREMIUM ADDITIONS — VAT chips, spend cards,
+   comment bubble, closing rows, section label
+   ══════════════════════════════════════════════ */
+
+/* ── VAT rate chips ── */
+.dh-vat-rate-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+.dh-vat-chip {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1.5px solid var(--brd, #334155);
+  background: var(--bg3, #1e293b);
+  color: var(--t2, #94a3b8);
+  font-size: 12px;
+  font-weight: 750;
+  transition: .12s ease;
+  cursor: pointer;
+}
+.dh-vat-chip:hover {
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 40%, var(--brd, #334155));
+  color: var(--t1, #f8fafc);
+}
+.dh-vat-chip.is-on {
+  border-color: var(--gold, #d4a017);
+  background: color-mix(in srgb, var(--gold, #d4a017) 18%, var(--bg2, #0f172a));
+  color: var(--gold-l, #f5d76e);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold, #d4a017) 18%, transparent);
+}
+
+/* ── Spend kind cards ── */
+.dh-spend-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.dh-spend-card {
+  text-align: left;
+  border: 1.5px solid var(--brd, #334155);
+  background: color-mix(in srgb, var(--bg2, #111827) 80%, transparent);
+  border-radius: 10px;
+  padding: 10px 10px 8px;
+  color: var(--t1);
+  transition: .12s ease;
+  cursor: pointer;
+}
+.dh-spend-card:hover {
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 40%, var(--brd, #334155));
+}
+.dh-spend-card.is-on {
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 70%, var(--brd, #334155));
+  background: color-mix(in srgb, var(--gold, #d4a017) 10%, var(--bg2, #111827));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold, #d4a017) 22%, transparent);
+}
+.dh-spend-card .t { font-weight: 800; font-size: 12.5px; margin-bottom: 2px; }
+.dh-spend-card .s { font-size: 10.5px; color: var(--t3, #64748b); line-height: 1.3; }
+@media (max-width: 900px) { .dh-spend-cards { grid-template-columns: 1fr 1fr; } }
+
+/* ── Section label (between sections in wizard) ── */
+.dh-section-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--t3, #64748b);
+  margin: 8px 0 6px;
+}
+
+/* ── Comment bubble button in table ── */
+.dh-cmt-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--brd, #334155);
+  background: transparent;
+  color: var(--t3, #64748b);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  flex-shrink: 0;
+  transition: .12s ease;
+}
+.dh-cmt-btn svg { width: 13px; height: 13px; }
+.dh-cmt-btn:hover {
+  border-color: color-mix(in srgb, var(--blue-l, #38bdf8) 40%, var(--brd, #334155));
+  color: var(--blue-l, #38bdf8);
+  background: color-mix(in srgb, var(--blue-l, #38bdf8) 8%, transparent);
+}
+.dh-cmt-btn.is-filled {
+  color: var(--gold-l, #f5d76e);
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 50%, var(--brd, #334155));
+  background: color-mix(in srgb, var(--gold, #d4a017) 10%, transparent);
+}
+
+/* ── Comment popup ── */
+.dh-cmt-pop {
+  width: 280px;
+  background: var(--bg2, #0f172a);
+  border: 1px solid color-mix(in srgb, var(--blue-l, #38bdf8) 35%, var(--brd, #334155));
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.04);
+  padding: 12px;
+  z-index: 15000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: dh-pop .2s cubic-bezier(.16,1,.3,1);
+  backdrop-filter: blur(8px);
+}
+.dh-cmt-pop__head {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--t3, #64748b);
+}
+.dh-cmt-pop__ta {
+  width: 100%;
+  resize: vertical;
+  min-height: 88px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--brd, #334155);
+  background: var(--bg3, #1e293b);
+  color: var(--t1, #f8fafc);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color .15s;
+}
+.dh-cmt-pop__ta:focus {
+  border-color: color-mix(in srgb, var(--blue-l, #38bdf8) 55%, var(--brd, #334155));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue-l, #38bdf8) 12%, transparent);
+}
+.dh-cmt-pop__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* ── Dup items in wizard ── */
+.dh-dup-items { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.dh-dup-item {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--bg3, #1e293b);
+  font-size: 12px;
+  color: var(--t2, #94a3b8);
+  cursor: default;
+}
+
+/* ── Closing rows in drawer ── */
+.dh-closing-row {
+  display: grid;
+  grid-template-columns: 60px 1fr 120px 100px 28px;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.dh-closing-row select,
+.dh-closing-row input {
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--brd, #334155);
+  background: var(--bg3, #1e293b);
+  color: var(--t1, #f8fafc);
+  font: inherit;
+  font-size: 12.5px;
+}
+.dh-closing-row input[type="date"] { padding: 6px 8px; }
+@media (max-width: 900px) {
+  .dh-closing-row { grid-template-columns: 1fr 1fr; }
+}
+
+/* ── Pay link in drawer ── */
+.dh-pay-link {
+  margin: 0;
+  font-size: 12.5px;
+}
+.dh-pay-link a {
+  color: var(--blue-l, #38bdf8);
+  font-weight: 700;
+}
+
+/* ── Drawer field inputs (premium) ── */
+.dh-drawer .dh-field input:not([type="checkbox"]):not([type="radio"]),
+.dh-drawer .dh-field select,
+.dh-drawer .dh-field textarea {
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--brd, #334155);
+  background: var(--bg3, #1e293b);
+  color: var(--t1, #f8fafc);
+  font: inherit;
+  font-size: 13px;
+  width: 100%;
+  transition: border-color .15s, box-shadow .15s;
+}
+.dh-drawer .dh-field input:focus,
+.dh-drawer .dh-field select:focus,
+.dh-drawer .dh-field textarea:focus {
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 50%, var(--brd, #334155));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold, #d4a017) 12%, transparent);
+  outline: none;
+}
+.dh-drawer textarea { resize: vertical; min-height: 72px; }
+
+/* ── Drawer: correct embedded layout (body scroll, foot fixed) ── */
+.dh-app--embedded .dh-drawer,
+.dh-drawer--portal {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.dh-app--embedded .dh-drawer__card,
+.dh-drawer--portal .dh-drawer__card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.dh-app--embedded .dh-drawer__body,
+.dh-drawer--portal .dh-drawer__body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  min-height: 0;
+  padding-bottom: 16px;
+}
+/* КРИТИЧНО: body — flex-column. Без flex-shrink:0 секции сжимаются в полоски
+   (overflow:hidden у .dh-section обнуляет min-height:auto → контент обрезан). */
+.dh-app--embedded .dh-drawer__body > *,
+.dh-drawer--portal .dh-drawer__body > * {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+.dh-app--embedded .dh-drawer__foot,
+.dh-drawer--portal .dh-drawer__foot {
+  flex: 0 0 auto;
+  position: relative; /* not covering content — it's part of flex flow */
+}
+
+/* CRSelect hosts in doc-hub wizard and drawer */
+.dh-crselect-host { min-height: 36px; }
+.dh-crselect-host .cr-select { width: 100%; }
+
+/* Contract picker modal */
+.dh-cmodal {
+  position: fixed; inset: 0; z-index: 20000;
+  background: rgba(2, 6, 23, 0.55);
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px;
+  animation: dh-pop .15s ease;
+}
+.dh-cmodal__card {
+  width: min(520px, 96vw);
+  max-height: min(80vh, 640px);
+  display: flex; flex-direction: column;
+  background: var(--bg2, #0f172a);
+  border: 1px solid var(--brd-m, #334155);
+  border-radius: 14px;
+  box-shadow: 0 20px 50px rgba(0,0,0,.45);
+  overflow: hidden;
+}
+.dh-cmodal__head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--brd-m, #334155);
+}
+.dh-cmodal__x {
+  width: 32px; height: 32px; border-radius: 8px;
+  border: 1px solid var(--brd, #334155);
+  background: transparent; color: var(--t2); cursor: pointer;
+}
+.dh-cmodal__hint {
+  padding: 8px 16px; font-size: 12px; color: var(--t3, #64748b);
+}
+.dh-cmodal__list {
+  flex: 1 1 auto; overflow-y: auto; padding: 8px 12px 12px;
+  display: flex; flex-direction: column; gap: 6px; min-height: 0;
+}
+.dh-cmodal__item {
+  text-align: left; padding: 12px 14px;
+  border-radius: 10px; border: 1.5px solid var(--brd, #334155);
+  background: color-mix(in srgb, var(--bg3, #1e293b) 70%, transparent);
+  color: var(--t1); cursor: pointer; transition: .12s ease;
+}
+.dh-cmodal__item:hover {
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 50%, var(--brd));
+}
+.dh-cmodal__item .t { font-weight: 750; font-size: 13.5px; }
+.dh-cmodal__item .s { font-size: 11.5px; color: var(--t3); margin-top: 2px; }
+.dh-cmodal__foot {
+  display: flex; gap: 8px; justify-content: flex-end;
+  padding: 12px 16px;
+  border-top: 1px solid var(--brd-m, #334155);
+  flex: 0 0 auto;
+}
+
+/* ══ Light theme (Soldag) — контраст: тёмные чернила вместо светлых на светлом ══
+   Темная тема рисует светлый текст на цветном фоне; на пергаменте это невидимо
+   (title 1.0-1.1 → нечитаемо). Здесь те же пилюли/кнопки получают тёмные чернила. */
+html[data-theme="light"] .dh-btn--primary { color: #1C1914; }
+html[data-theme="light"] .dh-top__eyebrow { color: var(--gold-h, #9A6E12); }
+html[data-theme="light"] .dh-pill { border-color: rgba(15,23,42,0.12); }
+html[data-theme="light"] .dh-pill--ok {
+  background: color-mix(in srgb, var(--ok) 24%, var(--bg2));
+  color: #14532D;
+  border-color: color-mix(in srgb, var(--ok) 58%, transparent);
+}
+html[data-theme="light"] .dh-pill--warn {
+  background: color-mix(in srgb, var(--warn) 26%, var(--bg2));
+  color: #6B3F02;
+  border-color: color-mix(in srgb, var(--warn) 58%, transparent);
+}
+html[data-theme="light"] .dh-pill--err {
+  background: color-mix(in srgb, var(--err) 22%, var(--bg2));
+  color: #7F1220;
+  border-color: color-mix(in srgb, var(--err) 58%, transparent);
+}
+html[data-theme="light"] .dh-pill--info {
+  background: color-mix(in srgb, var(--info) 22%, var(--bg2));
+  color: #14285A;
+  border-color: color-mix(in srgb, var(--info) 56%, transparent);
+}
+html[data-theme="light"] .dh-pill--gold {
+  background: color-mix(in srgb, var(--gold) 26%, var(--bg2));
+  color: #5F4208;
+  border-color: color-mix(in srgb, var(--gold) 60%, transparent);
+}
+html[data-theme="light"] .dh-pill--muted { background: var(--bg4); color: var(--t2); }
+html[data-theme="light"] .dh-dot { border-color: var(--bg2); }
+
+/* D-385: кнопки действий в светлой теме.
+   Заказчик 28.10.2026: «на светлой теме не видно подсветки кнопок, если на
+   тёмной кнопка горит зелёным, на светлой она почти неразличима».
+   Причина: hover-фон брался из --bg2 (#FFFFFF) — на белой карточке
+   подсветка была невидима. Теперь при наведении кнопка получает
+   золотистую рамку и заметную заливку, а иконка становится тёмной. */
+html[data-theme="light"] .dh-qa button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--gold) 22%, var(--bg2));
+  border-color: color-mix(in srgb, var(--gold) 65%, transparent);
+  color: var(--t1);
+}
+html[data-theme="light"] .dh-qa button:focus-visible {
+  outline-color: color-mix(in srgb, var(--gold) 85%, transparent);
+}
+html[data-theme="light"] .dh-qa {
+  background: color-mix(in srgb, var(--bg4) 70%, var(--bg2));
+  border-color: rgba(15, 23, 42, 0.14);
+}
+/* Активные (включённые) кнопки действий: зелёный/красный сигнал должен читаться. */
+html[data-theme="light"] .dh-qa__corr.is-on,
+html[data-theme="light"] .dh-cmt-btn.is-filled {
+  background: color-mix(in srgb, var(--ok) 26%, var(--bg2));
+  border-color: color-mix(in srgb, var(--ok) 60%, transparent);
+  color: #14532D;
+}
+html[data-theme="light"] .dh-qa__del:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--err) 22%, var(--bg2));
+  border-color: color-mix(in srgb, var(--err) 60%, transparent);
+  color: #7F1220;
+}
+/* Основная кнопка: в светлой теме золото тёмное, чернила светлые —
+   иначе текст #1C1914 на тёмном золоте не читается. */
+html[data-theme="light"] .dh-btn--primary {
+  background: linear-gradient(90deg, #8E6212, #A97418);
+  color: #FFFFFF;
+  box-shadow: 0 4px 14px rgba(142, 98, 18, 0.28);
+}
+html[data-theme="light"] .dh-btn--primary:hover {
+  filter: brightness(1.12);
+}
+html[data-theme="light"] .dh-btn--ok {
+  background: color-mix(in srgb, var(--ok) 20%, var(--bg2));
+  color: #14532D;
+  border-color: color-mix(in srgb, var(--ok) 55%, transparent);
+}
+html[data-theme="light"] .dh-btn--danger {
+  background: color-mix(in srgb, var(--err) 18%, var(--bg2));
+  color: #7F1220;
+  border-color: color-mix(in srgb, var(--err) 55%, transparent);
+}
+
+/* ── Светлая тема: шторка (drawer) сверена с пиксельными замерами ──
+   Раньше хардкод тёмных заливок/светлых чернил (#0b1220, #f8fafc, #cbd5e1,
+   --gold-l #f5d76e) давал 1.06-2.13:1. Здесь — чернила на пергаменте. */
+html[data-theme="light"] .dh-sum-hero {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 14%, var(--bg2)), var(--bg2) 60%);
+  border-color: color-mix(in srgb, var(--gold) 40%, var(--brd));
+}
+html[data-theme="light"] .dh-sum-hero__main {
+  color: #1C1914 !important;
+  text-shadow: none;
+}
+html[data-theme="light"] .dh-sum-hero__sub,
+html[data-theme="light"] .dh-sum-hero__due { color: #4B5563 !important; }
+html[data-theme="light"] .dh-sum-hero__grid .k { color: #6B7280; }
+html[data-theme="light"] .dh-sum-hero__grid .v { color: #1C1914; }
+html[data-theme="light"] .dh-drawer__amt { color: #8A6212; }
+html[data-theme="light"] .dh-section--sums .dh-section__h { color: #8A6212; }
+html[data-theme="light"] .dh-confirm .preview b,
+html[data-theme="light"] .dh-gcard .n,
+html[data-theme="light"] .dh-cmt-btn.is-filled { color: #8A6212; }
+html[data-theme="light"] .dh-mini--pay { color: #8A6212; border-color: color-mix(in srgb, var(--gold) 45%, var(--brd)); }
+html[data-theme="light"] .dh-vat-chip {
+  background: var(--bg2);
+  border-color: var(--brd);
+  color: #4B5563;
+}
+html[data-theme="light"] .dh-vat-chip:hover { color: #1C1914; }
+html[data-theme="light"] .dh-vat-chip.is-on {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 22%, var(--bg2));
+  color: #6F4E0A;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 16%, transparent);
+}
+
+/* Поиск в пикере договоров */
+.dh-cmodal__search { padding: 0 16px 8px; }
+.dh-cmodal__search input {
+  width: 100%; padding: 9px 12px; border-radius: 9px;
+  border: 1px solid var(--brd-m, #334155); background: var(--bg3, #1e293b);
+  color: var(--t1, #f8fafc); font: inherit; font-size: 13px;
+}
+.dh-cmodal__search input:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 50%, var(--brd, #334155));
+}
+
+/* CRAutocomplete host (мастер + карточка): контейнер под компонент */
+.dh-cra-host { width: 100%; }
+.dh-cra-host .cr-ac { width: 100%; }
+.dh-cra-host .cr-ac__input {
+  padding: 9px 12px; border-radius: 8px;
+  border: 1px solid var(--brd, #334155); background: var(--bg3, #1e293b);
+  color: var(--t1, #f8fafc); font: inherit; font-size: 13px;
+}
+.dh-cra-host .cr-ac--open .cr-ac__input {
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 50%, var(--brd, #334155));
+}
+
+/* Подсказка контрагента: наш контрагент (уже есть в CRM) подсвечен */
+.dh-cp-in { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dh-cp-badge {
+  flex: 0 0 auto; font-size: 10px; font-weight: 800; letter-spacing: .04em;
+  padding: 1px 6px; border-radius: 999px;
+  color: var(--ok-t, #4ade80);
+  background: color-mix(in srgb, var(--ok, #22c55e) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok, #22c55e) 38%, transparent);
+}
+.dh-cp-cnt { flex: 0 0 auto; font-size: 11px; color: var(--t3, #94a3b8); font-variant-numeric: tabular-nums; }
+.cr-ac__option:has(.dh-cp-badge) { border-left: 3px solid color-mix(in srgb, var(--ok, #22c55e) 55%, transparent); }
+html[data-theme="light"] .dh-cp-badge { color: #24503B; background: rgba(45,106,79,.12); border-color: rgba(45,106,79,.32); }
+
+/* Кнопки быстрых действий: снятие СФ и ручная отметка оплаты */
+.dh-qa__undo { color: var(--warn-t, #fbbf24); }
+.dh-qa__paid { color: var(--ok-t, #4ade80); font-weight: 800; }
+
+/* Мультивыбор ответственных (фильтр реестра): чипы + поиск */
+.dh-ms { position: relative; min-width: 210px; max-width: 320px; }
+.dh-ms__trigger {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; min-height: 34px; padding: 5px 10px; cursor: pointer;
+  border-radius: 9px; border: 1px solid var(--brd-m, #334155);
+  background: var(--bg3, #1e293b); color: var(--t1, #f8fafc);
+  font: inherit; font-size: 12.5px; text-align: left;
+  transition: border-color .14s ease, background .14s ease;
+}
+.dh-ms__trigger:hover { border-color: color-mix(in srgb, var(--gold, #d4a017) 45%, var(--brd, #334155)); }
+.dh-ms__trigger[aria-expanded="true"] { border-color: color-mix(in srgb, var(--gold, #d4a017) 60%, var(--brd)); }
+.dh-ms__chips { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; min-width: 0; overflow: hidden; }
+.dh-ms__ph { color: var(--t3, #94a3b8); white-space: nowrap; }
+/* Читаемость ФИО: чип растягивается под текст, обрезается только на границе контейнера */
+.dh-ms__chip {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0;
+  padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500;
+  background: color-mix(in srgb, var(--gold, #d4a017) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold, #d4a017) 45%, transparent);
+  color: var(--t1, #f8fafc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dh-ms__chip-x { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 11px; padding: 0 1px; opacity: .7; flex: 0 0 auto; }
+.dh-ms__chip-x:hover { opacity: 1; }
+.dh-ms__more { font-size: 11.5px; color: var(--t2, #94a3b8); background: var(--bg2); border: 1px solid var(--brd); border-radius: 999px; padding: 1px 7px; flex: 0 0 auto; }
+.dh-ms__caret { flex: 0 0 auto; color: var(--t3, #94a3b8); font-size: 11px; transition: transform .14s ease; }
+.dh-ms__trigger[aria-expanded="true"] .dh-ms__caret { transform: rotate(180deg); }
+/* ═══ Мультивыбор ответственных (D-296, 20.10.2026) ═══
+   ВАЖНО: .dh-ms__item — это <label>, а глобальное правило app.css
+   (`label { display:block; text-transform:uppercase }`) ломало его:
+   галочка уезжала вправо, ФИО шло капсом в три строки, появлялся
+   горизонтальный скролл. Поэтому свойства заданы явно и с !important,
+   а чекбокс получает flex:0 0 auto слева. */
+.dh-ms__drop {
+  position: absolute; z-index: 20000; left: 0; top: calc(100% + 4px);
+  width: max(240px, 100%); max-height: 320px; overflow-x: hidden; overflow-y: auto;
+  padding: 8px; border-radius: 10px;
+  background: var(--bg2, #151922); border: 1px solid var(--brd, #334155);
+  box-shadow: 0 16px 40px rgba(0,0,0,.45);
+  box-sizing: border-box;
+}
+.dh-ms__search {
+  width: 100%; padding: 6px 9px; margin-bottom: 6px;
+  border-radius: 7px; border: 1px solid var(--brd-m, #334155);
+  background: var(--bg3, #1e293b); color: var(--t1, #f8fafc); font: inherit; font-size: 12px;
+}
+.dh-ms__acts { display: flex; gap: 8px; margin-bottom: 6px; }
+.dh-ms__acts button {
+  border: 0; background: transparent; color: var(--blue-l, #60a5fa);
+  cursor: pointer; font-size: 11.5px; padding: 0;
+}
+.dh-ms__list { display: flex; flex-direction: column; max-height: 220px; overflow-y: auto; overflow-x: hidden; min-width: 0; }
+/* Строка выбора. Перебиваем глобальный `label` из app.css намеренно:
+   иначе галочка уходит вправо, текст становится КАПСОМ и рвётся по словам. */
+.dh-ms__item {
+  display: flex !important;
+  align-items: center !important;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 12.5px;
+  line-height: 1.25;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  font-weight: 500 !important;
+  color: var(--t1, #f8fafc);
+  margin: 0 !important;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.dh-ms__item[hidden] { display: none !important; }
+.dh-ms__item:hover { background: var(--bg3, #1e293b); }
+/* Чекбокс слева, ФИКСИРОВАННОГО размера. Глобальные стили проекта
+   растягивают input до 100%/180px — здесь это недопустимо: из-за этого
+   галочка занимала всю строку, а ФИО уезжало вправо в три строки. */
+.dh-ms__item input[type="checkbox"] {
+  flex: 0 0 auto !important;
+  order: 0;
+  width: 18px !important;
+  min-width: 18px !important;
+  max-width: 18px !important;
+  height: 18px !important;
+  min-height: 18px !important;
+  max-height: 18px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box;
+}
+/* Текст занимает остаток и переносится по словам только при реальной нехватке места. */
+.dh-ms__item span {
+  flex: 1 1 auto;
+  min-width: 0;
+  order: 1;
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-align: left;
+}
+.dh-ms__empty { padding: 10px; color: var(--t3, #94a3b8); font-size: 12px; text-align: center; }
+
+/* ═══ D-291: «График оплат» — календарь платежей ═══ */
+.dh-pdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 12px 14px 16px;
+}
+.dh-pday {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 82px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--brd);
+  background: var(--bg2);
+  color: var(--t1);
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color var(--base, .2s), background var(--base, .2s);
+}
+.dh-pday:hover { border-color: var(--gold); }
+.dh-pday.is-on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, var(--bg2)); }
+.dh-pday.is-overdue { border-color: color-mix(in srgb, var(--err, #ef4444) 55%, var(--brd)); }
+.dh-pday__wd { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--t3); }
+.dh-pday__d { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dh-pday__sum { font-size: 11.5px; font-weight: 600; color: var(--t2); font-variant-numeric: tabular-nums; }
+.dh-pday__n { font-size: 10px; color: var(--t3); }
+.dh-pday.is-overdue .dh-pday__sum { color: var(--err-t, #f87171); }
+.dh-paysched { display: flex; flex-direction: column; gap: 12px; }
+
+/* ═══ V473: модалка письма для ОБС ══════════════════════════════════════
+   Окно двухколоночное: слева форма, справа предпросмотр PDF. На узких
+   экранах предпросмотр уезжает под форму. Цвета — только токены темы.
+
+   ВАЖНО про позиционирование. В этом же файле есть ДВА смысла `.dh-modal`:
+     • ~1382 — КАРТОЧКА внутри `.dh-modal-root` (width: 760px, column);
+     • ~1784 — ОВЕРЛЕЙ (position:fixed; inset:0; flex-center).
+   ОБС-модалка вешает `dh-modal` на ОВЕРЛЕЙ. Без сброса width/flex-direction
+   от карточного правила оверлей сжимается до 760px и прилипает к левому
+   краю экрана — «окно уехало влево» (жалоба 09.11.2026). */
+.dh-obs-modal {
+  position: fixed !important;
+  inset: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  width: auto !important;
+  max-width: none !important;
+  height: auto !important;
+  max-height: none !important;
+  margin: 0 !important;
+  z-index: 12100;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.45);
+  overflow: auto;
+  box-sizing: border-box;
+  animation: none;
+}
+.dh-obs-modal[hidden] { display: none !important; }
+.dh-obs-card {
+  max-width: 1180px;
+  width: min(1180px, 96vw);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  margin: auto;
+  flex: 0 1 auto;
+}
+
+/* ═══ V486: СВЕТЛАЯ ТЕМА для окна ОБС ═══════════════════════════════════════
+   Заказчик 11.11.2026: «не работает на светлой теме».
+   Причина была в том, что `.dh-modal__card` берёт `var(--panel, #0f172a)`,
+   а `--panel` объявлен ТОЛЬКО внутри `.nd-page` (светлая страница пропусков).
+   На реестре документов переменная не определена → срабатывал тёмный
+   фолбэк `#0f172a`, и окно оставалось тёмным на светлом фоне.
+
+   Здесь: явные светлые значения для всех частей окна + контраст полей,
+   подсказок и превью. Не полагаемся на --panel. */
+html[data-theme="light"] .dh-obs-modal {
+  background: rgba(15, 23, 42, 0.28);
+}
+html[data-theme="light"] .dh-obs-card {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.18);
+}
+html[data-theme="light"] .dh-obs-head {
+  border-bottom: 1px solid rgba(15, 23, 42, 0.10);
+}
+html[data-theme="light"] .dh-obs-head h2 { color: #0f172a; }
+html[data-theme="light"] .dh-obs-sec {
+  background: #f8fafc;
+  border: 1px solid rgba(15, 23, 42, 0.10);
+}
+html[data-theme="light"] .dh-obs-sec__h { color: #334155; }
+html[data-theme="light"] .dh-obs-card input,
+html[data-theme="light"] .dh-obs-card select,
+html[data-theme="light"] .dh-obs-card textarea {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid rgba(15, 23, 42, 0.18);
+}
+html[data-theme="light"] .dh-obs-card input::placeholder,
+html[data-theme="light"] .dh-obs-card textarea::placeholder { color: #94a3b8; }
+html[data-theme="light"] .dh-obs-hint { color: #475569; }
+html[data-theme="light"] .dh-obs-hint--warn { color: #92400e; }
+html[data-theme="light"] .dh-obs-hint--bad { color: #b91c1c; }
+html[data-theme="light"] .dh-obs-hint--ok { color: #15803d; }
+html[data-theme="light"] .dh-obs-preview {
+  background: #f1f5f9;
+  border-left: 1px solid rgba(15, 23, 42, 0.10);
+}
+html[data-theme="light"] .dh-obs-preview__empty { color: #64748b; }
+html[data-theme="light"] .dh-obs-preview__empty .dh-obs-preview__ico {
+  border-color: rgba(15, 23, 42, 0.18);
+  color: #475569;
+}
+html[data-theme="light"] .dh-obs-foot {
+  border-top: 1px solid rgba(15, 23, 42, 0.10);
+  background: #f8fafc;
+}
+html[data-theme="light"] .dh-obs-preview__stale {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+html[data-theme="light"] .dh-obs-frame {
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.08);
+}
+
+/* Крестик закрытия: раньше не имел CSS вообще (жил на браузерном дефолте) —
+   в светлой теме выглядел как системная кнопка «из 90-х». */
+.dh-modal__x {  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--brd, #334155);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--t2, #94a3b8);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.dh-modal__x:hover { background: var(--bg4, #334155); color: var(--t1, #e2e8f0); }
+html[data-theme="light"] .dh-modal__x {
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #475569;
+  background: #ffffff;
+}
+html[data-theme="light"] .dh-modal__x:hover { background: #f1f5f9; color: #0f172a; }
+.dh-obs-head { align-items: flex-start; }
+
+/* V486: форма «Новый ОБС-счёт» — подмодалка внутри окна письма.
+   Появилась потому, что window.prompt не даёт ввести ИНН/КПП/к-с и объект,
+   а без объекта счёт не встаёт первым в списке для своего счёта. */
+.dh-obs-submodal {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  padding: 24px;
+}
+.dh-obs-submodal__card {
+  width: min(560px, 100%);
+  max-height: 90%;
+  overflow: auto;
+  background: var(--bg2, #1e293b);
+  border: 1px solid var(--brd, #334155);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+}
+.dh-obs-submodal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--brd, #334155);
+  font-weight: 750;
+}
+.dh-obs-submodal__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.dh-obs-submodal__body .dh-field { display: flex; flex-direction: column; gap: 4px; }
+.dh-obs-submodal__body .dh-field > span { font-size: 11px; color: var(--t2, #94a3b8); font-weight: 650; }
+.dh-obs-submodal__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--brd, #334155);
+}
+html[data-theme="light"] .dh-obs-submodal__card {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+html[data-theme="light"] .dh-obs-submodal__head,
+html[data-theme="light"] .dh-obs-submodal__foot {
+  border-color: rgba(15, 23, 42, 0.10);
+}
+/* V487: форма «Новый ОБС-счёт» — подмодалка внутри окна письма.
+   Появилась потому, что window.prompt не даёт ввести ИНН/КПП/к-с и объект,
+   а без объекта счёт не встаёт первым в списке для своего счёта. */
+.dh-obs-submodal {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  padding: 24px;
+}
+.dh-obs-submodal__card {
+  width: min(560px, 100%);
+  max-height: 90%;
+  overflow: auto;
+  background: var(--bg2, #1e293b);
+  border: 1px solid var(--brd, #334155);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+}
+.dh-obs-submodal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--brd, #334155);
+  font-weight: 750;
+}
+.dh-obs-submodal__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.dh-obs-submodal__body .dh-field { display: flex; flex-direction: column; gap: 4px; }
+.dh-obs-submodal__body .dh-field > span { font-size: 11px; color: var(--t2, #94a3b8); font-weight: 650; }
+.dh-obs-submodal__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--brd, #334155);
+}
+html.theme-light .dh-obs-submodal__card,
+html[data-theme="light"] .dh-obs-submodal__card {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+html.theme-light .dh-obs-submodal__head,
+html.theme-light .dh-obs-submodal__foot,
+html[data-theme="light"] .dh-obs-submodal__head,
+html[data-theme="light"] .dh-obs-submodal__foot { border-color: rgba(15, 23, 42, 0.10); }
+
+.dh-obs-body {
+  display: grid;
+  /* V487: перетаскиваемая ширина формы и превью (как mlsp_split).
+     --dh-obs-split задаётся из JS, значение помнится в localStorage. */
+  grid-template-columns: minmax(280px, var(--dh-obs-split, 46%)) 10px minmax(300px, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0 14px;
+  overflow: hidden;
+  min-height: 0;
+  /* V492: колонки занимают всю доступную высоту окна. Раньше форма и
+     предпросмотр имели каждый свой max-height: 62vh, из-за чего справа
+     оставалась «дыра», а лист жил отдельным островком внутри панели. */
+  flex: 1 1 auto;
+}
+/* Ручка между формой и превью: тонкая полоса, курсор col-resize. */
+.dh-obs-grip {
+  align-self: stretch;
+  width: 10px;
+  border-radius: 6px;
+  cursor: col-resize;
+  position: relative;
+  background: transparent;
+  transition: background 0.15s ease;
+}
+.dh-obs-grip::before {
+  content: '';
+  position: absolute;
+  left: 4px; top: 50%;
+  transform: translateY(-50%);
+  width: 2px; height: 46px;
+  border-radius: 2px;
+  background: var(--brd, #334155);
+}
+.dh-obs-grip:hover::before,
+.dh-obs-grip:focus-visible::before { background: var(--gold, #d4a017); }
+.dh-obs-grip:focus-visible { outline: 2px solid var(--gold, #d4a017); outline-offset: 2px; }
+body.dh-obs-resizing { cursor: col-resize; user-select: none; }
+body.dh-obs-resizing iframe { pointer-events: none; }
+.dh-obs-form {
+  overflow-y: auto;
+  /* V492: колонка тянется по высоте окна, а не обрывается на 62vh —
+     иначе под формой оставалась пустая полоса. */
+  height: 100%;
+  min-height: 0;
+  padding-right: 6px;
+}
+/* V487: «дорогой» вид секций — не капс-анкета, а блоки с акцентом. */
+.dh-obs-sec {
+  border: 1px solid var(--brd);
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--bg2) 78%, transparent),
+    color-mix(in srgb, var(--bg2) 52%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent);
+  transition: border-color 0.16s ease;
+}
+.dh-obs-sec:focus-within {
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 42%, var(--brd));
+}
+.dh-obs-sec__h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 700;
+  /* V487: убран uppercase и «технический» кегль — заголовки секций
+     читаются как разделы документа, а не как анкета. */
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--t1, #e2e8f0);
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--brd) 60%, transparent);
+}
+.dh-obs-check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.dh-obs-hint { font-size: 11.5px; color: var(--t3); margin-top: 6px; line-height: 1.4; }
+.dh-obs-bad { color: var(--err-t, #f87171); font-weight: 600; }
+.dh-obs-ok { color: var(--ok-t, #22c55e); font-weight: 700; }
+.dh-obs-warn {
+  margin-top: 8px; padding: 8px 10px; border-radius: 8px;
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--amber) 40%, transparent);
+  font-size: 12px;
+}
+.dh-obs-preflight {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  background: color-mix(in srgb, var(--amber) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent);
+  color: var(--t1, #e2e8f0);
+}
+.dh-obs-preflight__title { font-weight: 700; margin-bottom: 4px; }
+.dh-obs-preflight ul { margin: 4px 0 0 16px; padding: 0; }
+.dh-obs-preflight li { margin: 2px 0; }
+html[data-theme="light"] .dh-obs-preflight {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #78350f;
+}
+.dh-obs-row { display: flex; gap: 8px; align-items: stretch; }
+.dh-obs-row select { flex: 1 1 auto; min-width: 0; }
+.dh-obs-add { white-space: nowrap; }
+.dh-obs-mini { height: 24px; padding: 0 10px; font-size: 11px; text-transform: none; letter-spacing: 0; }
+.dh-obs-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dh-obs-preview {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  /* V487: превью — «рабочий стол» с подложкой, а не пустое поле. */
+  border: 1px solid var(--brd);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg2) 45%, transparent);
+  overflow: hidden;
+}
+/* ─── V487: панель инструментов предпросмотра (как mlsp_sheet__bar) ─────── */
+.dh-obs-prev-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--brd) 70%, transparent);
+  background: color-mix(in srgb, var(--bg3) 60%, transparent);
+}
+.dh-obs-prev-bar__title { font-size: 12.5px; font-weight: 750; color: var(--t1, #e2e8f0); }
+.dh-obs-prev-bar__meta { font-size: 11px; color: var(--t3); margin-top: 1px; }
+.dh-obs-prev-tools { display: flex; align-items: center; gap: 4px; }
+.dh-obs-prev-tools__sep {
+  width: 1px; height: 18px; margin: 0 4px;
+  background: color-mix(in srgb, var(--brd) 80%, transparent);
+}
+.dh-obs-zbtn {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid var(--brd);
+  background: color-mix(in srgb, var(--bg2) 70%, transparent);
+  color: var(--t2, #94a3b8);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.dh-obs-zbtn:hover {
+  background: color-mix(in srgb, var(--gold, #d4a017) 16%, var(--bg2));
+  border-color: color-mix(in srgb, var(--gold, #d4a017) 45%, var(--brd));
+  color: var(--t1, #e2e8f0);
+}
+.dh-obs-zbtn--label { min-width: 52px; font-variant-numeric: tabular-nums; }
+/* Область просмотра: «шахматка» под листом, как в МЛСП. */
+.dh-obs-prev-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  /* V492: вместо отдельного max-height — занимает всё поле панели, как
+     вьюпорт в «Пропусках МЛСП». Лист остаётся по центру свободного места. */
+  height: 100%;
+  overflow: auto;
+  /* V493: блочный поток вместо flex — тогда лист центрируется `margin:0 auto`
+     и не превращается в «остров», который уезжает вправо. */
+  display: block;
+  padding: 16px;
+  /* V493: лист живёт ровно в рамке панели. `display:block` + центрирование
+     у самого листа (`margin:0 auto`) убирает «остров», который уезжал вправо
+     при вписанном масштабе. */
+  background-image:
+    linear-gradient(45deg, rgba(148, 163, 184, 0.06) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(148, 163, 184, 0.06) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(148, 163, 184, 0.06) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(148, 163, 184, 0.06) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+.dh-obs-prev-scaler {
+  display: block;
+  /* V493: лист по центру свободного места. При масштабе >100% блок шире
+     вьюпорта и прокручивается — край не срезается. */
+  margin: 0 auto;
+  width: max-content;
+  max-width: none;
+  flex: 0 0 auto;
+}
+/* V493: `display:block` перебивает браузерный `[hidden]`, поэтому скрытие
+   обёртки задаём явно — иначе до первого предпросмотра остаётся пустое
+   место под лист и заглушка смещается. */
+.dh-obs-prev-scaler[hidden] { display: none !important; }
+.dh-obs-frame {
+  width: 794px;
+  height: 1123px;
+  /* V493: вписанный лист не должен быть шире панели — иначе появляется
+     горизонтальная полоса и лист «ездит» внутри рамки. */
+  max-width: 100%;
+  display: block;
+  border: 1px solid color-mix(in srgb, var(--brd) 80%, transparent);
+  border-radius: 4px;
+  /* PDF рисуется на белом листе — это свойство документа, а не темы. */
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.06);
+  flex: 0 0 auto;
+}
+.dh-obs-preview__empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; min-height: 320px; width: 100%;
+  border: 1px dashed color-mix(in srgb, var(--brd) 90%, transparent); border-radius: 12px;
+  color: var(--t3); font-size: 13px; text-align: center; padding: 24px;
+}
+/* V493: заглушка «Нажмите «Предпросмотр»…» обязана исчезать, когда лист собран.
+   Дефект 14.11.2026: у неё `display:flex`, а браузерное `[hidden]{display:none}`
+   имеет такую же специфичность (0,1,0) и проигрывает авторскому правилу.
+   В итоге заглушка оставалась первым флекс-элементом вьюпорта, занимала всю
+   ширину и выталкивала лист вправо — «окно уезжает под экран, а слева баннер».
+   Явное правило с !important + класс-дублёр для страховки. */
+.dh-obs-preview__empty[hidden],
+.dh-obs-preview__empty.is-gone {
+  display: none !important;
+}
+.dh-obs-preview__ico {
+  width: 52px; height: 52px; border-radius: 14px;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--gold, #d4a017) 38%, var(--brd));
+  background: color-mix(in srgb, var(--gold, #d4a017) 10%, transparent);
+  font-weight: 800; font-size: 12px; color: var(--gold, #d4a017);
+  letter-spacing: 0.06em;
+}
+.dh-obs-preview__stale {
+  margin: 0 12px 10px; padding: 7px 10px; border-radius: 8px;
+  font-size: 11.5px; font-weight: 650;
+  color: #92400e;
+  background: color-mix(in srgb, var(--amber, #f59e0b) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--amber, #f59e0b) 38%, transparent);
+}
+.dh-obs-foot { flex-wrap: wrap; gap: 10px; align-items: center; }
+.dh-obs-foot__left { flex: 1 1 240px; font-size: 12px; }
+.dh-obs-foot__right { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+@media (max-width: 980px) {
+  /* На узком экране ручка не нужна: колонки идут одна под другой. */
+  .dh-obs-body { grid-template-columns: 1fr; overflow-y: auto; }
+  .dh-obs-grip { display: none; }
+  .dh-obs-form { max-height: none; overflow: visible; }
+  .dh-obs-prev-viewport { max-height: 52vh; }
+}
+
+/* ═══ V487: СВЕТЛАЯ ТЕМА окна ОБС ═══════════════════════════════════════════
+   Дефект 11.11.2026: тема в проекте задаётся КЛАССОМ на <html>
+   (`html.theme-light` / `html.theme-dark`), а не атрибутом `data-theme`.
+   Когда правила писались только на `[data-theme="light"]`, на реальной
+   светлой теме не срабатывало НИЧЕГО: окно оставалось тёмным, а поля
+   становились белыми с тёмным текстом — худший вариант.
+   Теперь оба механизма, и это единственное место, где они дублируются. */
+html.theme-light .dh-obs-modal,
+html[data-theme="light"] .dh-obs-modal { background: rgba(15, 23, 42, 0.28); }
+
+/* Специфичность: `.dh-modal__card` + `.dh-obs-card` перебивают одиночный
+   класс, поэтому здесь двойной селектор и !important на фон. */
+html.theme-light .dh-obs-modal .dh-obs-card,
+html[data-theme="light"] .dh-obs-modal .dh-obs-card {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.18);
+}
+html.theme-light .dh-obs-head,
+html[data-theme="light"] .dh-obs-head { border-bottom-color: rgba(15, 23, 42, 0.10); }
+html.theme-light .dh-obs-head h2,
+html.theme-light .dh-obs-head h3,
+html[data-theme="light"] .dh-obs-head h2,
+html[data-theme="light"] .dh-obs-head h3 { color: #0f172a; }
+
+html.theme-light .dh-obs-modal .dh-obs-sec,
+html[data-theme="light"] .dh-obs-modal .dh-obs-sec {
+  background: #f8fafc !important;
+  background-image: none !important;
+  border-color: rgba(15, 23, 42, 0.10);
+  box-shadow: none;
+}
+html.theme-light .dh-obs-sec__h,
+html[data-theme="light"] .dh-obs-sec__h {
+  color: #1e293b;
+  border-bottom-color: rgba(15, 23, 42, 0.08);
+}
+
+html.theme-light .dh-obs-modal input,
+html.theme-light .dh-obs-modal select,
+html.theme-light .dh-obs-modal textarea,
+html[data-theme="light"] .dh-obs-modal input,
+html[data-theme="light"] .dh-obs-modal select,
+html[data-theme="light"] .dh-obs-modal textarea {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.18);
+}
+html.theme-light .dh-obs-modal input::placeholder,
+html.theme-light .dh-obs-modal textarea::placeholder,
+html[data-theme="light"] .dh-obs-modal input::placeholder,
+html[data-theme="light"] .dh-obs-modal textarea::placeholder { color: #94a3b8; }
+
+html.theme-light .dh-obs-hint,
+html[data-theme="light"] .dh-obs-hint { color: #475569; }
+html.theme-light .dh-obs-hint--warn,
+html[data-theme="light"] .dh-obs-hint--warn { color: #92400e; }
+html.theme-light .dh-obs-hint--bad,
+html[data-theme="light"] .dh-obs-hint--bad { color: #b91c1c; }
+html.theme-light .dh-obs-hint--ok,
+html[data-theme="light"] .dh-obs-hint--ok { color: #15803d; }
+html.theme-light .dh-obs-bad,
+html[data-theme="light"] .dh-obs-bad { color: #b91c1c; }
+html.theme-light .dh-obs-ok,
+html[data-theme="light"] .dh-obs-ok { color: #15803d; }
+
+html.theme-light .dh-obs-preview,
+html[data-theme="light"] .dh-obs-preview {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.10);
+}
+html.theme-light .dh-obs-prev-bar,
+html[data-theme="light"] .dh-obs-prev-bar {
+  background: #f1f5f9;
+  border-bottom-color: rgba(15, 23, 42, 0.08);
+}
+html.theme-light .dh-obs-prev-bar__title,
+html[data-theme="light"] .dh-obs-prev-bar__title { color: #0f172a; }
+html.theme-light .dh-obs-prev-bar__meta,
+html[data-theme="light"] .dh-obs-prev-bar__meta { color: #64748b; }
+html.theme-light .dh-obs-zbtn,
+html[data-theme="light"] .dh-obs-zbtn {
+  background: #ffffff;
+  color: #475569;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+html.theme-light .dh-obs-zbtn:hover,
+html[data-theme="light"] .dh-obs-zbtn:hover {
+  background: #fef3c7;
+  color: #0f172a;
+  border-color: rgba(180, 130, 10, 0.4);
+}
+html.theme-light .dh-obs-prev-viewport,
+html[data-theme="light"] .dh-obs-prev-viewport {
+  background-image:
+    linear-gradient(45deg, rgba(15, 23, 42, 0.04) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(15, 23, 42, 0.04) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(15, 23, 42, 0.04) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(15, 23, 42, 0.04) 75%);
+}
+html.theme-light .dh-obs-frame,
+html[data-theme="light"] .dh-obs-frame { box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14); }
+html.theme-light .dh-obs-preview__empty,
+html[data-theme="light"] .dh-obs-preview__empty {
+  color: #64748b;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+html.theme-light .dh-obs-preview__empty .dh-obs-preview__ico,
+html[data-theme="light"] .dh-obs-preview__empty .dh-obs-preview__ico {
+  border-color: rgba(180, 130, 10, 0.4);
+  color: #92651a;
+  background: #fef3c7;
+}
+html.theme-light .dh-obs-foot,
+html[data-theme="light"] .dh-obs-foot {
+  border-top-color: rgba(15, 23, 42, 0.10);
+  background: #f8fafc;
+}
+html.theme-light .dh-obs-preview__stale,
+html[data-theme="light"] .dh-obs-preview__stale {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fcd34d;
+}
+html.theme-light .dh-obs-warn,
+html[data-theme="light"] .dh-obs-warn {
+  background: #fef3c7;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+/* Крестик закрытия: раньше не имел CSS вообще (жил на браузерном дефолте).
+   Определён здесь один раз, чтобы работал в любой теме. */
+.dh-modal__x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--brd, #334155);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--t2, #94a3b8);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.dh-modal__x:hover { background: var(--bg4, #334155); color: var(--t1, #e2e8f0); }
+html.theme-light .dh-modal__x,
+html[data-theme="light"] .dh-modal__x {
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #475569;
+  background: #ffffff;
+}
+html.theme-light .dh-modal__x:hover,
+html[data-theme="light"] .dh-modal__x:hover { background: #f1f5f9; color: #0f172a; }
+@media (max-width: 620px) {
+  .dh-obs-grid2 { grid-template-columns: 1fr; }
+  .dh-obs-foot__right { width: 100%; justify-content: stretch; }
+}
+
+/* ═══ V501 (22.11.2026): заливка светофора реально доходит до экрана ═══
+
+   Симптомы заказчика:
+     • тёмная тема — «подсветка строк через одну зелёная»;
+     • наведение на неподсвеченную строку делало её зелёной;
+     • светлая тема — подсветки нет совсем, ни жёлтой, ни синей, ни зелёной.
+
+   Причина одна и не в светофоре: app.css красит КАЖДУЮ ЯЧЕЙКУ
+   (`table td { background: var(--bg2) !important }` и зебру
+   `tr:nth-child(odd) td { background: rgba(30,77,140,.03) !important }`).
+   Ячейка всегда рисуется поверх строки, поэтому фон `tr` не виден:
+     - чётные строки: td непрозрачный --bg2 → заливки нет вообще;
+     - нечётные: td почти прозрачный голубой → сквозь него зеленеет заливка tr.
+   Отсюда «через одну». Наведение перебивало фон строки почти прозрачным
+   золотом — строка «вспыхивала» цветом.
+
+   Лечим на уровне источника: у светофорных строк фон снимается с ячеек и
+   остаётся только на `tr` (задан выше). Sticky-колонка действий получает
+   свой непрозрачный тон статуса — иначе под ней будет видно прокрутку.
+
+   Важно про светлую тему: light-theme.css (подключён ПОСЛЕ doc-hub.css,
+   файл №43) и light-glass.css (№48) тоже красят все `td` и перебивают
+   заливку строки — их селекторы специфичнее (0,2,5) и (0,3,4). Поэтому
+   ниже два правила: обычное и усиленное до (0,4,4) через `html[data-theme]`,
+   иначе на светлой теме фикс молча не применяется. */
+/* Снимаем фон с ячеек, КРОМЕ sticky-колонки «Действия»: она обязана
+   оставаться непрозрачной, иначе под ней видно прокручиваемый контент. */
+.dh-table--rich tbody tr[class*="is-traffic"] > td:not(.dh-actions) {
+  background: transparent !important;
+}
+/* Усиленный селектор: перебивает light-theme.css (0,2,5) / light-glass.css (0,3,4). */
+html[data-theme] .dh-table.dh-table--rich tbody tr[class*="is-traffic"] > td:not(.dh-actions),
+html.theme-light .dh-table.dh-table--rich tbody tr[class*="is-traffic"] > td:not(.dh-actions) {
+  background: transparent !important;
+}
+
+/* Sticky «Действия»: непрозрачный тон статуса на той же специфичности. */
+html[data-theme] .dh-table.dh-table--rich tbody tr.is-traffic-green  > .dh-actions,
+html.theme-light .dh-table.dh-table--rich tbody tr.is-traffic-green  > .dh-actions { background: color-mix(in srgb, var(--ok) 26%, var(--bg2)) !important; }
+html[data-theme] .dh-table.dh-table--rich tbody tr.is-traffic-yellow > .dh-actions,
+html.theme-light .dh-table.dh-table--rich tbody tr.is-traffic-yellow > .dh-actions { background: color-mix(in srgb, var(--warn) 30%, var(--bg2)) !important; }
+html[data-theme] .dh-table.dh-table--rich tbody tr.is-traffic-red    > .dh-actions,
+html.theme-light .dh-table.dh-table--rich tbody tr.is-traffic-red    > .dh-actions { background: color-mix(in srgb, var(--err) 26%, var(--bg2)) !important; }
+html[data-theme] .dh-table.dh-table--rich tbody tr.is-traffic-blue   > .dh-actions,
+html.theme-light .dh-table.dh-table--rich tbody tr.is-traffic-blue   > .dh-actions { background: color-mix(in srgb, var(--info) 26%, var(--bg2)) !important; }
+
+/* Светлая тема: sticky-колонка в тех же пастельных тонах, что и строка. */
+html[data-theme="light"] .dh-table.dh-table--rich tbody tr.is-traffic-green  > .dh-actions,
+html.theme-light .dh-table.dh-table--rich tbody tr.is-traffic-green  > .dh-actions { background: #E3F5EA !important; }
+html[data-theme="light"] .dh-table.dh-table--rich tbody tr.is-traffic-yellow > .dh-actions,
+html.theme-light .dh-table.dh-table--rich tbody tr.is-traffic-yellow > .dh-actions { background: #FFF3D6 !important; }
+html[data-theme="light"] .dh-table.dh-table--rich tbody tr.is-traffic-red    > .dh-actions,
+html.theme-light .dh-table.dh-table--rich tbody tr.is-traffic-red    > .dh-actions { background: #FCE9EC !important; }
+html[data-theme="light"] .dh-table.dh-table--rich tbody tr.is-traffic-blue   > .dh-actions,
+html.theme-light .dh-table.dh-table--rich tbody tr.is-traffic-blue   > .dh-actions { background: #E8EEFC !important; }
+
+/* Наведение: подсветка углубляет ЦВЕТ СТАТУСА, а не подменяет его.
+   Ячейки остаются прозрачными, поэтому усиливается именно строка. */
+html[data-theme] .dh-table.dh-table--rich tbody tr[class*="is-traffic"]:hover > td:not(.dh-actions),
+html.theme-light .dh-table.dh-table--rich tbody tr[class*="is-traffic"]:hover > td:not(.dh-actions) {
+  background: transparent !important;
+}
+
+/* Выбранная строка: золотая рамка остаётся, заливка статуса не теряется. */
+html[data-theme="light"] .dh-table.dh-table--rich tbody tr.is-selected.is-traffic-green,
+html.theme-light .dh-table.dh-table--rich tbody tr.is-selected.is-traffic-green  { background: #E3F5EA; }
+html[data-theme="light"] .dh-table.dh-table--rich tbody tr.is-selected.is-traffic-yellow,
+html.theme-light .dh-table.dh-table--rich tbody tr.is-selected.is-traffic-yellow { background: #FFF3D6; }
+html[data-theme="light"] .dh-table.dh-table--rich tbody tr.is-selected.is-traffic-red,
+html.theme-light .dh-table.dh-table--rich tbody tr.is-selected.is-traffic-red    { background: #FCE9EC; }
+html[data-theme="light"] .dh-table.dh-table--rich tbody tr.is-selected.is-traffic-blue,
+html.theme-light .dh-table.dh-table--rich tbody tr.is-selected.is-traffic-blue   { background: #E8EEFC; }
+
+

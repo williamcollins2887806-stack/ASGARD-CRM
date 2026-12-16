@@ -1,0 +1,14 @@
+DocType=sdtSmeta
+Attribs.LocNum=5-1-13Р Инв.№088647/0004
+Attribs.RegNum=40091749
+Attribs.ObjName=Линия связи кабельная на участке от ОРС-1 до ПБ КС-1
+Attribs.ConName=Магистральный газопровод Бованенково - Ухта. III нитка
+Attribs.Description=ПРОЧИЕ МТР ПОСТАВКИ ПОДРЯДЧИКА (КЛС3)
+Total=466104.24
+TotalCalcMethod=Res
+RegionInfo.RegionName=Госстрой
+Revision=2
+Crypted=False
+SignType=0
+GSmetaVersion=15.2.4.53070
+ModifyDate=13.04.2026 16:07:23

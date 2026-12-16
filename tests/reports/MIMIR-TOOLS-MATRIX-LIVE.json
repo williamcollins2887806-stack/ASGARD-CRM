@@ -1,0 +1,474 @@
+{
+  "generated_at": "2026-12-02T11:11:24.685Z",
+  "user": {
+    "id": 3463,
+    "role": "PM"
+  },
+  "refs": {
+    "tender_id": 887,
+    "pre_tender_id": null,
+    "work_id": 392,
+    "session_uid": "f8a77759-1ca6-4a8a-9811-75a2ee01b3da"
+  },
+  "total": 76,
+  "ok": 76,
+  "fail": 0,
+  "rows": [
+    {
+      "tool": "add_position",
+      "verdict": "ok",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "analyze_form",
+      "verdict": "ok",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужен tender_id — источник данных для подстановки. Заявка (pre_tender_id) не заменяет его"
+    },
+    {
+      "tool": "answer_gap",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "apply_expert_norm",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "approve_all",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "ask_options",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "{\"ok\":true,\"kind\":\"question\",\"question\":\"Матрица: какой вариант?\",\"options\":[{\"value\":\"a\",\"label\":\"A\"},{\"value"
+    },
+    {
+      "tool": "attach_agent_file",
+      "verdict": "ok",
+      "ms": 2,
+      "note": "не удалось [NO_ARG]: нужен путь файла (path) | это дефект инструмента — сообщи разработчику, приложи текст оши"
+    },
+    {
+      "tool": "attach_filled_form",
+      "verdict": "ok",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужен file_path внутри uploads/"
+    },
+    {
+      "tool": "attach_to_card",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен tender_id или pre_tender_id — карточка, к которой крепим файл"
+    },
+    {
+      "tool": "cancel_analysis",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "compare_prices",
+      "verdict": "ok",
+      "ms": 9,
+      "note": "не найдено [NOT_FOUND]: по товару #2357 цен нет — сравнивать не с чем | объекта нет в базе — проверь id через "
+    },
+    {
+      "tool": "create_analysis_session",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен tender_id или pre_tender_id — по какому объекту разбор"
+    },
+    {
+      "tool": "delete_agent_file",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен путь файла (path) | это дефект инструмента — сообщи разработчику, приложи текст оши"
+    },
+    {
+      "tool": "delete_position",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "delete_session",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "describe_schema",
+      "verdict": "ok",
+      "ms": 13,
+      "note": "Таблиц в public: 381 academy_content_backup, academy_daily_facts, academy_fact_views, academy_lesson_blocks_ba"
+    },
+    {
+      "tool": "edit_agent_file",
+      "verdict": "ok",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужен путь файла (path) | это дефект инструмента — сообщи разработчику, приложи текст оши"
+    },
+    {
+      "tool": "edit_estimate",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "edit_finance",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "edit_mtr",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "edit_plan",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "edit_tkp",
+      "verdict": "ok",
+      "ms": 95,
+      "note": "нельзя [NO_ACCESS]: нет доступа к тендеру #887 | нет прав на объект — обратись к владельцу или руководителю"
+    },
+    {
+      "tool": "enrich_customer",
+      "verdict": "ok",
+      "ms": 11,
+      "note": "не удалось [NO_ARG]: нужен текст письма (text или email_id) либо ключ поиска карточки"
+    },
+    {
+      "tool": "expert_norms",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "fill_form",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен tender_id — источник данных. Заявка (pre_tender_id) не заменяет его: реквизиты зака"
+    },
+    {
+      "tool": "finalize_calc",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "find_in_document",
+      "verdict": "ok",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужны name и query"
+    },
+    {
+      "tool": "generate_image",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужно описание картинки (prompt) от 3 символов"
+    },
+    {
+      "tool": "get_acts",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен work_id"
+    },
+    {
+      "tool": "get_analysis",
+      "verdict": "ok",
+      "ms": 4,
+      "note": "нельзя [NO_ACCESS]: нет доступа к тендеру #887 | нет прав на объект — обратись к владельцу или руководителю"
+    },
+    {
+      "tool": "get_correspondence",
+      "verdict": "ok",
+      "ms": 5,
+      "note": "нельзя [NO_ACCESS]: нет доступа к тендеру #887 | нет прав на объект — обратись к владельцу или руководителю"
+    },
+    {
+      "tool": "get_crew",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен work_id"
+    },
+    {
+      "tool": "get_customer",
+      "verdict": "ok",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужен inn, name или query (ИНН либо название заказчика)"
+    },
+    {
+      "tool": "get_employee_earnings",
+      "verdict": "ok",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: укажи ФИО (employee_name) или employee_id — минимум 3 символа в ФИО"
+    },
+    {
+      "tool": "get_fot",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен work_id"
+    },
+    {
+      "tool": "get_history",
+      "verdict": "ok",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: укажи customer_inn, customer_name или tender_id — без них не понять, чью историю смотреть"
+    },
+    {
+      "tool": "get_invoices",
+      "verdict": "ok",
+      "ms": 3,
+      "note": "нельзя [NO_ACCESS]: нет доступа к тендеру #887 | нет прав на объект — обратись к владельцу или руководителю"
+    },
+    {
+      "tool": "get_price_history",
+      "verdict": "ok",
+      "ms": 2,
+      "note": "не найдено [NOT_FOUND]: по товару #2357 закупок ещё не было | объекта нет в базе — проверь id через list_docum"
+    },
+    {
+      "tool": "get_procurement",
+      "verdict": "ok",
+      "ms": 28,
+      "note": "Закупки в пути: 50 #193 Makita Гайковерт акк. DTW1001RTJ — 1 шт, статус delivered, приход 2026-09-13, для «OFS"
+    },
+    {
+      "tool": "get_product",
+      "verdict": "ok",
+      "ms": 41,
+      "note": "#2357 ОФС электрод-держатель уникальный 1789938590150 На складе: 0 шт остатка нет ни на одном складе История з"
+    },
+    {
+      "tool": "get_smeta",
+      "verdict": "ok",
+      "ms": 3,
+      "note": "нельзя [NO_ACCESS]: нет доступа к тендеру #887 | нет прав на объект — обратись к владельцу или руководителю"
+    },
+    {
+      "tool": "get_stock",
+      "verdict": "ok",
+      "ms": 15,
+      "note": "Остатки: 3 #134 Перчатки нитриловые КЩС — 6 пара (Центральный склад Асгард) #1856 Перчатки кислотощелочестойки"
+    },
+    {
+      "tool": "get_timesheet",
+      "verdict": "ok",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужен work_id"
+    },
+    {
+      "tool": "get_tkp",
+      "verdict": "ok",
+      "ms": 4,
+      "note": "нельзя [NO_ACCESS]: нет доступа к тендеру #887 | нет прав на объект — обратись к владельцу или руководителю"
+    },
+    {
+      "tool": "get_work",
+      "verdict": "ok",
+      "ms": 2,
+      "note": "Работа #392 Название: OFS-FULL-1789938571807 ОФС полный сценарий Статус: in_progress Объект: МЛСП Приразломная"
+    },
+    {
+      "tool": "glob",
+      "verdict": "ok",
+      "ms": 2,
+      "note": "По маске «*.md» ничего не найдено в рабочей папке. Посмотреть, что есть: list_dir()."
+    },
+    {
+      "tool": "grep",
+      "verdict": "ok",
+      "ms": 2,
+      "note": "Вхождений «тендер» не найдено. Поиск идёт только по текстовым файлам (txt, csv, md, json, html, xml, log, svg)"
+    },
+    {
+      "tool": "list_dir",
+      "verdict": "ok",
+      "ms": 2,
+      "note": "Папка «.» — папок 0, файлов 1: матрица.txt — 16 Б · 2026-12-02 11:08 Прочитать: read_agent_file(path). Приложи"
+    },
+    {
+      "tool": "list_documents",
+      "verdict": "ok",
+      "ms": 2,
+      "note": "нельзя [NO_ACCESS]: нет доступа к тендеру #887 | нет прав на объект — обратись к владельцу или руководителю"
+    },
+    {
+      "tool": "list_forms",
+      "verdict": "ok",
+      "ms": 3,
+      "note": "нельзя [NO_ACCESS]: нет доступа к тендеру #887 | нет прав на объект — обратись к владельцу или руководителю"
+    },
+    {
+      "tool": "list_tkp",
+      "verdict": "ok",
+      "ms": 4,
+      "note": "нельзя [NO_ACCESS]: нет доступа к тендеру #887 | нет прав на объект — обратись к владельцу или руководителю"
+    },
+    {
+      "tool": "make_excel",
+      "verdict": "ok",
+      "ms": 13,
+      "note": "не найдено [NOT_FOUND]: по работе #392 нет сессии просчёта — сначала создайте её в карточке | объекта нет в ба"
+    },
+    {
+      "tool": "make_obs_letter",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен invoice_doc_id — ID счёта в doc_registry. Найди его через get_invoices или query_da"
+    },
+    {
+      "tool": "make_report",
+      "verdict": "ok",
+      "ms": 7,
+      "note": "не найдено [NOT_FOUND]: по работе #392 нет сессии просчёта — сначала создайте её в карточке | объекта нет в ба"
+    },
+    {
+      "tool": "make_report_any",
+      "verdict": "ok",
+      "ms": 1,
+      "note": "не найдено [NOT_FOUND]: в ваших объектах нет строк под этот отчёт. Отчёт по всей базе доступен руководителю ТО"
+    },
+    {
+      "tool": "make_tkp",
+      "verdict": "ok",
+      "ms": 3,
+      "note": "нельзя [NO_ACCESS]: нет доступа к тендеру #887 | нет прав на объект — обратись к владельцу или руководителю"
+    },
+    {
+      "tool": "move_agent_file",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [INTERNAL]: нужны from и to | это дефект инструмента — сообщи разработчику, приложи текст ошибки"
+    },
+    {
+      "tool": "open_tkp",
+      "verdict": "ok",
+      "ms": 8,
+      "note": "нельзя [NO_ACCESS]: нет доступа к тендеру #887 | нет прав на объект — обратись к владельцу или руководителю"
+    },
+    {
+      "tool": "patch_position",
+      "verdict": "ok",
+      "ms": 2,
+      "note": "нельзя [NO_ACCESS]: сессия относится к чужому объекту | нет прав на объект — обратись к владельцу или руководи"
+    },
+    {
+      "tool": "patch_positions",
+      "verdict": "ok",
+      "ms": 1,
+      "note": "нельзя [NO_ACCESS]: сессия относится к чужому объекту | нет прав на объект — обратись к владельцу или руководи"
+    },
+    {
+      "tool": "preview_tkp",
+      "verdict": "ok",
+      "ms": 2,
+      "note": "нельзя [NO_ACCESS]: нет доступа к тендеру #887 | нет прав на объект — обратись к владельцу или руководителю"
+    },
+    {
+      "tool": "query_data",
+      "verdict": "ok",
+      "ms": 78,
+      "note": "Всего строк: 1 Причина: матрица Результат запроса (1 строк): | x | |---| | 1 |"
+    },
+    {
+      "tool": "read_agent_file",
+      "verdict": "ok",
+      "ms": 0,
+      "note": "не удалось [NOT_FOUND]: файл не найден: нет-такого.txt | объекта нет в базе — проверь id через list_documents "
+    },
+    {
+      "tool": "read_file",
+      "verdict": "ok",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: не указано имя файла. Передай name (из list_documents) или document_id — по нему имя найд"
+    },
+    {
+      "tool": "refine_file",
+      "verdict": "ok",
+      "ms": 17,
+      "note": "нельзя [NO_ACCESS]: сессия относится к чужому объекту | нет прав на объект — обратись к владельцу или руководи"
+    },
+    {
+      "tool": "remove_mtr",
+      "verdict": "ok",
+      "ms": 2,
+      "note": "нельзя [NO_ACCESS]: сессия относится к чужому объекту | нет прав на объект — обратись к владельцу или руководи"
+    },
+    {
+      "tool": "request_docs",
+      "verdict": "ok",
+      "ms": 2,
+      "note": "нельзя [NO_ACCESS]: сессия относится к чужому объекту | нет прав на объект — обратись к владельцу или руководи"
+    },
+    {
+      "tool": "reset_stage",
+      "verdict": "ok",
+      "ms": 2,
+      "note": "нельзя [NO_ACCESS]: сессия относится к чужому объекту | нет прав на объект — обратись к владельцу или руководи"
+    },
+    {
+      "tool": "run_analysis",
+      "verdict": "ok",
+      "ms": 19,
+      "note": "нельзя [NO_ACCESS]: нет доступа к тендеру #887 | нет прав на объект — обратись к владельцу или руководителю"
+    },
+    {
+      "tool": "run_calc",
+      "verdict": "ok",
+      "ms": 2,
+      "note": "нельзя [NO_ACCESS]: сессия относится к чужому объекту | нет прав на объект — обратись к владельцу или руководи"
+    },
+    {
+      "tool": "save_to_card",
+      "verdict": "ok",
+      "ms": 2,
+      "note": "нельзя [NO_ACCESS]: сессия относится к чужому объекту | нет прав на объект — обратись к владельцу или руководи"
+    },
+    {
+      "tool": "search_products",
+      "verdict": "ok",
+      "ms": 34,
+      "note": "Найдено 20 по «перчатки»: #1851 Перчатки антивибрационные — на складе 0 шт, последняя цена цены нет · НИЖЕ МИН"
+    },
+    {
+      "tool": "send_letter",
+      "verdict": "ok",
+      "ms": 4,
+      "note": "нельзя [NO_ACCESS]: нет доступа к тендеру #887 | нет прав на объект — обратись к владельцу или руководителю"
+    },
+    {
+      "tool": "send_tkp",
+      "verdict": "ok",
+      "ms": 39,
+      "note": "нельзя [NO_ACCESS]: нет доступа к тендеру #887 | нет прав на объект — обратись к владельцу или руководителю"
+    },
+    {
+      "tool": "web_search",
+      "verdict": "ok",
+      "ms": 4728,
+      "note": "Нормы и расценки на работы по уборке и очистке помещений регламентируются сборниками ЕНиР (Единые нормы и расц"
+    },
+    {
+      "tool": "write_agent_file",
+      "verdict": "ok",
+      "ms": 6,
+      "note": "файл «матрица.txt» уже есть. Чтобы заменить — overwrite=true, чтобы изменить часть — edit_agent_file."
+    }
+  ]
+}

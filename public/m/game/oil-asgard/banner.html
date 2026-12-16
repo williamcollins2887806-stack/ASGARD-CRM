@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<!-- Баннер МОЖЕТ открываться по прямому адресу, поэтому ему нужны те же
+     PWA-меты, что и игре: иначе браузер выходит из полноэкранного режима
+     и показывает панели. Но основной путь — оверлей внутри игры (см.
+     showBanner в game.js), чтобы документ вообще не менялся. -->
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#0a1620" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>ASGARD OIL — новая игра</title>
+<style>
+  :root {
+    --gold: #c8a84b;
+    --gold-hi: #ffd873;
+    --navy: #0a1620;
+    --cream: #f4ead6;
+    --moss: #5ebe78;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #05080d;
+    font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .banner {
+    position: relative;
+    width: 100%;
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+    isolation: isolate;
+  }
+
+  /* фон — сгенерированная обложка. Фигуру бригадира поднимаем в верхнюю
+     треть: текст садится на затемнённое подножие, а не на лицо. */
+  .banner::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(180deg,
+        rgba(6,14,22,0.42) 0%,
+        rgba(6,14,22,0.16) 26%,
+        rgba(5,10,16,0.72) 46%,
+        rgba(5,10,16,0.95) 58%,
+        #05080d 82%),
+      url('assets/world/cover.webp') center 6% / cover no-repeat;
+    z-index: -2;
+  }
+  /* тёплое свечение от масляной лампы */
+  .banner::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(70% 40% at 50% 74%, rgba(200,168,75,0.20), transparent 70%);
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  .content {
+    padding: 0 24px max(28px, env(safe-area-inset-bottom));
+    text-align: center;
+    animation: rise 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 1.6px;
+    text-transform: uppercase;
+    color: var(--gold-hi);
+    background: rgba(200,168,75,0.14);
+    border: 1px solid rgba(200,168,75,0.45);
+    border-radius: 999px;
+    padding: 6px 13px;
+    margin-bottom: 14px;
+  }
+  .kicker .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--moss);
+    box-shadow: 0 0 10px var(--moss);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  h1 {
+    font-size: clamp(38px, 12vw, 62px);
+    font-weight: 900;
+    line-height: 0.94;
+    letter-spacing: 1px;
+    color: #fff;
+    text-shadow: 0 3px 0 rgba(0,0,0,0.55), 0 12px 34px rgba(0,0,0,0.75);
+  }
+  h1 .gold {
+    display: block;
+    background: linear-gradient(180deg, #fff3c4 8%, #ffd873 44%, #c48f22 96%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 3px 0 rgba(70,40,0,0.55));
+  }
+
+  .sub {
+    margin: 14px auto 0;
+    max-width: 340px;
+    font-size: 14.5px;
+    line-height: 1.5;
+    font-weight: 700;
+    color: #dfe8f0;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+  }
+
+  .features {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 9px;
+    margin: 20px 0 22px;
+  }
+  .feature {
+    background: rgba(10, 22, 34, 0.72);
+    border: 1px solid rgba(200,168,75,0.24);
+    border-radius: 13px;
+    padding: 11px 6px 9px;
+    backdrop-filter: blur(6px);
+  }
+  .feature b {
+    display: block;
+    font-size: 19px;
+    font-weight: 900;
+    color: var(--gold-hi);
+    line-height: 1.1;
+  }
+  .feature span {
+    display: block;
+    margin-top: 3px;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+    color: #9fb2c2;
+  }
+
+  .cta {
+    display: block;
+    width: 100%;
+    max-width: 400px;
+    margin: 0 auto;
+    padding: 17px 20px;
+    border: none;
+    border-radius: 15px;
+    font-family: inherit;
+    font-size: 16.5px;
+    font-weight: 900;
+    letter-spacing: 0.6px;
+    color: #2b1708;
+    background: linear-gradient(180deg, #ffe49a, #ffd873 42%, #d4a02c 78%, #a8801f);
+    box-shadow:
+      0 5px 0 #7a5a10,
+      0 14px 30px rgba(200,168,75,0.34),
+      inset 0 1px 0 rgba(255,255,255,0.6);
+    cursor: pointer;
+    text-decoration: none;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+  }
+  .cta:active {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 #7a5a10, 0 6px 16px rgba(200,168,75,0.28), inset 0 1px 0 rgba(255,255,255,0.5);
+  }
+
+  .foot {
+    margin-top: 13px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #7f93a4;
+  }
+  .foot b { color: #b9c8d4; }
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(26px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.55; transform: scale(0.82); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .content, .kicker .dot { animation: none; }
+  }
+  /* горизонтальный вариант — баннер для десктопа/письма */
+  @media (min-aspect-ratio: 4/3) {
+    .banner::before { background-position: center 30%; }
+    .content { padding: 0 48px 46px; }
+    .sub { max-width: 440px; font-size: 15.5px; }
+    .features { max-width: 470px; margin-inline: auto; }
+  }
+
+  /* низкие экраны (360×640): места мало, поэтому типографику поджимаем,
+     иначе блок текста заезжает на вышку и баннер читается плохо */
+  @media (max-height: 700px) {
+    .banner::before { background-position: center 2%; }
+    .content { padding-bottom: 18px; }
+    .kicker { font-size: 10px; padding: 5px 11px; margin-bottom: 10px; }
+    h1 { font-size: clamp(32px, 10vw, 44px); }
+    .sub { font-size: 12.5px; margin-top: 10px; max-width: 300px; }
+    .features { margin: 14px 0 15px; gap: 7px; }
+    .feature { padding: 8px 5px 7px; border-radius: 11px; }
+    .feature b { font-size: 16px; }
+    .feature span { font-size: 8.5px; }
+    .cta { padding: 14px 18px; font-size: 15px; }
+    .foot { margin-top: 9px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+  <div class="banner">
+    <div class="content">
+      <div class="kicker"><span class="dot"></span> новая игра в Асгарде</div>
+      <h1>ASGARD<span class="gold">OIL</span></h1>
+      <p class="sub">
+        Качай нефть, поднимай вышки до сияния Асгарда и пройди пять месторождений.
+        Нефть копится, пока тебя нет.
+      </p>
+      <div class="features">
+        <div class="feature"><b>5</b><span>месторождений</span></div>
+        <div class="feature"><b>6</b><span>ступеней вышек</span></div>
+        <div class="feature"><b>16&nbsp;ч</b><span>копится само</span></div>
+      </div>
+      <a class="cta" href="index.html">ИГРАТЬ</a>
+      <p class="foot">Найди в <b>приложении рабочих</b> → Игры → ASGARD OIL</p>
+    </div>
+  </div>
+</body>
+</html>

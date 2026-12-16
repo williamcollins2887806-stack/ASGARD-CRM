@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+  <title>Чертог — подтверждение входа</title>
+  <style>
+    :root {
+      --bg: #0A0E18; --card: #131A2A; --text: #E8ECF4; --muted: rgba(232,236,244,.62);
+      --accent: #D4A843; --line: rgba(255,255,255,.1); --err: #E07070; --ok: #3D9A6A;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh; font-family: "Segoe UI", system-ui, sans-serif; color: var(--text);
+      background: radial-gradient(ellipse 70% 45% at 20% 0%, rgba(212,168,67,.16), transparent 55%), var(--bg);
+      display: flex; align-items: center; justify-content: center; padding: 24px 16px;
+    }
+    .card {
+      width: min(440px, 100%); background: var(--card); border: 1px solid var(--line);
+      border-radius: 20px; padding: 28px 22px 30px; box-shadow: 0 20px 60px rgba(0,0,0,.4);
+    }
+    .brand { display: flex; gap: 12px; align-items: center; margin-bottom: 18px; }
+    .mark {
+      width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center;
+      background: linear-gradient(135deg, rgba(212,168,67,.35), rgba(74,144,217,.18));
+      border: 1px solid rgba(212,168,67,.4); font-weight: 800; color: var(--accent);
+    }
+    h1 { font-size: 22px; letter-spacing: -.02em; margin-bottom: 8px; }
+    p { color: var(--muted); line-height: 1.45; font-size: 14px; margin-bottom: 16px; }
+    .code {
+      font-family: ui-monospace, Consolas, monospace; font-size: 28px; letter-spacing: .18em;
+      text-align: center; padding: 14px; border-radius: 12px; margin-bottom: 18px;
+      background: rgba(0,0,0,.28); border: 1px solid var(--line); color: var(--accent); font-weight: 700;
+    }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+    input {
+      width: 100%; min-height: 48px; border-radius: 12px; border: 1px solid var(--line);
+      background: rgba(0,0,0,.25); color: var(--text); padding: 0 14px; font-size: 16px; margin-bottom: 12px;
+    }
+    input:focus { outline: 1px solid var(--accent); }
+    button {
+      width: 100%; min-height: 52px; border: 0; border-radius: 14px; margin-top: 6px;
+      background: linear-gradient(135deg, #D4A843, #B8943E); color: #0A0E18;
+      font-size: 16px; font-weight: 800; cursor: pointer;
+    }
+    button:disabled { opacity: .55; cursor: default; }
+    .msg { margin-top: 14px; font-size: 14px; min-height: 1.2em; }
+    .msg.err { color: var(--err); }
+    .msg.ok { color: var(--ok); }
+    .who { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand">
+      <div class="mark">ᚨ</div>
+      <div>
+        <strong>Асгард Чертог</strong>
+        <div style="color:var(--muted);font-size:13px">вход с телефона на ТВ</div>
+      </div>
+    </div>
+    <h1>Подтвердить телевизор</h1>
+    <p>Войдите как директор или администратор — Чертог на ТВ получит доступ к живым данным.</p>
+    <div class="code" id="code">————</div>
+    <div class="who" id="who" hidden></div>
+    <form id="form">
+      <div id="creds">
+        <label for="login">Логин CRM</label>
+        <input id="login" name="login" autocomplete="username" autocapitalize="off"/>
+        <label for="password">Пароль</label>
+        <input id="password" name="password" type="password" autocomplete="current-password"/>
+      </div>
+      <button type="submit" id="btn">Открыть Чертог на ТВ</button>
+    </form>
+    <div class="msg" id="msg"></div>
+  </main>
+<script>
+(function () {
+  const params = new URLSearchParams(location.search);
+  const code = String(params.get('c') || '').trim().toUpperCase();
+  const codeEl = document.getElementById('code');
+  const form = document.getElementById('form');
+  const msg = document.getElementById('msg');
+  const btn = document.getElementById('btn');
+  const who = document.getElementById('who');
+  const creds = document.getElementById('creds');
+  codeEl.textContent = code || 'нет кода';
+
+  function crmToken() {
+    try {
+      return localStorage.getItem('token') || localStorage.getItem('jwt') || localStorage.getItem('authToken') || '';
+    } catch (e) { return ''; }
+  }
+
+  async function me() {
+    const t = crmToken();
+    if (!t) return null;
+    try {
+      const r = await fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + t } });
+      if (!r.ok) return null;
+      return await r.json();
+    } catch (e) { return null; }
+  }
+
+  me().then((data) => {
+    const u = data && (data.user || data);
+    if (u && u.login) {
+      who.hidden = false;
+      who.textContent = 'Вы вошли как ' + (u.name || u.login) + ' · можно подтвердить без повторного пароля';
+      creds.style.display = 'none';
+      btn.textContent = 'Подтвердить вход на ТВ';
+    }
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!code) { msg.className = 'msg err'; msg.textContent = 'В ссылке нет кода'; return; }
+    msg.className = 'msg'; msg.textContent = 'Отправляю…';
+    btn.disabled = true;
+    const body = { code };
+    const t = crmToken();
+    const headers = { 'Content-Type': 'application/json' };
+    if (t) headers.Authorization = 'Bearer ' + t;
+    else {
+      body.login = document.getElementById('login').value.trim();
+      body.password = document.getElementById('password').value;
+    }
+    try {
+      const r = await fetch('/api/command-center/tv-pair/approve', {
+        method: 'POST', headers, body: JSON.stringify(body)
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+      msg.className = 'msg ok';
+      msg.textContent = 'Готово. На телевизоре Чертог откроется сам — можно закрыть эту вкладку.';
+      btn.textContent = 'Подтверждено';
+    } catch (err) {
+      msg.className = 'msg err';
+      msg.textContent = err.message || 'Не удалось';
+      btn.disabled = false;
+      if (t) {
+        creds.style.display = '';
+        who.hidden = true;
+      }
+    }
+  });
+})();
+</script>
+</body>
+</html>

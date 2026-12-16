@@ -1,0 +1,59 @@
+{
+  "enrolled": {
+    "people": 2,
+    "embeddings": 2
+  },
+  "genuine": {
+    "n": 0
+  },
+  "impostor": {
+    "n": 1,
+    "min": 0.023,
+    "p05": 0.023,
+    "p50": 0.023,
+    "p95": 0.023,
+    "max": 0.023
+  },
+  "genuine_pairs": [],
+  "impostor_pairs": [
+    {
+      "a": "2e69b867-7aaa-4bb8-9b26-70a5363d23e3",
+      "b": "b6779907-7a71-4057-92e6-4abe2cb3a0d7",
+      "score": 0.023,
+      "kind": "inter"
+    }
+  ],
+  "journal": {
+    "sample": {
+      "events": 10,
+      "genuine": 6,
+      "impostor": 2
+    },
+    "genuine": {
+      "p05": 1.0,
+      "p50": 1.0,
+      "p95": 1.0
+    },
+    "impostor": {
+      "p50": 0.023,
+      "p95": 0.023,
+      "max": 0.023
+    },
+    "margin": {
+      "p05": 0.977,
+      "p50": 0.977
+    },
+    "suggestion": {
+      "ready": true,
+      "note": "Разрыв 0.023…1.000 — порог посередине.",
+      "threshold": 0.511,
+      "margin": 0.06
+    }
+  },
+  "suggestion": {
+    "ready": false,
+    "threshold": null,
+    "margin": null,
+    "note": "Мало пар: нужны >=2 эталона на человека и >=2 человека."
+  }
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ASCII-only: некоторые Xiaomi TV ломают установку на кириллице в label -->
+    <string name="app_name">Asgard Command</string>
+</resources>

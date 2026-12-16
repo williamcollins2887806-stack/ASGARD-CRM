@@ -1,0 +1,57 @@
+{
+  "at": "2026-11-24T12:15:24.532Z",
+  "fail": 0,
+  "reports": [
+    {
+      "key": "jobs/sparks-atlas",
+      "w": 1024,
+      "h": 1024,
+      "bg": "black",
+      "bg_rgb": [
+        0,
+        0,
+        0
+      ],
+      "likelyChecker": false,
+      "opaqueBgBefore": 51980,
+      "opaqueBgBeforeRatio": 0.049571990966796875,
+      "bg_opaque_ratio": 0,
+      "gate_ok": true,
+      "corners_checked": 4
+    },
+    {
+      "key": "jobs/torch",
+      "w": 896,
+      "h": 1200,
+      "bg": "black",
+      "bg_rgb": [
+        0,
+        0,
+        0
+      ],
+      "likelyChecker": false,
+      "opaqueBgBefore": 2483,
+      "opaqueBgBeforeRatio": 0.0023093377976190475,
+      "bg_opaque_ratio": 0,
+      "gate_ok": true,
+      "corners_checked": 4
+    },
+    {
+      "key": "jobs/weld-pipe",
+      "w": 1600,
+      "h": 893,
+      "bg": "black",
+      "bg_rgb": [
+        0,
+        0,
+        0
+      ],
+      "likelyChecker": false,
+      "opaqueBgBefore": 495785,
+      "opaqueBgBeforeRatio": 0.3469939809630459,
+      "bg_opaque_ratio": 0,
+      "gate_ok": true,
+      "corners_checked": 4
+    }
+  ]
+}

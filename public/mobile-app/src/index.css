@@ -1,0 +1,1391 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "./styles/timesheet-types-tokens.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ============================================
+   ASGARD CRM — Norse Theme System
+   Dark by default, .light class for light mode
+   ============================================ */
+
+:root {
+  /* === ASGARD custom tokens === */
+  --bg-primary: #0a0a0c;
+  --bg-surface: #141418;
+  --bg-surface-alt: #1c1c22;
+  --bg-elevated: #242430;
+  --text-primary: #F5F5F7;
+  --text-secondary: #8E8E93;
+  --text-tertiary: #8E8E93;
+  /* Text-on-color tokens (stable across themes — colored gradients keep
+     their dark hue in both modes, so white reads cleanly in either). */
+  --text-on-accent: #FFFFFF;     /* white on blue/green/red gradients */
+  --text-on-gold: #1a1300;       /* near-black on gold/warn gradients */
+
+  /* === Клавиатура (07.12.2026) ===
+     Отдельные токены, потому что `--bg-surface` и `--bg-elevated` для клавиш
+     НЕ годятся: в светлой теме оба #FFFFFF, и клавиша сливалась с панелью —
+     «вид не как у эпл». У iOS клавиша чуть темнее панели в тёмной теме и
+     чуть светлее в светлой (панель серая, клавиша белая), а служебные —
+     ещё темнее/светлее буквенных.
+     Значения сняты с эталона (tools/measure_ios_keyboard.js). */
+  --kb-bg: #1b1b1f;              /* панель клавиатуры */
+  --kb-key: #3a3a3c;             /* буквенная клавиша, как в iOS dark */
+  --kb-key-text: #ffffff;
+  --kb-key-util: #2c2c2e;        /* служебная: shift/123/⌫/return */
+  --kb-key-util-text: #ffffff;
+  --kb-key-shadow: 0 1px 0 rgba(0, 0, 0, .40);
+
+  /* === Семантический слой (Фаза 1) — цвет = значение, не украшение ===
+     Синий = действие, золото = заработано, красный = опасность,
+     зелёный = только статус. Нет смысла — нет цвета (нейтраль). */
+  --acc: var(--blue);            /* действие */
+  --acc-deep: #2d5a8a;
+  --value: var(--gold);          /* заработано */
+  --value-ink: var(--gold);      /* золото ТЕКСТОМ (в светлой — темнее) */
+  --danger: var(--red);          /* заливка/фон опасности */
+  /* --danger-ink — КРАСНЫЙ ТЕКСТ. #c62828 как текст давал 2.82–3.52 на тёмных
+     поверхностях (провал). #ff5b52 держит ≥4.69 и на самой тёмной поверхности,
+     и на danger-тинтах до 18 % (прежний #ff453a проседал до 4.21). */
+  --danger-ink: #ff5b52;
+  --ok: var(--green);
+  /* Текст НА заливке. В тёмной теме --green #30d158 яркая → нужен тёмный текст
+     (белый давал 2.02 — провал WCAG). Раньше токена не было, и «на зелёном»
+     брали --text-primary/--text-on-accent, что ловило провал в одной из тем. */
+  --on-ok: #0B1F10;
+  --on-danger: #FFFFFF;
+  --on-red-soft: #2B0A0D;         /* --red-soft в тёмной теме яркая → тёмный текст */
+  /* Синий ЗАЛИВКА под белый текст. --acc/--blue (#4A90D9) — яркий «действие-текст»:
+     белым по нему 3.34 (провал). --blue-fill темнее → 5.37. */
+  --blue-fill: #2E6BB8;
+  /* «Мягкие» пары для бейджей/чипов: приглушённый фон + читаемый текст.
+     Раньше брали тинт акцента и этим же акцентом писали текст → 4.03–4.43
+     (провал мелким кеглем). Пары посчитаны с запасом (5.9–7.4). */
+  --soft-blue: color-mix(in oklab, #2E6BB8 22%, transparent);   --on-soft-blue: #7CBCFF;
+  --soft-ok: color-mix(in oklab, #1E7A44 22%, transparent);     --on-soft-ok: #4ADE80;
+  --soft-value: color-mix(in oklab, #7A5A10 22%, transparent);  --on-soft-value: #E0B95C;
+  --soft-danger: color-mix(in oklab, #7A1F26 22%, transparent); --on-soft-danger: #FF7A72;
+  /* Золотая ЗАЛИВКА под тёмный текст (--text-on-gold). В тёмной теме --gold
+     это #c8a84e — достаточно яркая, поэтому заливка совпадает с --gold.
+     (Раньше токен был определён только в .light → в тёмной теме не существовал.) */
+  --gold-fill: #c8a84e;
+  --ink-icon: #C3D0E4;           /* нейтральная иконка */
+  --tile-bg: #141A26;            /* нейтральная плитка */
+  --tile-hi: #26303F;
+  --tile-lo: #161D29;
+  --tile-brd: rgba(255,255,255,.12);
+  --tile-bevel: rgba(255,255,255,.11);
+  --tile-edge: rgba(0,0,0,.55);
+  --tile-shadow: rgba(0,0,0,.9);
+  --gloss: .12;
+  --r-card: 18px;                /* радиус карточки */
+  --r-tile: 16px;                /* радиус плитки/иконки */
+  --btn-r: 14px;                 /* радиус кнопки */
+
+  /* Активный чип «ценность»: тёмная тема — светлое золото + почти чёрный текст
+     (8.06:1); светлая — золото темнее, поэтому заливка светлая, а текст тёмно-
+     золотой (4.65:1). Иначе тёмный текст ложился на тёмное золото = 3.24:1. */
+  --chip-value-bg: var(--value);
+  --chip-on-value: var(--text-on-gold);
+
+  /* === Алиасы легаси-имён (совместимость) ===
+     Дефект: в 40+ местах использовались `var(--info-t)`, `var(--warn-t)`,
+     `var(--err-t)`, `var(--error)`, `var(--success)`, `var(--warning)`,
+     `var(--info)`, `var(--warn)`, `var(--bg-base)`, `var(--border-mid)`
+     и др., но НИ ОДНА из них не была определена — CSS молча отбрасывал
+     свойство, и цвет (рамка, фон, текст статуса) просто пропадал.
+     Здесь имена сводятся к семантическому слою: смысл сохраняется. */
+  --info: var(--acc);
+  --info-t: var(--acc);
+  --warn: var(--value);
+  --warn-t: var(--value-ink);
+  --warning: var(--value);
+  --error: var(--danger);
+  --err-t: var(--danger-ink);
+  /* --err-bg — это ФОН под текст ошибки (не заливка под белый текст).
+     Раньше я определил его как сплошной --danger: красный текст на красном
+     фоне давал 1.21–1.65:1 (текст ошибки невидим). Приглушённый тинт читается
+     и с --err-t, и с унаследованным цветом (тема-независимо). */
+  --err-bg: color-mix(in oklab, var(--danger) 14%, transparent);
+  /* ВНИМАНИЕ: --success используется И как цвет ТЕКСТА (FieldHome.jsx:150,
+     баннер МЛСП), поэтому он обязан остаться сплошным цветом, а не тинтом.
+     Для заливок под текст есть парный --on-ok (см. ниже). */
+  --success: var(--ok);
+  --bg-base: var(--bg-primary);
+  --bg-2: var(--bg-surface-alt);
+  --bg-card: var(--bg-surface);
+  --bg-secondary: var(--bg-surface-alt);
+  --brd: var(--border-norse);
+  --border-mid: var(--border-light);
+  --accent-gold: var(--value);
+  --c-green: var(--ok);
+  --c-tertiary: var(--text-tertiary);
+  --ui-card-value-bg: var(--bg-surface-alt);
+
+  /* Accents */
+  --gold: #c8a84e;
+  --gold-dim: #a08030;
+  --gold-glow: rgba(200, 168, 78, 0.15);
+  --blue: #4A90D9;
+  --blue-dim: #2d5a8a;
+  --red: #c62828;
+  --red-soft: #ff453a;
+  --green: #30d158;
+  --green-dim: #2e7d32;
+  --orange: #ff9f0a;
+  --cyan: #5ac8fa;
+  --purple: #7B68EE;
+
+  /* Gradients */
+  --hero-gradient: linear-gradient(135deg, #1a4a8a 0%, #3a1535 50%, #c62828 100%);
+  --gold-gradient: linear-gradient(135deg, #c8a84e, #a08030);
+  --accent-gradient: linear-gradient(135deg, #4A90D9, #7B68EE);
+
+  /* Chat bubbles */
+  --bubble-own-start: #1e3a5f;
+  --bubble-own-end: #0d2848;
+  --bubble-other: #1a1f2e;
+
+  /* Custom borders & shadows */
+  --border-norse: #1f1f28;
+  --border-light: #2a2a36;
+
+  /* === Field (полевое приложение рабочих) theme-aware tokens ===
+     Экраны /field/* завязаны на эти токены вместо литеральных тёмных цветов,
+     чтобы светлая тема (класс .light) применялась целиком, а не «лоскутно». */
+  --field-hero-bg: linear-gradient(180deg, #0a0e1a 0%, #111827 60%, #0a0a0a 100%);
+  --field-bg: #0b0e1a;
+  --field-bg-2: #080d1f;
+  --field-bg-3: #070a0e;
+  --field-card: #141828;
+  --field-card-2: #1a2040;
+  --field-card-3: #1e2550;
+  --field-text: #FFFFFF;
+  --field-text-2: rgba(255,255,255,0.7);
+  --field-text-3: rgba(255,255,255,0.62);
+  --field-hairline: rgba(255,255,255,0.08);
+  --field-overlay: rgba(10,14,24,0.88);
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
+  --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+  --shadow-lg: 0 8px 32px rgba(0,0,0,0.5);
+  --shadow-gold: 0 0 20px rgba(200, 168, 78, 0.15);
+
+  /* Safe area */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  /* Tab bar */
+  --tabbar-height: 52px;
+  --tabbar-total: calc(var(--tabbar-height) + var(--safe-bottom));
+
+  /* ─── D-341 (24.10.2026): откат неверного подхода ────────────────────────
+     Полоса ниже коробки вьюпорта принадлежит БРАУЗЕРУ: её закрашивает canvas
+     (фон `html`), и элементами страницы она не накрывается. Попытка вынести
+     тап-бар на «физический низ» формулой `bottom: calc(100dvh − 100lvh)`
+     ПРОВАЛИЛАСЬ: на iOS `position: fixed` обрезается по layout viewport, и от
+     бара оставалось видно 1 пиксель из 52 (замер: tools/_test-fixed-clip.js).
+     Заказчик увидел это как «половина тап-бара не видна» — откачено.
+
+     Что реально работает против «шва»: чтобы canvas был ОДНОГО цвета с тем,
+     что к нему прилегает. Фон `html` = `--bg-primary`, и последний стоп
+     градиента сплэша тоже приведён к `--bg-primary`.
+
+     `--app-gap` = разница коробки и экрана. Нужен ТОЛЬКО сплэшу: он обязан
+     накрыть экран целиком, а его содержимое — центрироваться по экрану, иначе
+     при самопочинке вьюпорта контент дёргается. На десктопе и в headless
+     разница равна нулю, поэтому правило безвредно. */
+  --app-gap: max(0px, calc(100lvh - 100dvh));
+
+  /* Transitions */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-spring: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 140ms;
+  --duration-normal: 220ms;
+  --duration-slow: 400ms;
+
+  /* === shadcn tokens — Norse Dark === */
+  --radius: 0.75rem;
+  --background: #0a0a0c;
+  --foreground: #F5F5F7;
+  --card: #141418;
+  --card-foreground: #F5F5F7;
+  --popover: #1c1c22;
+  --popover-foreground: #F5F5F7;
+  --primary: #c8a84e;
+  --primary-foreground: #0a0a0c;
+  --secondary: #1c1c22;
+  --secondary-foreground: #F5F5F7;
+  --muted: #1c1c22;
+  --muted-foreground: #8E8E93;
+  --accent: #242430;
+  --accent-foreground: #F5F5F7;
+  --destructive: #c62828;
+  --border: #1f1f28;
+  --input: #1c1c22;
+  --ring: #c8a84e;
+  --chart-1: #4A90D9;
+  --chart-2: #c8a84e;
+  --chart-3: #30d158;
+  --chart-4: #7B68EE;
+  --chart-5: #c62828;
+}
+
+/* === Light theme === */
+.light {
+  --bg-primary: #F2F2F7;
+  --bg-surface: #FFFFFF;
+  --bg-surface-alt: #F7F7FA;
+  --bg-elevated: #FFFFFF;
+  --text-primary: #1C1C1E;
+  /* --text-secondary/--text-tertiary: на БЕЛОМ прежние значения проходили, но на
+     тонированных плашках (тинт blue/ok/value 10–15 %) контраст падал до 4.01–4.48.
+     #636369 даёт ≥4.58 на самом тёмном из встречающихся фонов и сохраняет иерархию. */
+  --text-secondary: #636369;
+  /* --text-tertiary: как и вторичный, был на грани на тонированных плашках
+     (4.34–4.38). #636369 держит ≥4.58 и остаётся на ступень светлее... ниже
+     вторичного не опускаем — иерархия сохраняется за счёт размера/веса. */
+  --text-tertiary: #636369;
+  /* On-color tokens stay the same in light theme — colored gradients
+     (blue/green/gold) are bright in both modes, so contrast holds. */
+  --text-on-accent: #FFFFFF;
+  --text-on-gold: #1a1300;
+
+  /* Клавиатура в светлой теме — как у iOS: панель серая, клавиша БЕЛАЯ.
+     В тёмной теме наоборот (клавиша светлее панели). Общие токены
+     bg-surface/bg-elevated для этого не годятся: в светлой теме они оба
+     #FFFFFF, и клавиша растворялась в панели (жалоба 07.12.2026). */
+  --kb-bg: #D1D3D9;
+  --kb-key: #FFFFFF;
+  --kb-key-text: #000000;
+  --kb-key-util: #ADB1BC;
+  --kb-key-util-text: #000000;
+  --kb-key-shadow: 0 1px 0 rgba(0, 0, 0, .30);
+
+  /* === Фаза 1: акценты светлой темы под WCAG AA ===
+     Причина правки (замер tools/verify-contrast.js): прежние значения давали
+     провал. --blue #4A90D9 на белом = 3.00, --gold #c8a84e = 2.05,
+     --green #30d158 = 1.81. На светлом фоне акцент обязан быть темнее. */
+  --blue: #1D4ED8;        /* 6.55 на #FFFFFF — действие */
+  --gold: #8A5E0B;        /* 5.70 на #FFFFFF — заработано (текстом) */
+  --red: #C8203A;         /* 5.90 на #FFFFFF — опасность */
+  --red-soft: #B01D33;
+  --green: #0E7A3E;       /* 5.15 на #FFFFFF — только статус */
+  --gold-fill: #A87A16;   /* золотая ЗАЛИВКА (не текст) */
+
+  /* Чип «ценность» в светлой теме: светлая золотая заливка + тёмно-золотой текст
+     (4.65:1). Насыщенное золото #8A5E0B с тёмным текстом давало 3.24:1. */
+  --chip-value-bg: #F5E7C8;
+  --chip-on-value: #6B4909;
+
+  --acc: var(--blue);
+  --acc-deep: #0A46C2;
+  --value: var(--gold);
+  --value-ink: #8A5E0B;
+  --danger: var(--red);
+  --danger-ink: #B01D33;
+  --ok: var(--green);
+  --on-ok: #FFFFFF;               /* тёмная зелёная заливка → белый текст */
+  --on-danger: #FFFFFF;
+  --on-red-soft: #FFFFFF;
+  --blue-fill: #1D4ED8;           /* синяя заливка под белый текст */
+  /* «Мягкие» пары (см. :root) — светлая тема: светлый фон + тёмный текст. */
+  --soft-blue: #DCE6FB;   --on-soft-blue: #1D4ED8;
+  --soft-ok: #DCF0E2;     --on-soft-ok: #0E7A3E;
+  --soft-value: #F5E7C8;  --on-soft-value: #6B4909;
+  --soft-danger: #FBE0E4; --on-soft-danger: #B01D33;
+  /* Золотой градиент светлой темы: раньше наследовался тёмный вариант
+     (#c8a84e→#a08030) — и белый текст на нём не читался (2.0–3.9).
+     Теперь светло-золотой под тёмный текст --text-on-gold. */
+  --gold-gradient: linear-gradient(135deg, #E8C868, #C9A03C);
+  --ink-icon: #2F3E56;
+  --tile-bg: #FFFFFF;
+  --tile-hi: #FFFFFF;
+  --tile-lo: #F7F9FC;
+  --tile-brd: rgba(90,120,180,.28);
+  --tile-bevel: #FFFFFF;
+  --tile-edge: rgba(30,60,120,.12);
+  --tile-shadow: rgba(30,60,120,.35);
+  --gloss: .5;
+  --border-norse: #E5E5EA;
+  --border-light: #D1D1D6;
+  --bubble-other: #E9E9EB;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.06);
+  --shadow-md: 0 4px 12px rgba(0,0,0,0.08);
+  --shadow-lg: 0 8px 32px rgba(0,0,0,0.12);
+  --shadow-gold: 0 0 20px rgba(200, 168, 78, 0.1);
+  --orange: #ff8a00;
+  --cyan: #00a7e6;
+  --purple: #6655d9;
+
+  /* shadcn light overrides */
+  --background: #F2F2F7;
+  --foreground: #1C1C1E;
+  --card: #FFFFFF;
+  --card-foreground: #1C1C1E;
+  --popover: #FFFFFF;
+  --popover-foreground: #1C1C1E;
+  --primary: #c8a84e;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F7F7FA;
+  --secondary-foreground: #1C1C1E;
+  --muted: #F7F7FA;
+  --muted-foreground: #636369;
+  --accent: #F7F7FA;
+  --accent-foreground: #1C1C1E;
+  --destructive: #c62828;
+  --border: #E5E5EA;
+  --input: #E5E5EA;
+  --ring: #c8a84e;
+
+  /* === Field tokens (light) === */
+  --field-hero-bg: linear-gradient(180deg, #ffffff 0%, #f2f2f7 100%);
+  --field-bg: #F2F2F7;
+  --field-bg-2: #F7F7FA;
+  --field-bg-3: #FFFFFF;
+  --field-card: #FFFFFF;
+  --field-card-2: #F7F7FA;
+  --field-card-3: #EFEFF4;
+  --field-text: #1C1C1E;
+  --field-text-2: #636369;
+  --field-text-3: #636369;
+  --field-hairline: rgba(0,0,0,0.08);
+  --field-overlay: rgba(255,255,255,0.9);
+}
+
+@theme inline {
+  --font-sans: -apple-system, 'SF Pro Display', 'SF Pro Text', system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* ============================================
+   Custom utilities
+   ============================================ */
+
+*, *::before, *::after {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+html, body, #root {
+  height: 100%;
+}
+/* ─── ФОН НА HTML ────────────────────────────────────────────────────────────
+   Фон документа = обычный фон приложения (`--bg-primary`).
+
+   24.10.2026, важно не перепутать. Здесь уже стоял ЦВЕТ ТАП-БАРА — это была
+   маскировка «зазора» внизу: полоса физически есть, покраска делала бар
+   визуально толще (52 + 51 = 103px). Отклонено заказчиком.
+   Потом бар пробовали вынести на физический низ (`--tabbar-lift`) — на iOS
+   `position: fixed` режется по layout viewport, и от бара оставалось 1px из 52.
+
+   Итог: полоса ниже коробки принадлежит браузеру, её элементами не накрыть.
+   Работает только одно — чтобы ЦВЕТ canvas совпадал с тем, что к нему прилегает
+   (последний стоп градиента сплэша приведён к `--bg-primary`).
+   Фон на `html` нужен ещё и против белой вспышки при холодном старте PWA. */
+html {
+  background-color: var(--bg-primary);
+}
+/* Тёмный канвас до применения темы: пока JS не поставил класс темы, браузер
+   не должен мигать белым (в том числе при холодном старте PWA). */
+html:not(.light) {
+  background-color: #0a0a0c;
+}
+/* color-scheme сообщает браузеру, что интерфейс тёмный: тогда и «голая» полоса
+   под body, и системные элементы (скроллбар, автозаполнение) будут тёмными. */
+html:not(.light) {
+  color-scheme: dark;
+}
+html.light {
+  color-scheme: light;
+}
+
+/* iOS: 100% = layout-viewport, снизу остаётся полоса. dvh закрывает динамический вьюпорт.
+   Высоту НЕ переопределяем через JS: проверено (tools/verify-vh-tabbar.js), что при
+   уменьшении --app-vh корень сжимается, а fixed-тап-бар остаётся по низу ВЬЮПОРТА
+   и вылезает за корень — бар отрезается. Пусть отвечает движок: dvh сам обновляется
+   после edge-swipe и смены панелей Safari. */
+@supports (height: 100dvh) {
+  html, body, #root { height: 100dvh; }
+}
+/* Горизонтальный жест гасим: иначе браузер читает его как «назад» и выкидывает
+   из экрана (жалоба 21.10.2026 — свайп вправо уводил на главный). Вертикальный
+   скролл при этом работает как раньше. */
+html, body {
+  overscroll-behavior-x: none;
+}
+
+/* ─── Высота экрана: только dvh, не 100vh (регресс 21.10.2026) ────────────────
+   На iOS `100vh` — БОЛЬШАЯ высота (панели Safari считаются скрытыми, ~896 на
+   iPhone 11), а `#root` ограничен сверху `100dvh` (= innerHeight, ~845). Контейнер
+   с `min-height: 100vh` выходит выше корня, и при `overflow: hidden` его низ
+   обрезается: нижние кнопки уезжают за срез, а проскроллить нельзя (сплэш, логин,
+   PIN — кнопка «Я рабочий» была недоступна). Tailwind `min-h-screen` = 100vh,
+   поэтому у полевых/офисных экранов используем `.app-min-h`, а не `min-h-screen`.
+   Тот же дефект у связки `minHeight:100vh` + `maxHeight:100dvh`: min сильнее max,
+   и ограничение не срабатывает — там тоже обязан быть dvh. */
+.app-min-h { min-height: 100dvh; }
+@supports not (height: 100dvh) {
+  .app-min-h { min-height: 100vh; }
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* ─── PWA standalone (иконка с домашнего экрана) ─────────────────────────────
+   В standalone нет адресной строки Safari, поэтому:
+     • отключаем «пружину» документа (иначе страница оттягивается и оголяет фон);
+     • запрещаем случайный зум двойным тапом.
+   В обычном браузере (не standalone) выделение текста НЕ запрещаем: иначе
+   нельзя скопировать номер телефона, сумму или сообщение. */
+.is-standalone {
+  overscroll-behavior: none;
+  touch-action: manipulation;
+}
+.is-standalone .scroll-container {
+  overscroll-behavior-y: contain;
+}
+.is-standalone body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Документ не «пружинит» при протяжке — общее правило для обеих сред.
+   ВАЖНО: position: fixed на html/body здесь НЕ ставим. На iOS body получает
+   высоту 100dvh, а dvh не равен видимой высоте, когда Safari показывает или
+   прячет свои панели. Фиксированный body становится containing block для
+   вложенных position: fixed — и нижний тап-бар перестаёт доставать до низа
+   экрана, снизу остаётся полоса фона (регресс 20.10.2026, откат). */
+html, body {
+  overscroll-behavior: none;
+}
+
+/* ─── double-tap ЗУМ (15.12.2026, заказчик) ──────────────────────────────────
+   Жалоба: «страница на телефоне может зумиться» — и это не случайность, а
+   прямое следствие работы с чипами: человек жмёт «Черновики» → «Возвращены» →
+   снова «Черновики». Два быстрых тапа по одному месту Safari вне standalone
+   трактует как double-tap-to-zoom и наезжает на страницу.
+
+   Почему раньше не проявлялось: `touch-action: manipulation` стоял ТОЛЬКО на
+   `.is-standalone` (иконка с домашнего экрана). В Safari по ссылке зум был
+   доступен. Правило ниже гасит именно double-tap: pinch-zoom остаётся
+   рабочим (это `manipulation`, а не `none`), а выделение текста по-прежнему
+   живёт в полях ввода — см. следующее правило.
+
+   `maximum-scale=1, user-scalable=no` в meta viewport на iOS игнорируются,
+   поэтому полагаться на них нельзя — нужен touch-action. */
+html, body {
+  touch-action: manipulation;
+}
+/* Поля ввода и явно помеченный контент — всегда выделяемые. */
+input, textarea, [contenteditable], .selectable {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+#root {
+  isolation: isolate;
+}
+
+/* iOS-level scrolling */
+.scroll-container {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  scroll-behavior: smooth;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scroll-container::-webkit-scrollbar {
+  display: none;
+}
+
+/* Touch targets (Apple HIG: 44px) */
+.touch-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* Haptic press — Emil canon: scale(0.97), 100–160ms ease-out */
+.haptic-press {
+  transition: transform var(--duration-fast) var(--ease-out, var(--ease-smooth-out));
+}
+.haptic-press:active {
+  transform: scale(0.97);
+}
+
+/* Glass morphism */
+.glass {
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+}
+
+/* Page enter animation */
+/* D-267: БЕЗ transform (см. pageTransitionIn выше) — иначе ломается position: fixed
+   у модалок внутри страницы. Анимируем только прозрачность. */
+.page-enter {
+  animation: pageSlideIn var(--duration-normal) var(--ease-smooth) forwards;
+}
+@keyframes pageSlideIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Skeleton shimmer */
+.skeleton {
+  background: linear-gradient(90deg, var(--bg-surface-alt) 25%, var(--bg-elevated) 50%, var(--bg-surface-alt) 75%);
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.5s ease-in-out infinite;
+  border-radius: var(--radius);
+}
+@keyframes skeletonShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Gold pulse */
+@keyframes pulseGold {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(200, 168, 78, 0.4); transform: scale(1); }
+  50% { box-shadow: 0 0 0 6px rgba(200, 168, 78, 0); transform: scale(1.06); }
+}
+
+@keyframes telAnswerPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+/* Voice recording dot pulse */
+@keyframes voice-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.7); }
+}
+
+/* Fade in up (staggered lists) */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Bottom sheet slide up */
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(100%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* === D-267: шторка модалок === */
+/* Поверхность шторки: непрозрачный фон вместо blur(24px) — blur на большой
+   площади пересчитывается каждый кадр анимации и «убивает» плавность. */
+.sheet-surface {
+  background: var(--bg-surface);
+  border-top-left-radius: 24px;
+  border-top-right-radius: 24px;
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* Кнопка закрытия шторки: тач-таргет 44×44, канон asg-icon-btn (steel/gold). */
+.sheet-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -8px -8px 0 0;
+  border: 1px solid var(--border-norse, rgba(255,255,255,0.12));
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 140ms var(--ease-smooth-out, cubic-bezier(0.23, 1, 0.32, 1)),
+              border-color 140ms var(--ease-smooth-out, cubic-bezier(0.23, 1, 0.32, 1)),
+              color 140ms var(--ease-smooth-out, cubic-bezier(0.23, 1, 0.32, 1)),
+              transform 140ms var(--ease-smooth-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.sheet-close:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--text-tertiary) 12%, transparent);
+}
+.sheet-close:active {
+  transform: scale(0.97);
+  background: color-mix(in srgb, var(--text-tertiary) 18%, transparent);
+}
+.sheet-close:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.sheet-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes sheetSlideUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+/* Motion a11y: keep opacity feedback, drop travel/scale on sheets & taps */
+@media (prefers-reduced-motion: reduce) {
+  .haptic-press,
+  .spring-tap {
+    transition: none !important;
+  }
+  .haptic-press:active,
+  .spring-tap:active {
+    transform: none !important;
+  }
+  .page-enter {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+  @keyframes sheetSlideUp {
+    from { transform: none; opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+}
+
+/* ============================================
+   Extended Design System — Сбер/Яндекс level
+   ============================================ */
+
+/* === Motion tokens === */
+:root {
+  --motion-instant: 100ms;
+  --motion-fast: 140ms;
+  --motion-normal: 220ms;
+  --motion-slow: 400ms;
+  --motion-gentle: 600ms;
+
+  /* Entrances: strong ease-out (not material ease-in-ish enter) */
+  --ease-enter: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-bounce: cubic-bezier(0.68, -0.55, 0.265, 1.55);
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* Elevation shadows */
+  --elevation-0: none;
+  --elevation-1: 0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.08);
+  --elevation-2: 0 4px 6px rgba(0,0,0,0.15), 0 2px 4px rgba(0,0,0,0.1);
+  --elevation-3: 0 10px 20px rgba(0,0,0,0.2), 0 3px 6px rgba(0,0,0,0.1);
+  --elevation-4: 0 15px 40px rgba(0,0,0,0.25), 0 5px 15px rgba(0,0,0,0.1);
+  --elevation-5: 0 20px 60px rgba(0,0,0,0.35), 0 8px 20px rgba(0,0,0,0.15);
+
+  /* Z-index scale */
+  --z-base: 1;
+  --z-elevated: 10;
+  --z-sticky: 20;
+  --z-overlay: 30;
+  --z-modal: 40;
+  --z-toast: 50;
+
+  /* Brand */
+  --brand-red: #C8293B;
+  --brand-blue: #1E4D8C;
+  --brand-gold: #D4A843;
+}
+
+/* === Glassmorphism variants === */
+.glass-subtle {
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  background: color-mix(in srgb, var(--bg-surface) 60%, transparent);
+}
+
+.glass-strong {
+  backdrop-filter: blur(24px) saturate(200%);
+  -webkit-backdrop-filter: blur(24px) saturate(200%);
+  background: color-mix(in srgb, var(--bg-surface) 75%, transparent);
+}
+
+.glass-gold {
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  background: color-mix(in srgb, var(--bg-surface) 70%, transparent);
+  border: 1px solid rgba(200, 168, 78, 0.15);
+}
+
+/* === Stagger utility (cascade appearance) === */
+.stagger-1 { animation-delay: 50ms; }
+.stagger-2 { animation-delay: 100ms; }
+.stagger-3 { animation-delay: 150ms; }
+.stagger-4 { animation-delay: 200ms; }
+.stagger-5 { animation-delay: 250ms; }
+.stagger-6 { animation-delay: 300ms; }
+.stagger-7 { animation-delay: 350ms; }
+.stagger-8 { animation-delay: 400ms; }
+.stagger-9 { animation-delay: 450ms; }
+.stagger-10 { animation-delay: 500ms; }
+
+/* === Northern Lights aurora keyframe === */
+@keyframes northernLights {
+  0% {
+    background-position: 0% 50%;
+    filter: hue-rotate(0deg);
+  }
+  25% {
+    background-position: 50% 30%;
+  }
+  50% {
+    background-position: 100% 50%;
+    filter: hue-rotate(15deg);
+  }
+  75% {
+    background-position: 50% 70%;
+  }
+  100% {
+    background-position: 0% 50%;
+    filter: hue-rotate(0deg);
+  }
+}
+
+.aurora-bg {
+  background: linear-gradient(
+    -45deg,
+    #0a0a1a,
+    #0d1b3e,
+    #1a0a2e,
+    #0a1628,
+    #1c0a22,
+    #0a0a1a
+  );
+  background-size: 400% 400%;
+  animation: none;
+}
+
+.light .aurora-bg {
+  background: linear-gradient(
+    -45deg,
+    #e8eaf6,
+    #c5cae9,
+    #e1bee7,
+    #bbdefb,
+    #d1c4e9,
+    #e8eaf6
+  );
+  background-size: 400% 400%;
+  animation: none;
+}
+
+/* === Ripple effect === */
+.ripple-container {
+  position: relative;
+  overflow: hidden;
+}
+
+.ripple-container::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at var(--ripple-x, 50%) var(--ripple-y, 50%), rgba(255,255,255,0.15) 0%, transparent 60%);
+  opacity: 0;
+  transform: scale(0);
+  transition: opacity 0.3s, transform 0.3s;
+  pointer-events: none;
+}
+
+.ripple-container:active::after {
+  opacity: 1;
+  transform: scale(2.5);
+  transition: opacity 0s, transform 0.4s var(--ease-smooth-out);
+}
+
+/* === Animated counter === */
+@keyframes countUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.counter-animate {
+  animation: countUp var(--motion-normal) var(--ease-enter) forwards;
+}
+
+/* === Norse shimmer (gold tint) === */
+@keyframes norseShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.skeleton-norse {
+  background: linear-gradient(
+    90deg,
+    var(--bg-surface-alt) 25%,
+    color-mix(in srgb, var(--gold) 8%, var(--bg-elevated)) 50%,
+    var(--bg-surface-alt) 75%
+  );
+  background-size: 200% 100%;
+  animation: norseShimmer 1.8s ease-in-out infinite;
+  border-radius: var(--radius);
+}
+
+/* === Rune decoration pseudo-elements === */
+.rune-decoration::before {
+  content: 'ᚱ ᚨ ᚷ ᚾ ᚨ ᚱ ᛟ ᚲ';
+  position: absolute;
+  font-size: 11px;
+  letter-spacing: 6px;
+  color: var(--gold);
+  opacity: 0.06;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* === Floating rune particles === */
+@keyframes runeFloat {
+  0% { transform: translateY(0) rotate(0deg); opacity: 0; }
+  20% { opacity: 0.12; }
+  80% { opacity: 0.08; }
+  100% { transform: translateY(-120px) rotate(25deg); opacity: 0; }
+}
+
+.rune-particle {
+  position: absolute;
+  font-size: 16px;
+  color: var(--gold);
+  pointer-events: none;
+  animation: none;
+}
+
+/* === Bounce dot animation (PIN) === */
+@keyframes dotBounce {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.4); }
+}
+
+@keyframes dotBurst {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 var(--gold-glow); }
+  50% { transform: scale(1.3); box-shadow: 0 0 12px 4px var(--gold-glow); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+}
+
+/* === Badge pulse === */
+@keyframes badgePulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.15); }
+}
+
+/* === Slide indicator (TabBar) === */
+@keyframes slideIndicator {
+  from { transform: translateX(var(--from-x, 0)); }
+  to { transform: translateX(var(--to-x, 0)); }
+}
+
+/* === Golden flash === */
+@keyframes goldenFlash {
+  0% { background-color: transparent; }
+  30% { background-color: rgba(200, 168, 78, 0.15); }
+  100% { background-color: transparent; }
+}
+
+/* === Gradient ring for avatars === */
+.gradient-ring {
+  padding: 2.5px;
+  background: linear-gradient(135deg, var(--brand-red), var(--brand-blue), var(--brand-gold));
+  border-radius: 50%;
+}
+
+/* === Sunrise/sunset toggle animation === */
+@keyframes sunriseSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* === Logo shimmer === */
+@keyframes logoShimmer {
+  0%, 100% { opacity: 0; transform: translateX(-100%) skewX(-15deg); }
+  50% { opacity: 0.3; transform: translateX(100%) skewX(-15deg); }
+}
+
+/* === Gold glow pulse for logo === */
+@keyframes goldGlowPulse {
+  0%, 100% { filter: drop-shadow(0 0 8px rgba(212, 168, 67, 0.3)); }
+  50% { filter: drop-shadow(0 0 20px rgba(212, 168, 67, 0.6)); }
+}
+
+/* === Section label === */
+.section-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  padding: 16px 16px 8px;
+}
+
+/* === Online indicator === */
+.online-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--green);
+  border: 2px solid var(--bg-surface);
+  position: absolute;
+  bottom: 0;
+  right: 0;
+}
+
+/* === Tap press (work UI — no bounce) === */
+.spring-tap {
+  transition: transform var(--motion-fast) var(--ease-out, var(--ease-smooth-out));
+}
+.spring-tap:active {
+  transform: scale(0.97);
+}
+
+/* === Page transition (tab switches) === */
+/* D-267: БЕЗ transform. Любой transform на предке (даже scale(1)/translateY(0))
+   делает его containing block для position: fixed — модалки/шторки внутри
+   уезжают за пределы экрана. Анимируем только opacity. */
+@keyframes pageTransitionIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* === Widget entrance variants === */
+@keyframes widgetScaleIn {
+  from { opacity: 0; transform: scale(0.92) translateY(8px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes widgetSlideLeft {
+  from { opacity: 0; transform: translateX(-16px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes widgetSlideRight {
+  from { opacity: 0; transform: translateX(16px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+/* === Welcome page animations === */
+@keyframes welcomeRuneDrift {
+  0%   { transform: translateY(0) translateX(0) rotate(0deg); opacity: 0; }
+  15%  { opacity: 0.04; }
+  85%  { opacity: 0.03; }
+  100% { transform: translateY(-110vh) translateX(20px) rotate(40deg); opacity: 0; }
+}
+@keyframes breatheGlow {
+  0%, 100% {
+    filter: drop-shadow(0 0 12px rgba(200,41,59,0.2)) drop-shadow(0 0 30px rgba(30,77,140,0.15));
+  }
+  50% {
+    filter: drop-shadow(0 0 24px rgba(200,41,59,0.4)) drop-shadow(0 0 60px rgba(30,77,140,0.3));
+  }
+}
+@keyframes goldLineReveal {
+  from { width: 0; opacity: 0; }
+  to   { width: 60px; opacity: 0.3; }
+}
+@keyframes welcomeShimmer {
+  0%, 100% { transform: translateX(-150%); }
+  50%      { transform: translateX(150%); }
+}
+
+/* ═══════════════════════════════════════════
+   UNIFIED COMPONENT CLASSES
+   ═══════════════════════════════════════════ */
+
+/* Glass card */
+.card-glass {
+  background: color-mix(in srgb, var(--bg-surface) 85%, transparent);
+  backdrop-filter: blur(8px) saturate(140%);
+  -webkit-backdrop-filter: blur(8px) saturate(140%);
+  border: 0.5px solid var(--border-norse);
+  border-radius: 1rem;
+}
+
+/* Hero card */
+.card-hero {
+  background: color-mix(in srgb, var(--bg-surface) 85%, transparent);
+  backdrop-filter: blur(8px) saturate(140%);
+  -webkit-backdrop-filter: blur(8px) saturate(140%);
+  border: 0.5px solid var(--border-norse);
+  border-radius: 1rem;
+  padding: 1rem;
+}
+
+/* List container with divider */
+.list-container {
+  background: color-mix(in srgb, var(--bg-surface) 85%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 0.5px solid var(--border-norse);
+  border-radius: 1rem;
+  overflow: hidden;
+}
+
+/* List item */
+.list-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  width: 100%;
+  text-align: left;
+  border-bottom: 0.5px solid var(--border-norse);
+}
+.list-item:last-child { border-bottom: none; }
+
+/* Filter pill */
+.filter-pill {
+  padding: 0.375rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 0.5px solid transparent;
+  color: var(--text-tertiary);
+  background: transparent;
+  flex-shrink: 0;
+  transition: background-color var(--dur-menu, 180ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), color var(--dur-menu, 180ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), border-color var(--dur-menu, 180ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), box-shadow var(--dur-menu, 180ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), opacity var(--dur-menu, 180ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), transform var(--dur-menu, 180ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.filter-pill[data-active="true"] {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-color: var(--border-light);
+}
+
+/* Form input & textarea */
+.input-field {
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.75rem;
+  font-size: 14px;
+  background: var(--bg-surface-alt);
+  color: var(--text-primary);
+  border: 0.5px solid var(--border-norse);
+  caret-color: var(--gold);
+  outline: none;
+  transition: border-color var(--motion-fast) var(--ease-smooth);
+}
+.input-field:focus {
+  border-color: color-mix(in srgb, var(--gold) 50%, var(--border-norse));
+}
+.input-field::placeholder { color: var(--text-tertiary); }
+
+/* Form label */
+.input-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-tertiary);
+  margin-bottom: 0.25rem;
+}
+
+/* Primary button */
+.btn-primary {
+  width: 100%;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  font-size: 14px;
+  font-weight: 600;
+  background: var(--gold-gradient);
+  color: #fff;
+  transition: opacity var(--motion-fast) var(--ease-smooth);
+}
+.btn-primary:disabled {
+  background: var(--bg-elevated);
+  color: var(--text-tertiary);
+  opacity: 0.6;
+}
+
+/* Action button */
+.btn-action {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Status badge */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* Header icon button (44x44) */
+.btn-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+/* Avatar hero */
+.avatar-hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--hero-gradient);
+  color: #fff;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* Search bar */
+.search-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 36px;
+  padding: 0 0.75rem;
+  border-radius: 0.75rem;
+  background: var(--bg-surface-alt);
+  border: 0.5px solid var(--border-norse);
+}
+.search-bar input {
+  flex: 1;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 14px;
+  outline: none;
+  border: none;
+  caret-color: var(--gold);
+}
+.search-bar input::placeholder { color: var(--text-tertiary); }
+
+/* Text color utilities */
+.c-primary { color: var(--text-primary); }
+.c-secondary { color: var(--text-secondary); }
+.c-tertiary { color: var(--text-tertiary); }
+.c-gold { color: var(--gold); }
+.c-blue { color: var(--blue); }
+.c-green { color: var(--green); }
+.c-red { color: var(--red-soft); }
+
+/* Background utilities */
+.bg-surface { background-color: var(--bg-surface); }
+.bg-primary { background-color: var(--bg-primary); }
+.bg-elevated { background-color: var(--bg-elevated); }
+
+/* ═══════════════════════════════════════════
+   HUGINN CHAT ANIMATIONS
+   ═══════════════════════════════════════════ */
+
+/* Message appear */
+@keyframes messageIn {
+  from { opacity: 0; transform: translateY(12px) scale(0.96); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes messageInOwn {
+  from { opacity: 0; transform: translateX(20px) scale(0.96); }
+  to   { opacity: 1; transform: translateX(0) scale(1); }
+}
+.msg-enter {
+  animation: messageIn 200ms var(--ease-smooth-out) both;
+}
+.msg-enter-own {
+  animation: messageInOwn 200ms var(--ease-smooth-out) both;
+}
+
+/* Context menu backdrop */
+.ctx-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: var(--z-overlay);
+  animation: ctxFadeIn 150ms var(--ease-enter) both;
+}
+@keyframes ctxFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* Context menu scale-in */
+.ctx-menu {
+  animation: ctxScaleIn 200ms var(--ease-spring) both;
+}
+@keyframes ctxScaleIn {
+  from { opacity: 0; transform: scale(0.85); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+/* Read receipt animation */
+@keyframes checkIn {
+  from { opacity: 0; transform: scale(0); }
+  to   { opacity: 1; transform: scale(1); }
+}
+.check-animate {
+  animation: checkIn 200ms var(--ease-spring) both;
+}
+
+/* Reaction badge pulse */
+@keyframes reactionPulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.2); }
+  100% { transform: scale(1); }
+}
+.reaction-new {
+  animation: reactionPulse 300ms var(--ease-spring);
+}
+
+/* Online status pulse */
+.online-pulse {
+  animation: none;
+}
+@keyframes onlinePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(48, 209, 88, 0.4); }
+  50% { box-shadow: 0 0 0 4px rgba(48, 209, 88, 0); }
+}
+
+/* Scroll-to-bottom FAB */
+.scroll-fab {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  border: 0.5px solid var(--border-norse);
+  box-shadow: var(--elevation-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  z-index: var(--z-elevated);
+  animation: fabIn 200ms var(--ease-spring) both;
+}
+@keyframes fabIn {
+  from { opacity: 0; transform: scale(0.6) translateY(10px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* Swipe reply icon */
+.swipe-reply-icon {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+  transition: opacity 100ms ease;
+  color: var(--text-tertiary);
+}
+
+/* Chat search bar */
+.chat-search-enter {
+  animation: chatSearchIn 200ms var(--ease-smooth-out) both;
+}
+@keyframes chatSearchIn {
+  from { opacity: 0; height: 0; }
+  to   { opacity: 1; height: 44px; }
+}
+.chat-search-exit {
+  animation: chatSearchOut 150ms var(--ease-exit) both;
+}
+@keyframes chatSearchOut {
+  from { opacity: 1; height: 44px; }
+  to   { opacity: 0; height: 0; }
+}
+
+/* Composer send button morph */
+.send-morph {
+  transition: transform 200ms var(--ease-spring), background 200ms ease;
+}
+.send-morph:active {
+  transform: scale(0.85);
+}
+
+/* Sheet slide up */
+@keyframes sheetUp {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+
+/* Swipe action reveal */
+.swipe-actions {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  z-index: -1;
+}
+.swipe-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 100%;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  flex-direction: column;
+  gap: 2px;
+}

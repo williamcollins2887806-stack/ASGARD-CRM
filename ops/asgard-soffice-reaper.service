@@ -1,0 +1,7 @@
+[Unit]
+Description=ASGARD orphaned LibreOffice (soffice.bin) reaper
+Documentation=file:/var/www/asgard-crm/ops/asgard-soffice-reaper.sh
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/asgard-soffice-reaper.sh

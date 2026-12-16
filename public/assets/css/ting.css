@@ -1,0 +1,2297 @@
+/* ASGARD Ting ? Telemost-level polish + Ting brand (gold) */
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap');
+/* Above kept only for legacy "#/ting" CRM chrome; guest surfaces use --ting-font (= --ff). */
+
+:root {
+  /* Ting aliases ? CRM tokens (single source of truth: design-tokens.css).
+     Kept as --ting-* so existing rules keep working; values follow the CRM map
+     (DS ?2: only CRM colours, gold = rail chrome only). */
+  --ting-gold: var(--gold, #D4A843);
+  --ting-gold-l: var(--gold-l, #E8C35A);
+  --ting-bg0: var(--bg0, #141417);
+  --ting-bg1: var(--bg1, #0D1117);
+  --ting-bg2: var(--bg2, #151922);
+  --ting-bg3: var(--bg3, #1C2130);
+  --ting-pip-bg: var(--bg3, #1C2130);
+  --ting-on-gold: #141414;
+  --ting-line: var(--brd-m, rgba(255,255,255,.07));
+  --ting-t1: var(--t1, rgba(255,255,255,.95));
+  --ting-t2: var(--t2, rgba(255,255,255,.65));
+  --ting-t3: var(--t3, rgba(255,255,255,.40));
+  --ting-danger: var(--red-l, #E8475A);
+  --ting-ok: var(--ok-t, #4ADE80);
+  --ting-radius: 22px;
+  --ting-radius-sm: 14px;
+  --ting-radius-min: 10px;
+
+  /* === Токены Orb (Яндекс Телемост) ===
+     Взяты из их design-tokens (2442 переменные) — здесь только те, что
+     соответствуют нашим компонентам. Остальные у них про календарь,
+     тумблеры и виджеты звонков, которых у нас нет.
+
+     Шкала радиусов у них идёт шагом 4px, а не 2: 4/8/10/12/16/24/32/1000.
+     Именование --ting-r-N, где N — удвоенный шаг из их токена
+     (--orb-rounding-6-m: 12px => --ting-r-6). */
+  --ting-r-2: 4px;
+  --ting-r-4: 8px;
+  --ting-r-5: 10px;
+  --ting-r-6: 12px;
+  --ting-r-8: 16px;
+  --ting-r-12: 24px;
+  --ting-r-16: 32px;
+  --ting-r-full: 1000px;
+
+  /* Глубина: три уровня подложек. Значения из --orb-elevation-*.
+     sunken — самый тёмный (фон зала), risen — приподнятые панели. */
+  --ting-depth-base: #141417;
+  --ting-depth-risen: #242429;
+  --ting-depth-sunken: #34343c;
+  /* Подложка под видео: почти чёрная, чтобы лицо не тонуло в сером. */
+  --ting-video-bg: #0f0917;
+
+  /* Тени: три уровня, значения из их CSS. */
+  --ting-shadow-1: 0 2px 6px rgba(14,21,47,.13);
+  --ting-shadow-2: 0 6px 18px rgba(14,21,47,.13);
+  --ting-shadow-3: 0 10px 20px rgba(0,0,0,.40);
+
+  /* Единственная кривая на всё приложение и их тайминги.
+     70 мс — нажатие (быстро, чтобы отклик ощущался мгновенным),
+     150 — чипы, 250 — панели, 350 — модалки. */
+  --ting-ease: cubic-bezier(.2, 0, .2, 1);
+  --ting-t-press: 70ms;
+  --ting-t-chip: 150ms;
+  --ting-t-panel: 250ms;
+  --ting-t-modal: 350ms;
+
+  --ting-dock-h: 88px;
+  --ting-chat-w: 340px;
+  --ting-font: var(--ff, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
+
+  /* Dual-theme surfaces ? dark defaults = cinema. Light overrides below.
+     Cinema hex lives ONLY in these token defs (T02). */
+  --ting-surface: var(--ting-bg1);
+  --ting-glass-hi: rgba(255,255,255,.10);
+  --ting-glass-lo: rgba(255,255,255,.02);
+  --ting-card-bg:
+    linear-gradient(155deg, var(--ting-glass-hi) 0%, var(--ting-glass-lo) 38%, transparent 55%),
+    linear-gradient(180deg, rgba(32,40,56,.55) 0%, rgba(14,18,28,.48) 100%);
+  --ting-card-border: rgba(255,255,255,.14);
+  --ting-card-shadow:
+    0 28px 72px rgba(0,0,0,.45),
+    0 10px 28px rgba(0,0,0,.3),
+    inset 0 1px 0 rgba(255,255,255,.14),
+    inset 0 -1px 0 rgba(0,0,0,.2);
+  /* Подложка дока: из палитры Orb, но с прозрачностью — док лежит поверх видео,
+     и полупрозрачная капсула читается как слой, а не как серая плашка.
+     Было rgba(10,14,22,.52) — почти чёрное пятно без связи с палитрой. */
+  --ting-dock-bg: rgba(36,36,41,.72);
+  --ting-chat-bg: rgba(14,18,26,.92);
+  --ting-drawer-bg: rgba(14,18,26,.90);
+  --ting-preview-bg: #0a0e12;
+  --ting-room-bg: var(--ting-depth-base);
+  /* Always light ink on cinema media ? never CRM --t1 inside room */
+  --ting-on-media: rgba(255,255,255,.95);
+}
+
+/* Press/tap hygiene: no native grey flash, custom focus ring everywhere. */
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+.ting-btn:active, .ting-icon-btn:active, .ting-dock-btn:active,
+.ting-hub-card:active, .ting-tabs button:active, .ting-call-row:active,
+.ting-invite-add:active, .ting-invite-x:active, .ting-chip:active {
+  transform: scale(0.96);
+  filter: brightness(0.96);
+  transition: transform 90ms ease, filter 90ms ease;
+}
+.ting-btn:focus-visible, .ting-icon-btn:focus-visible, .ting-dock-btn:focus-visible,
+.ting-hub-card:focus-visible, .ting-tabs button:focus-visible, .ting-field:focus-visible,
+.ting-invite-add:focus-visible, .ting-invite-x:focus-visible {
+  outline: 2px solid var(--blue-l, #4A90D9);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ting-orbit, .ting-tile.speak, .ting-avatar.speaking { animation: none !important; }
+  .ting-btn, .ting-dock-btn, .ting-card, .ting-modal, .ting-tile { transition: none !important; }
+}
+
+/* Light theme ? hub/lobby/ready cards readable; room stays cinema + --ting-on-media. */
+html[data-theme="light"] {
+  --ting-surface: var(--bg1, #F4F6F8);
+  --ting-glass-hi: rgba(255,255,255,.92);
+  --ting-glass-lo: rgba(255,255,255,.55);
+  --ting-card-bg: var(--bg2, #FFFFFF);
+  --ting-card-border: var(--brd, rgba(15,23,42,.09));
+  --ting-card-shadow: var(--shadow-md, 0 2px 4px rgba(16,24,40,.05), 0 8px 22px rgba(16,24,40,.10));
+  /* In-call chrome stays cinema (Telemost); ink via --ting-on-media */
+  /* Подложка дока: из палитры Orb, но с прозрачностью — док лежит поверх видео,
+     и полупрозрачная капсула читается как слой, а не как серая плашка.
+     Было rgba(10,14,22,.52) — почти чёрное пятно без связи с палитрой. */
+  --ting-dock-bg: rgba(36,36,41,.72);
+  --ting-chat-bg: rgba(14,18,26,.92);
+  --ting-drawer-bg: rgba(14,18,26,.90);
+  --ting-preview-bg: #0a0e12;
+  --ting-room-bg: var(--ting-depth-base);
+  --ting-on-media: rgba(255,255,255,.95);
+}
+
+html[data-theme="light"] .ting-page,
+html[data-theme="light"] body.ting-guest {
+  background:
+    radial-gradient(900px 460px at 22% -14%, rgba(224,165,38,.06) 0%, transparent 58%),
+    linear-gradient(168deg, #FFFFFF 0%, #F6F8FB 46%, #EDF1F7 100%);
+  color: var(--ting-t1);
+}
+
+html[data-theme="light"] body.ting-incall {
+  background: var(--ting-room-bg);
+}
+
+/* Hub canvas: rounded content plate inside CRM chrome */
+#content:has(.ting-page),
+.main-content:has(.ting-page),
+main:has(.ting-page) {
+  border-radius: var(--ting-radius);
+  overflow: hidden;
+  margin: 8px 12px 12px;
+  min-height: calc(100vh - 80px);
+}
+
+/* Радиусы — точечно, а не «всем по 14px»: прежний общий override срезал
+   задуманные 22px до 14 и давал ощущение «острых»/кустарных карточек. */
+.ting-page .ting-btn { border-radius: 12px; }
+.ting-page .ting-card,
+.ting-page .ting-modal { border-radius: 20px; }
+.ting-page .ting-preview { border-radius: 16px; }
+.ting-page .ting-tile { border-radius: var(--ting-r-12); }
+.ting-page .ting-dock { border-radius: var(--ting-r-full); }
+.ting-page .ting-chat { border-radius: 0; }
+
+/* Guest SPA + CRM share the same controls ? box-sizing must be global for Ting */
+.ting-card, .ting-card *, .ting-field, .ting-btn, .ting-preview,
+.ting-chat, .ting-chat *, .ting-room-shell, .ting-room-shell *,
+.ting-modal, .ting-modal *, .g-screen, .g-screen * {
+  box-sizing: border-box;
+}
+
+/* CRM chrome off during full-bleed call — no footer scroll / credit strip */
+html.ting-incall,
+body.ting-incall {
+  overflow: hidden !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  overscroll-behavior: none;
+  background: var(--ting-bg0);
+}
+html.ting-incall body,
+body.ting-incall {
+  position: relative;
+}
+html.ting-incall #sidebar,
+html.ting-incall .sidebar,
+html.ting-incall aside.sidebar,
+html.ting-incall #app-sidebar,
+html.ting-incall .sidenav,
+html.ting-incall .crm-banner,
+html.ting-incall .asgard-crm-banner,
+html.ting-incall header.app-header,
+html.ting-incall .topbar,
+html.ting-incall .app-nav,
+html.ting-incall #nav,
+html.ting-incall .page-header,
+html.ting-incall footer,
+html.ting-incall .credit,
+html.ting-incall .runesep,
+html.ting-incall .hr,
+html.ting-incall .breadcrumbs,
+html.ting-incall .page-title,
+html.ting-incall #huginnDock,
+html.ting-incall .hg-rail,
+html.ting-incall .hg-float,
+html.ting-incall #phoneWidget,
+html.ting-incall .ph-fab,
+html.ting-incall .ph-panel,
+body.ting-incall #sidebar,
+body.ting-incall .sidebar,
+body.ting-incall aside.sidebar,
+body.ting-incall #app-sidebar,
+body.ting-incall .sidenav,
+body.ting-incall .crm-banner,
+body.ting-incall .asgard-crm-banner,
+body.ting-incall header.app-header,
+body.ting-incall .topbar,
+body.ting-incall .app-nav,
+body.ting-incall #nav,
+body.ting-incall .page-header,
+body.ting-incall footer,
+body.ting-incall .credit,
+body.ting-incall .runesep,
+body.ting-incall .hr,
+body.ting-incall .breadcrumbs,
+body.ting-incall .page-title,
+body.ting-incall #huginnDock,
+body.ting-incall .hg-rail,
+body.ting-incall .hg-float,
+body.ting-incall #phoneWidget,
+body.ting-incall .ph-fab,
+body.ting-incall .ph-panel {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  max-height: 0 !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  pointer-events: none !important;
+}
+/* Во время звонка убираем запас под рельс Хугинна */
+html.ting-incall body,
+body.ting-incall {
+  padding-right: 0 !important;
+}
+html.ting-incall #content,
+html.ting-incall .content,
+html.ting-incall main,
+html.ting-incall #main,
+html.ting-incall .main-content,
+html.ting-incall #layout,
+body.ting-incall #content,
+body.ting-incall .content,
+body.ting-incall main,
+body.ting-incall #main,
+body.ting-incall .main-content,
+body.ting-incall #layout {
+  margin: 0 !important;
+  padding: 0 !important;
+  max-width: none !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 100vh !important;
+  max-height: 100dvh !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+body.ting-incall .ting-page {
+  min-height: 100vh !important;
+  min-height: 100dvh !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  overflow: hidden !important;
+}
+body.ting-incall .ting-room-shell {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 9000;
+  width: 100% !important; /* не 100vw — иначе полоса из‑за scrollbar gutter */
+  max-width: 100% !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  overflow: hidden !important;
+}
+
+.ting-page,
+body.ting-guest {
+  min-height: calc(100vh - 60px);
+  font-family: "Manrope", system-ui, sans-serif;
+  color: var(--ting-t1);
+  position: relative;
+  max-width: 100%;
+  overflow-x: hidden; /* иначе tip/switch раздувают scrollWidth → чёрная полоса справа */
+  overflow-y: auto;
+  background:
+    radial-gradient(1100px 560px at 18% -12%, rgba(212,168,67,.16) 0%, transparent 55%),
+    radial-gradient(900px 520px at 88% 8%, rgba(88,120,180,.18) 0%, transparent 50%),
+    radial-gradient(700px 420px at 50% 100%, rgba(40,60,90,.24) 0%, transparent 55%),
+    linear-gradient(165deg, #141a24 0%, #0c1016 42%, #07080b 100%);
+}
+.ting-page::before,
+body.ting-guest::before {
+  content: "";
+  position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  opacity: .045;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: soft-light;
+}
+.ting-page > *,
+body.ting-guest > * { position: relative; z-index: 1; }
+.ting-page * { box-sizing: border-box; }
+
+body.ting-guest {
+  min-height: 100%;
+  margin: 0;
+}
+
+/* Shared layout helpers (CRM + guest) */
+.ting-center-card { text-align: center; }
+.ting-stack { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.ting-stack > .ting-cta-row { width: 100%; }
+.ting-full-btn { width: 100%; }
+.ting-cta-center { justify-content: center; }
+.ting-btn-compact { padding: 8px 12px; min-height: 40px; }
+.ting-btn-send { padding: 10px 14px; }
+.ting-icon-sm { width: 44px; height: 44px; }
+.ting-tabs-trail { margin-left: auto; }
+.ting-card-tight { padding: 8px 10px; }
+.ting-h2-tight { margin-top: 0; }
+.ting-ready-title { font-weight: 700; margin: 8px 0 0; }
+.ting-ready-dial-block { text-align: center; margin-top: 18px; }
+.ting-label-sm { font-size: 12px; font-weight: 700; }
+.ting-mt-8 { margin-top: 8px; }
+.ting-mt-10 { margin-top: 10px; }
+.ting-mt-12 { margin-top: 12px; }
+.ting-mt-16 { margin-top: 16px; }
+.ting-banner-error,
+.ting-hub-error {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: var(--ting-radius-sm);
+  border: 1px solid rgba(226,75,75,.35);
+  background: rgba(226,75,75,.12);
+  color: #ffb4b8;
+  font-size: 13px;
+  font-weight: 700;
+}
+.ting-drawer-head {
+  display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
+}
+.ting-drawer-sub {
+  margin: 14px 0 6px; font-size: 13px; color: var(--ting-t2);
+}
+.ting-proto-toolbar {
+  margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+}
+.ting-precall-controls {
+  position: absolute; left: 0; right: 0; bottom: 12px;
+  display: flex; gap: 8px; justify-content: center; z-index: 2;
+}
+.ting-preview-video { width: 100%; height: 100%; object-fit: cover; }
+.ting-wait-pulse {
+  position: relative; display: grid; place-items: center; margin: 8px auto 4px;
+  width: 96px; height: 96px;
+}
+.ting-wait-pulse::before,
+.ting-wait-pulse::after {
+  content: "";
+  position: absolute; inset: 0; border-radius: 50%;
+  border: 2px solid transparent;
+  background:
+    linear-gradient(var(--ting-bg2), var(--ting-bg2)) padding-box,
+    conic-gradient(from 0deg, rgba(212,168,67,.55), transparent 40%, rgba(212,168,67,.15), transparent 75%, rgba(212,168,67,.55)) border-box;
+  animation: ting-orbit 2.4s linear infinite;
+}
+.ting-wait-pulse::after {
+  inset: 8px;
+  opacity: .55;
+  animation-direction: reverse;
+  animation-duration: 3.2s;
+}
+@keyframes ting-orbit {
+  to { transform: rotate(360deg); }
+}
+@keyframes ting-pulse {
+  0% { transform: scale(.72); opacity: .9; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+.ting-wait-copy {
+  color: var(--ting-t1);
+  font-weight: 650;
+  opacity: 1;
+  font-size: 15px;
+}
+.ting-dialin-hero { margin: 8px 0 18px; }
+.ting-dialin-number {
+  font-size: 36px; font-weight: 800; letter-spacing: .04em;
+  color: var(--ting-gold-l); font-variant-numeric: tabular-nums;
+  line-height: 1.15; margin-top: 6px;
+}
+.ting-dialin-number:empty,
+.ting-dialin-empty {
+  color: var(--ting-t2);
+  font-weight: 650;
+  letter-spacing: 0;
+  font-size: 22px;
+}
+.ting-step-cards {
+  display: grid; gap: 10px; text-align: left; margin: 0 0 16px;
+}
+.ting-step-card {
+  display: flex; gap: 12px; align-items: flex-start;
+  padding: 14px 14px; border-radius: 16px;
+  border: 1px solid var(--ting-line);
+  background: linear-gradient(145deg, rgba(255,255,255,.04), rgba(0,0,0,.12));
+}
+.ting-step-card .n {
+  width: 28px; height: 28px; border-radius: 50%; flex: 0 0 auto;
+  display: grid; place-items: center;
+  background: linear-gradient(145deg, var(--ting-gold-l), var(--ting-gold));
+  color: #141414; font-weight: 800; font-size: 13px;
+}
+.ting-step-card strong { display: block; font-size: 14px; margin-bottom: 2px; }
+.ting-step-card p { margin: 0; color: var(--ting-t2); font-size: 13px; line-height: 1.4; }
+
+.g-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+  font-family: var(--ting-font);
+  color: var(--ting-t1);
+}
+
+.ting-wrap {
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 20px 16px 96px;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+/* Logo mark */
+.ting-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+/* Плитка логотипа — квадрат с собственным фоном (знак готов, ожидание). */
+.ting-logo-tile {
+  display: inline-grid; place-items: center;
+  overflow: hidden;
+  flex: 0 0 auto;
+  box-shadow: 0 6px 18px rgba(0,0,0,.28);
+}
+.ting-logo-tile img {
+  width: 100%; height: 100%;
+  object-fit: cover; display: block;
+}
+/* Знак без рамки и без подложки: прозрачный вырез марки.
+   object-fit: contain, никаких border-radius — знак держит форму сам. */
+.ting-logo-glyph {
+  flex: 0 0 auto;
+  display: block;
+  object-fit: contain;
+}
+.ting-logo-text { display: flex; flex-direction: column; gap: 2px; }
+.ting-logo-text strong {
+  font-size: 20px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1;
+}
+.ting-logo-text span { font-size: 12px; color: var(--ting-t2); font-weight: 600; }
+
+.ting-brand-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; margin-bottom: 20px;
+}
+
+.ting-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 12px; border-radius: 999px;
+  border: 1px solid var(--ting-line); color: var(--ting-t2);
+  font-size: 12px; font-weight: 700;
+}
+.ting-chip.gold { border-color: rgba(212,168,67,.45); color: var(--ting-gold); background: rgba(212,168,67,.08); }
+
+/* Hub ? Telemost ???????? */
+.ting-hub-hero {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+.ting-hub-card {
+  border-radius: var(--ting-radius);
+  padding: 20px 18px;
+  background: var(--ting-bg2);
+  border: 1px solid var(--ting-line);
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  transition: transform .15s ease, border-color .15s ease, background .15s ease;
+}
+.ting-hub-card:hover {
+  border-color: rgba(212,168,67,.4);
+  transform: translateY(-1px);
+}
+.ting-hub-card.primary {
+  background: linear-gradient(160deg, rgba(212,168,67,.22), var(--ting-bg2) 55%);
+  border-color: rgba(212,168,67,.35);
+  min-height: 112px;
+}
+.ting-hub-card .ico {
+  width: 40px; height: 40px; border-radius: 12px;
+  display: grid; place-items: center;
+  background: rgba(255,255,255,.06); margin-bottom: 14px;
+  color: var(--ting-gold);
+  flex: 0 0 auto;
+}
+/* Primary: знак без фона, прозрачный вырез — работает и на светлой, и на тёмной.
+   Раньше сюда вкладывался непрозрачный PNG с тёмным фоном: на светлой теме
+   получался «серый квадрат», на тёмной — тёмная плитка внутри плитки. */
+.ting-hub-card.primary .ico {
+  background: transparent;
+  width: 44px; height: 44px;
+  border-radius: 0;
+  overflow: visible;
+  display: grid;
+  place-items: center;
+}
+.ting-hub-card.primary .ico .ting-logo-glyph {
+  width: 32px; height: 32px;
+}
+.ting-hub-card .ico svg { width: 21px; height: 21px; }
+.ting-hub-card strong { display: block; font-size: 16px; font-weight: 800; margin-bottom: 4px; letter-spacing: -.01em; }
+.ting-hub-card small { color: var(--ting-t2); font-size: 12px; font-weight: 600; line-height: 1.45; }
+
+/* Светлая тема: карточки читаемые, логотип не «проваливается» */
+html[data-theme="light"] .ting-hub-card {
+  background: #FFFFFF;
+  border-color: rgba(15,23,42,.08);
+  box-shadow: 0 1px 2px rgba(16,24,40,.04), 0 8px 20px rgba(16,24,40,.05);
+}
+html[data-theme="light"] .ting-hub-card:hover {
+  border-color: rgba(180,140,50,.45);
+  box-shadow: 0 2px 6px rgba(16,24,40,.06), 0 12px 28px rgba(16,24,40,.08);
+}
+html[data-theme="light"] .ting-hub-card.primary {
+  background: linear-gradient(160deg, rgba(212,168,67,.10), #FFFFFF 60%);
+  border-color: rgba(180,140,50,.35);
+}
+html[data-theme="light"] .ting-hub-card .ico {
+  background: rgba(15,23,42,.05);
+  color: #8a6a1c;
+}
+html[data-theme="light"] .ting-hub-card.primary .ico {
+  background: transparent;
+}
+
+.ting-day {
+  font-size: 12px; font-weight: 700; color: var(--ting-t3);
+  text-transform: uppercase; margin: 20px 0 6px; letter-spacing: .08em;
+}
+.ting-call-row {
+  display: flex; align-items: center; gap: 14px;
+  padding: 12px 12px; border-radius: 14px;
+  border: 0; background: transparent;
+  width: 100%; color: inherit; font: inherit; text-align: left;
+  transition: background .14s ease;
+}
+.ting-call-row:hover { background: rgba(255,255,255,.05); }
+html[data-theme="light"] .ting-call-row:hover { background: rgba(15,23,42,.04); }
+/* Разделитель вместо «карточек в карточке» — список выглядит дороже */
+.ting-call-row + .ting-call-row { box-shadow: inset 0 1px 0 rgba(255,255,255,.04); }
+html[data-theme="light"] .ting-call-row + .ting-call-row { box-shadow: inset 0 1px 0 rgba(15,23,42,.06); }
+/* g2 matrix defined below with premium fixed columns (not auto-fit). */
+.ting-avatar {
+  width: 44px; height: 44px; border-radius: 50%; flex: 0 0 auto;
+  display: grid; place-items: center;
+  background: linear-gradient(145deg, #5b4b8a, #3d2f66);
+  font-weight: 800; font-size: 14px; color: #fff;
+  letter-spacing: .01em;
+  transition: box-shadow .2s ease, transform .2s ease;
+}
+.ting-avatar.gold { background: linear-gradient(145deg, var(--ting-gold-l), var(--ting-gold)); color: #141414; }
+.ting-avatar.tone-0 { background: linear-gradient(145deg, #6a8cff, #3a4f9a); }
+.ting-avatar.tone-1 { background: linear-gradient(145deg, #5ad4a8, #2a7a5c); }
+.ting-avatar.tone-2 { background: linear-gradient(145deg, #e8a35a, #9a5a28); }
+.ting-avatar.tone-3 { background: linear-gradient(145deg, #c07cff, #5a3a8a); }
+.ting-avatar.tone-4 { background: linear-gradient(145deg, #5ab8e8, #2a5a7a); }
+.ting-avatar.tone-5 { background: linear-gradient(145deg, #e86a8a, #8a2a45); }
+.ting-avatar.speaking {
+  box-shadow: 0 0 0 4px rgba(212,168,67,.32), 0 0 24px rgba(212,168,67,.45);
+  animation: ting-avatar-speak 1.8s ease-in-out infinite;
+}
+/* Аватару нужна пульсация масштабом, плитке — свечением. Раньше оба
+   использовали одно имя @keyframes, и одно правило затирало другое. */
+@keyframes ting-avatar-speak {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.035); }
+}
+.ting-tile-ph.tone-0 {
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 42%, rgba(106,140,255,.28) 0%, transparent 55%),
+    linear-gradient(165deg, #2a3558 0%, #121824 100%);
+}
+.ting-tile-ph.tone-1 {
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 42%, rgba(90,212,168,.28) 0%, transparent 55%),
+    linear-gradient(165deg, #1f3a32 0%, #101816 100%);
+}
+.ting-tile-ph.tone-2 {
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 42%, rgba(232,163,90,.28) 0%, transparent 55%),
+    linear-gradient(165deg, #3a2a1a 0%, #18120e 100%);
+}
+.ting-tile-ph.tone-3 {
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 42%, rgba(192,124,255,.28) 0%, transparent 55%),
+    linear-gradient(165deg, #322048 0%, #140e1c 100%);
+}
+.ting-tile-ph.tone-4 {
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 42%, rgba(90,184,232,.28) 0%, transparent 55%),
+    linear-gradient(165deg, #1a3040 0%, #0e141a 100%);
+}
+.ting-tile-ph.tone-5 {
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 42%, rgba(232,106,138,.28) 0%, transparent 55%),
+    linear-gradient(165deg, #3a1a28 0%, #160e12 100%);
+}
+.ting-call-meta { flex: 1; min-width: 0; }
+.ting-call-meta strong {
+  display: block; font-size: 15px; font-weight: 700;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ting-call-meta span { font-size: 12px; color: var(--ting-t2); font-weight: 600; }
+.ting-call-meta span.missed { color: var(--ting-danger); }
+.ting-call-time { font-size: 12px; color: var(--ting-t3); font-weight: 600; white-space: nowrap; }
+
+.ting-tabs {
+  display: flex; gap: 6px; margin: 10px 0 16px; flex-wrap: wrap;
+  align-items: center;
+}
+.ting-tabs button {
+  background: transparent; border: 1px solid transparent; color: var(--ting-t3);
+  padding: 8px 14px; border-radius: 10px; cursor: pointer; font-weight: 700; font: inherit;
+  font-size: 13px; transition: color .14s ease, background .14s ease, border-color .14s ease;
+}
+.ting-tabs button:hover { color: var(--ting-t1); background: rgba(255,255,255,.05); }
+html[data-theme="light"] .ting-tabs button:hover { background: rgba(15,23,42,.045); }
+.ting-tabs button.on {
+  border-color: rgba(212,168,67,.35); color: var(--ting-gold-l);
+  background: rgba(212,168,67,.09);
+}
+html[data-theme="light"] .ting-tabs button.on {
+  border-color: rgba(180,140,50,.32); color: #8a6a1c;
+  background: rgba(212,168,67,.12);
+}
+/* «Хвостовые» кнопки вкладок — тише, без рамки */
+.ting-tabs .ting-btn-ghost {
+  border-color: transparent;
+  color: var(--ting-t3);
+  font-size: 13px;
+  min-height: 36px;
+  padding: 8px 12px;
+}
+.ting-tabs .ting-btn-ghost:hover { color: var(--ting-t1); background: rgba(255,255,255,.05); }
+
+.ting-btn {
+  border: 1px solid transparent; border-radius: 12px; padding: 12px 16px; font-weight: 700;
+  cursor: pointer; font-family: inherit; font-size: 14px;
+  min-height: 48px; display: inline-flex; align-items: center; justify-content: center;
+  line-height: 1.2; box-sizing: border-box; flex: 0 0 auto;
+  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.ting-btn-primary {
+  background: linear-gradient(180deg, var(--ting-gold-l), var(--ting-gold));
+  color: #141414; box-shadow: 0 6px 18px rgba(212,168,67,.25);
+  border-color: transparent;
+}
+.ting-btn-primary:hover { box-shadow: 0 8px 22px rgba(212,168,67,.34); }
+.ting-btn-ghost {
+  background: transparent; border-color: var(--ting-line); color: var(--ting-t1);
+  box-shadow: none;
+}
+.ting-btn-ghost:hover { border-color: rgba(255,255,255,.28); background: rgba(255,255,255,.05); }
+html[data-theme="light"] .ting-btn-ghost {
+  border-color: rgba(15,23,42,.12);
+  color: #0f172a;
+}
+html[data-theme="light"] .ting-btn-ghost:hover {
+  border-color: rgba(15,23,42,.24);
+  background: rgba(15,23,42,.035);
+}
+/* Кнопка «Войти» в строке списка: компактная, ровная колонка справа */
+.ting-call-row .ting-btn {
+  min-width: 88px;
+  min-height: 38px;
+  font-size: 13px;
+  border-radius: 10px;
+}
+html[data-theme="light"] .ting-call-row .ting-btn-ghost {
+  border-color: rgba(15,23,42,.14);
+  color: #0f172a;
+}
+.ting-btn-danger { background: var(--ting-danger); color: #fff; border-color: transparent; }
+.ting-btn:disabled { opacity: .5; cursor: default; }
+.ting-cta-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; align-items: stretch; }
+.ting-cta-row .ting-btn { flex: 1 1 auto; min-width: 120px; }
+
+.ting-card {
+  border: 1px solid var(--ting-card-border);
+  border-radius: var(--ting-radius);
+  padding: 22px 20px;
+  background: var(--ting-card-bg);
+  box-shadow: var(--ting-card-shadow);
+  backdrop-filter: blur(28px) saturate(1.35);
+  -webkit-backdrop-filter: blur(28px) saturate(1.35);
+  max-width: 100%;
+  box-sizing: border-box;
+  /* оба оси: иначе overflow-x:hidden + y:visible → scrollWidth раздувается tip'ами */
+  overflow: hidden;
+}
+body.ting-guest .ting-card,
+.g-screen .ting-card {
+  width: min(420px, 100%);
+  font-family: "Manrope", system-ui, sans-serif;
+}
+.ting-field {
+  display: block; width: 100%; max-width: 100%;
+  padding: 13px 14px; border-radius: 12px;
+  border: 1px solid var(--ting-line); background: var(--ting-bg0);
+  color: inherit; font-family: inherit; font-size: 16px; line-height: 1.2;
+  margin: 0 0 10px;
+  box-sizing: border-box;
+  min-height: 48px;
+  color-scheme: light dark;
+}
+.ting-field[type="datetime-local"],
+.ting-field[type="date"],
+.ting-field[type="time"] {
+  min-height: 48px;
+  height: 48px;
+  line-height: 1.2;
+  color: var(--ting-t1);
+}
+.ting-field[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  filter: invert(.85);
+  opacity: .8;
+  cursor: pointer;
+}
+.ting-muted { color: var(--ting-t2); font-size: 14px; line-height: 1.45; }
+.ting-dial,
+.ting-dial-lg {
+  font-family: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.ting-dial {
+  font-size: 34px; font-weight: 800; letter-spacing: .16em;
+  color: var(--ting-gold); font-variant-numeric: tabular-nums;
+}
+.ting-link-box {
+  font-family: ui-monospace, monospace; font-size: 13px; word-break: break-all;
+  padding: 12px; border-radius: 12px; border: 1px solid var(--ting-line);
+  color: var(--ting-gold-l); margin: 12px 0; background: var(--ting-bg0);
+}
+.ting-qr {
+  width: 148px; height: 148px; flex: 0 0 auto;
+  border-radius: 16px; background: #fff; padding: 10px;
+  display: grid; place-items: center;
+}
+.ting-qr img, .ting-qr canvas { width: 100%; height: 100%; }
+.ting-ready-hero { text-align: center; margin-bottom: 8px; }
+.ting-ready-hero h2 { font-size: 28px; font-weight: 800; margin: 10px 0 6px; letter-spacing: -.02em; }
+.ting-ready-foot {
+  display: flex; gap: 18px; align-items: center; text-align: left;
+  margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--ting-line);
+}
+.ting-ready-foot .phone-block { flex: 1; }
+.ting-ready-foot .phone-block strong {
+  display: block; font-size: 20px; font-weight: 800; margin: 4px 0;
+}
+.ting-dial-lg {
+  font-size: 40px; font-weight: 800; letter-spacing: .14em;
+  color: var(--ting-t1); font-variant-numeric: tabular-nums; margin: 8px 0;
+}
+.ting-check {
+  display: flex; align-items: center; gap: 8px;
+  color: var(--ting-t2); font-size: 13px; font-weight: 600; margin: 10px 0;
+}
+.ting-check input { width: 16px; height: 16px; accent-color: var(--ting-gold); }
+.ting-switch {
+  display: flex; align-items: center; gap: 12px;
+  margin: 14px 0; font-size: 14px; color: var(--ting-t1); cursor: pointer; user-select: none;
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.ting-switch > span:not(.ting-switch-ui):not(.ting-tip) {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.ting-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.ting-switch-ui {
+  width: 48px; height: 28px; border-radius: 999px; flex: 0 0 auto;
+  background: rgba(255,255,255,.12); border: 1px solid var(--ting-line);
+  position: relative; transition: background .18s ease, border-color .18s ease, box-shadow .18s ease;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.25);
+}
+.ting-switch-ui::after {
+  content: ''; position: absolute; top: 3px; left: 3px;
+  width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; transition: transform .18s ease;
+  box-shadow: 0 2px 6px rgba(0,0,0,.35);
+}
+.ting-switch input:checked + .ting-switch-ui {
+  background: rgba(212,168,67,.42); border-color: rgba(212,168,67,.65);
+  box-shadow: 0 0 0 3px rgba(212,168,67,.12), inset 0 1px 2px rgba(0,0,0,.2);
+}
+.ting-switch input:checked + .ting-switch-ui::after { transform: translateX(20px); background: var(--ting-gold-l); }
+.ting-tip {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; border-radius: 50%; margin-left: 4px;
+  font-size: 11px; font-weight: 800; color: var(--ting-t2);
+  border: 1px solid var(--ting-line); background: rgba(255,255,255,.04);
+  position: relative; cursor: help;
+}
+.ting-tip[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute; right: 0; bottom: calc(100% + 8px); left: auto;
+  transform: none;
+  width: max-content;
+  max-width: min(240px, calc(100vw - 48px));
+  min-width: 0;
+  padding: 8px 10px; border-radius: 10px;
+  background: rgba(12,16,24,.96); border: 1px solid rgba(255,255,255,.12);
+  color: var(--ting-t1); font-size: 11px; font-weight: 600; line-height: 1.35;
+  opacity: 0; pointer-events: none; transition: opacity .15s ease;
+  box-shadow: 0 10px 28px rgba(0,0,0,.45); z-index: 5; text-align: left;
+  /* скрытый tip не должен расширять layout */
+  contain: layout;
+}
+.ting-tip:hover::after, .ting-tip:focus-visible::after { opacity: 1; }
+.ting-when-row {
+  display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; margin: 8px 0;
+}
+.ting-invite-av {
+  width: 22px; height: 22px; border-radius: 50%;
+  display: inline-grid; place-items: center;
+  background: rgba(212,168,67,.18); color: var(--ting-gold);
+  font-size: 10px; font-weight: 800;
+}
+.ting-guest-toast {
+  position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%);
+  z-index: 14000; max-width: min(420px, calc(100vw - 24px));
+  padding: 12px 16px; border-radius: 12px;
+  background: rgba(20,24,34,.94); border: 1px solid rgba(212,168,67,.35);
+  color: var(--ting-t1); font-size: 13px; font-weight: 600;
+  box-shadow: 0 12px 32px rgba(0,0,0,.45);
+}
+.ting-proto-letterhead {
+  display: flex; align-items: center; gap: 12px; margin-bottom: 8px;
+}
+.ting-proto-logo-slot {
+  width: 48px; height: 48px; border-radius: 12px; overflow: hidden; flex: 0 0 auto;
+  display: grid; place-items: center;
+  background: linear-gradient(145deg, #e8c56a, #d4a843 55%, #b8862e);
+  box-shadow: 0 4px 12px rgba(184,134,46,.25);
+}
+.ting-proto-logo-slot img {
+  width: 100%; height: 100%; object-fit: contain; background: #fff;
+}
+.ting-proto-mark {
+  width: 100%; height: 100%;
+  display: grid; place-items: center; font-weight: 800; font-size: 11px; letter-spacing: .04em;
+  color: #141414;
+}
+.ting-proto-pill {
+  display: inline-flex; margin-top: 4px; padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; background: rgba(212,168,67,.15); color: #8a5a00;
+}
+.ting-proto-section {
+  margin: 16px 0 0;
+  padding: 14px 14px 12px;
+  border-radius: 14px;
+  background: rgba(255,255,255,.55);
+  border: 1px solid rgba(40,30,10,.08);
+  box-shadow: 0 2px 10px rgba(40,30,10,.04);
+}
+.ting-proto-section h2 {
+  margin: 0 0 10px !important;
+  font-size: 13px !important;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: #6a5a3a !important;
+}
+.ting-proto-parts { display: flex; flex-direction: column; gap: 8px; }
+.ting-proto-part {
+  display: flex; align-items: center; gap: 8px; font-size: 13px; color: #222;
+}
+.ting-proto-part-av {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(212,168,67,.2); color: #8a5a00; font-size: 10px; font-weight: 800;
+}
+.ting-proto-part-role { margin-left: auto; color: #666; font-size: 12px; font-weight: 600; }
+.ting-proto-summary {
+  background: rgba(212,168,67,.1); border-left: 3px solid #d4a843;
+  padding: 12px 14px; border-radius: 0 10px 10px 0; margin: 0;
+}
+.ting-proto-task {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 10px 0; border-bottom: 1px solid rgba(0,0,0,.06);
+  font-size: 13px; color: #222;
+}
+.ting-proto-task:last-child { border-bottom: 0; }
+.ting-proto-task input[type="checkbox"] {
+  width: 18px; height: 18px; margin-top: 2px; accent-color: var(--ting-gold); flex: 0 0 auto;
+}
+.ting-proto-task.done .ting-proto-task-title { text-decoration: line-through; color: #777; }
+.ting-proto-task-meta { display: block; margin-top: 2px; font-size: 11px; color: #777; font-weight: 600; }
+.ting-proto-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 700; color: var(--ting-t2); cursor: default;
+}
+.ting-proto-toggle input { accent-color: var(--ting-gold); }
+
+.ting-preview {
+  position: relative; height: 220px; border-radius: var(--ting-radius);
+  overflow: hidden; background: var(--ting-preview-bg); border: 1px solid var(--ting-line); margin: 12px 0;
+}
+.ting-preview video { width: 100%; height: 100%; object-fit: cover; }
+.ting-preview .avatar,
+.ting-preview .ting-avatar {
+  position: absolute; inset: 0; margin: auto;
+  width: 96px; height: 96px; border-radius: 50%;
+  display: grid; place-items: center;
+  font-size: 32px; font-weight: 800; color: #fff;
+  z-index: 1;
+  box-shadow: 0 0 0 6px rgba(255,255,255,.06), 0 12px 36px rgba(0,0,0,.35);
+}
+/* Камера выключена: видео нет, но и «чёрный прямоугольник» недопустим —
+   аватар должен вернуться. Раньше inline display:none перебивался CSS
+   `.ting-preview .ting-avatar { display: grid }`, и вместо аватара висело
+   пустое чёрное поле (баг лобби 06.11.2026). */
+.ting-preview.cam-off .ting-avatar {
+  display: grid !important;
+  visibility: visible !important;
+}
+.ting-preview.cam-off video { display: none !important; }
+
+/* In-call shell — Telemost cinema full-bleed (chat/people = overlay, not G-column) */
+.ting-room-shell,
+.ting-room-shell.no-chat,
+.ting-room-shell.cinema {
+  position: fixed; inset: 0; z-index: 12000;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  box-sizing: border-box;
+  color: var(--ting-on-media);
+  background:
+    radial-gradient(900px 480px at 20% 0%, rgba(212,168,67,.08) 0%, transparent 50%),
+    radial-gradient(800px 500px at 90% 20%, rgba(70,100,160,.12) 0%, transparent 45%),
+    var(--ting-room-bg);
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+  grid-template-areas: "main";
+}
+.ting-room-main {
+  grid-area: main;
+  position: relative;
+  min-height: 0;
+  min-width: 0; /* иначе min-content раздувает shell → торчит чат/плитка справа */
+  max-width: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.ting-room-top {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 7;
+  display: flex; flex-direction: column; align-items: stretch;
+  gap: 8px; padding: 12px 16px 10px;
+  background: linear-gradient(180deg, rgba(0,0,0,.55), transparent);
+  pointer-events: none;
+}
+/* ?????? ???????????? ???????? ? ????? title/timer ??????????? filmstrip (layout_verify group pin) */
+.ting-room-top .ting-top-actions,
+.ting-room-top .ting-consent,
+.ting-room-top button,
+.ting-room-top a,
+.ting-room-top .ting-icon-btn,
+.ting-room-top .ting-count-chip,
+.ting-room-top .ting-quality-chip { pointer-events: auto; }
+.ting-stage-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  padding: 56px 14px calc(210px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+.ting-stage-wrap .ting-stage { flex: 1 1 auto; min-height: 0; min-width: 0; max-width: 100%; width: 100%; }
+.ting-filmstrip {
+  position: relative; z-index: 6;
+  flex: 0 0 auto;
+  display: flex; gap: 6px; overflow-x: auto;
+  padding: 10px 2px 8px;
+  margin-bottom: 4px;
+  pointer-events: auto;
+  scrollbar-width: thin;
+}
+.ting-filmstrip .ting-tile,
+.ting-filmstrip .ting-tile * { pointer-events: auto; }
+.ting-filmstrip .ting-tile {
+  width: 148px; height: 92px; flex: 0 0 auto;
+}
+.ting-filmstrip .ting-tile .lbl {
+  font-size: 11px; padding: 4px 8px; left: 6px; bottom: 6px; border-radius: 10px;
+}
+.ting-room-top-row {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 12px; width: 100%;
+}
+.ting-room-title {
+  display: flex; align-items: flex-start; gap: 10px; min-width: 0; flex: 1 1 auto;
+}
+.ting-room-title-text {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+}
+.ting-room-title-text strong {
+  font-size: 14px; font-weight: 600; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
+.ting-room-title-text #ting-timer {
+  font-variant-numeric: tabular-nums; font-size: 12px;
+}
+/* In-call ink: never CRM --t1 (breaks on light theme over cinema) */
+.ting-room-shell .ting-muted,
+.ting-room-shell .ting-room-title-text,
+.ting-room-shell .ting-room-title-text strong,
+.ting-room-shell .ting-chat-head,
+.ting-room-shell .ting-chat-bubble,
+.ting-room-shell .ting-drawer-head,
+.ting-room-shell .ting-list-item,
+.ting-room-shell .ting-people-meta,
+.ting-room-shell .ting-dock-cap span {
+  color: var(--ting-on-media);
+}
+.ting-room-shell .ting-muted,
+.ting-room-shell .ting-chat-bubble b,
+.ting-room-shell .ting-dock-cap span {
+  color: color-mix(in srgb, var(--ting-on-media) 65%, transparent);
+}
+.ting-room-top .ting-top-actions {
+  display: flex; gap: 8px; align-items: center; flex: 0 0 auto;
+}
+.ting-count-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.1);
+  color: var(--ting-on-media);
+}
+.ting-icon-btn {
+  width: 44px; height: 44px; border-radius: 14px; border: 0;
+  background: rgba(255,255,255,.08); color: var(--ting-on-media);
+  cursor: pointer; display: grid; place-items: center; position: relative;
+  flex-shrink: 0; overflow: hidden;
+  transition: background .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+.ting-icon-btn svg { width: 22px; height: 22px; display: block; }
+.ting-icon-btn.active {
+  background: rgba(212,168,67,.22); color: var(--ting-gold-l);
+  box-shadow: inset 0 0 0 1px rgba(212,168,67,.35);
+}
+.ting-icon-btn .badge {
+  position: absolute; top: -2px; right: -2px;
+  min-width: 16px; height: 16px; border-radius: 8px;
+  background: var(--ting-ok); color: #04120a;
+  font-size: 10px; font-weight: 800; display: grid; place-items: center; padding: 0 4px;
+}
+.ting-consent {
+  position: static; transform: none; z-index: 5;
+  align-self: center;
+  white-space: nowrap;
+  background: rgba(200,41,59,.2); border: 1px solid rgba(200,41,59,.45);
+  color: #ffc0c6; padding: 6px 12px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; text-align: center;
+}
+@media (max-width: 820px) {
+  .ting-consent {
+    white-space: normal; line-height: 1.3; width: 100%;
+    order: -1;
+  }
+  .ting-room-title { min-width: 0; max-width: 55%; }
+  .ting-room-top .ting-top-actions { flex: 0 0 auto; }
+}
+
+/* padding owned by cinema .ting-stage-wrap above; keep flex contract */
+.ting-room-main > .ting-stage-wrap {
+  flex: 1; min-height: 0;
+}
+@media (max-width: 820px) {
+  .ting-consent { top: 8px; font-size: 10px; padding: 5px 10px; }
+  /* ??????? ??? ?????? ? ?????: ????? absolute-??? (z-index:3) ??????????? ?????
+     ? ????? ?????????? ??????????????? ?? ????????. */
+  .ting-room-shell .ting-room-top {
+    position: static;
+    background: none;
+  }
+  .ting-stage-wrap {
+    padding: 8px 10px 108px;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .ting-filmstrip { margin-top: 4px; }
+  .ting-stage.speaker,
+  .ting-stage.g1,
+  .ting-stage.g2,
+  .ting-stage.auto {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  /* Mobile: строго 16:9. Много участников — скролл stage, без сжатия/растягивания. */
+  .ting-stage.g2,
+  .ting-stage.g3,
+  .ting-stage.g4,
+  .ting-stage.g6,
+  .ting-stage.g9,
+  .ting-stage.g10,
+  .ting-stage.g12,
+  .ting-stage.auto {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: min-content;
+    height: auto;
+    max-height: 100%;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    align-content: start;
+    align-items: start;
+    justify-content: stretch;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .ting-stage.g2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ting-stage.g2 .ting-tile,
+  .ting-stage.speaker .ting-tile:not(.is-pip),
+  .ting-stage.g3 > .ting-tile,
+  .ting-stage.g4 > .ting-tile,
+  .ting-stage.g6 > .ting-tile,
+  .ting-stage.g9 > .ting-tile,
+  .ting-stage.g10 > .ting-tile,
+  .ting-stage.g12 > .ting-tile,
+  .ting-stage.auto > .ting-tile {
+    aspect-ratio: 16 / 9;
+    height: auto !important;
+    width: 100%;
+    min-width: 0;
+    min-height: 0 !important;
+    overflow: hidden;
+  }
+  .ting-tile.is-pip {
+    width: clamp(112px, 34%, 168px);
+    right: 10px;
+    bottom: 84px;
+  }
+  /* ???? ??? fixed inset:0 + safe-area padding ? ?? ??????????? main ?? 100dvh,
+     ????? ??? (absolute bottom) ??????? ?? ?????? ???? ??????. */
+  .ting-room-shell { min-height: 0; min-width: 0; }
+  .ting-room-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; max-width: 100%; overflow: hidden; }
+  .ting-room-top { max-width: 100%; min-width: 0; }
+  .ting-consent { max-width: calc(100% - 24px); box-sizing: border-box; }
+  /* ??????? ??? ? ??? ??????? safe-area (????? ?????/?????? ?? iPhone) */
+  .ting-room-shell .ting-room-top {
+    padding-top: calc(12px + env(safe-area-inset-top, 0px));
+  }
+  .ting-dock {
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+  .ting-stage-wrap {
+    padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px));
+  }
+  .ting-tile.is-pip {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+}
+.ting-filmstrip {
+  display: flex; gap: 6px; padding: 0 0 10px; overflow-x: auto;
+  min-height: 0;
+}
+.ting-filmstrip:empty { display: none; }
+.ting-filmstrip .ting-tile {
+  width: clamp(72px, 18vw, 148px);
+  height: auto;
+  aspect-ratio: 16 / 9;
+  min-height: 72px;
+  min-width: 72px;
+  flex: 0 0 auto; border-radius: 12px;
+}
+.ting-stage {
+  flex: 1; min-height: 0;
+  display: grid;
+  gap: 6px;
+  align-content: center;
+  justify-content: center;
+  position: relative;
+}
+.ting-stage.g1, .ting-stage.speaker {
+  grid-template-columns: 1fr;
+  grid-template-rows: minmax(0, 1fr);
+}
+.ting-stage.g2 {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto;
+  align-content: center;
+}
+.ting-stage.g3 {
+  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-rows: auto;
+  align-content: center;
+}
+.ting-stage.g4 {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto auto;
+  align-content: center;
+}
+.ting-stage.g6 {
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+}
+.ting-stage.g9 {
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, auto);
+  align-content: center;
+}
+.ting-stage.g10 {
+  grid-template-columns: repeat(5, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+}
+/* D2: 12 плиток на стейдже (было max 10, 11-й участник исчезал) */
+.ting-stage.g12 {
+  grid-template-columns: repeat(6, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  /* 13-я плитка («+N») не должна уезжать под док на средних ширинах */
+  overflow-y: auto;
+  overflow-x: hidden;
+  max-height: 100%;
+}
+/* Плитка «+N» — остальные участники, не теряются молча */
+.ting-tile--more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 1px dashed var(--ting-line, rgba(255, 255, 255, 0.18));
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ting-text, #f4f6f8);
+  cursor: pointer;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  padding: 0;
+}
+.ting-tile--more:hover { background: rgba(255, 255, 255, 0.08); }
+.ting-tile-more-n { font-size: clamp(20px, 1.8vw, 30px); font-weight: 800; line-height: 1; }
+.ting-tile-more-cap { font-size: clamp(10px, 0.75vw, 13px); opacity: 0.65; }
+
+/* Фаза 2: настройки комнаты на лету (D1) в панели участников */
+.ting-room-settings {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.ting-room-settings .ting-more-label { margin-top: 8px; }
+/* actions layout: см. .ting-people-row ниже (wrap, без гориз. скролла) */
+
+/* Фаза 3: pre-call эквалайзер микрофона (T25) — вне превью, не под аватаром */
+.ting-mic-eq {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 5px;
+  height: 44px;
+  margin: 10px auto 2px;
+  padding: 0 8px;
+  position: relative;
+  z-index: 2;
+}
+.ting-mic-eq > i {
+  display: block;
+  width: 7px;
+  height: 12%;
+  min-height: 6px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #c8a84e 0%, #30d158 100%);
+  box-shadow: 0 0 10px rgba(48, 209, 88, 0.25);
+  transition: height 0.06s linear;
+}
+.ting-mic-eq[hidden] { display: none !important; }
+/* legacy single-bar (если где-то остался) */
+.ting-mic-meter {
+  position: relative;
+  width: min(220px, 70%);
+  margin: 8px auto 0;
+  height: 6px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  z-index: 2;
+}
+.ting-mic-meter > i {
+  display: block; height: 100%; width: 4%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #30d158, #c8a84e);
+  transition: width 0.08s linear;
+}
+.ting-mic-hint { margin: 6px 0 0; font-size: 12px; text-align: center; }
+
+/* Фаза 3 (T21): опросы в комнате */
+.ting-polls { padding: 10px 12px 4px; display: grid; gap: 10px; border-top: 1px solid rgba(255,255,255,.07); }
+.ting-poll { border: 1px solid rgba(255,255,255,.1); border-radius: 12px; padding: 10px; background: rgba(255,255,255,.03); }
+.ting-poll.closed { opacity: .75; }
+.ting-poll-q { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+.ting-poll-opt {
+  position: relative; display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 8px 10px; margin-bottom: 6px;
+  border: 1px solid rgba(255,255,255,.12); border-radius: 9px;
+  background: transparent; color: inherit; font-size: 12px; cursor: pointer;
+  text-align: left; overflow: hidden;
+}
+.ting-poll-opt.voted { border-color: var(--ting-gold, #c8a84e); }
+.ting-poll-opt-bar {
+  position: absolute; left: 0; top: 0; bottom: 0;
+  background: rgba(200,168,78,.18); z-index: 0; transition: width .25s ease;
+}
+.ting-poll-opt-label, .ting-poll-opt-n { position: relative; z-index: 1; }
+.ting-poll-opt-n { margin-left: auto; opacity: .7; font-variant-numeric: tabular-nums; }
+/* Desktop/tablet-wide: 16:9. Mobile ≤820 — fit-grid в @media выше (без простыни). */
+@media (min-width: 821px) {
+  .ting-stage.g2 > .ting-tile,
+  .ting-stage.g3 > .ting-tile,
+  .ting-stage.g4 > .ting-tile,
+  .ting-stage.g6 > .ting-tile,
+  .ting-stage.g9 > .ting-tile,
+  .ting-stage.g10 > .ting-tile,
+  .ting-stage.g12 > .ting-tile {
+    aspect-ratio: 16 / 9;
+    min-height: 0;
+    width: 100%;
+    height: auto;
+  }
+}
+/* ??????: ??????? ???? ?????? 16:9 ? ??????? ??????? ? ??????.
+   container-type ??????c?, ????? ??????? ?????? ?? ? ??????, ? ?????? ??????? ?
+   ????? ?? ?????? (????????) ???? ???? ????????????, ???? ????????????? ? ??????. */
+.ting-stage.speaker { container-type: size; align-content: center; }
+.ting-stage.speaker > .ting-tile {
+  width: min(100cqw, calc(100cqh * 16 / 9));
+  height: auto;
+  aspect-ratio: 16 / 9;
+  min-height: 0;
+  justify-self: center;
+  align-self: center;
+}
+/* ???????? ????????: ?????? ??????? ?????? ? ??????????? ????? cqh ? ??????? ????.
+   ??? ???? ?????? ? ????? (?????? > 820px, ??????? ??????? ???? ?? ?????????). */
+@media (orientation: landscape) and (max-height: 600px) {
+  .ting-room-shell .ting-room-top { position: static; background: none; }
+  .ting-stage-wrap { padding: 8px 12px 96px; }
+  .ting-dock { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+}
+.ting-stage.auto {
+  /* legacy fallback — prefer g1..g10 */
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  align-content: center;
+  grid-auto-rows: min-content;
+}
+.ting-stage.auto .ting-tile { aspect-ratio: 16 / 9; min-height: 0; }
+@media (max-width: 1100px) {
+  .ting-stage.g10 {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .ting-stage.g12 {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+@media (max-width: 900px) and (min-width: 821px) {
+  .ting-stage.g3 { grid-template-columns: 1fr 1fr; }
+  .ting-stage.g6 { grid-template-columns: 1fr 1fr; }
+  .ting-stage.g9 { grid-template-columns: 1fr 1fr; }
+  .ting-stage.g10 { grid-template-columns: 1fr 1fr; }
+  .ting-stage.g12 { grid-template-columns: 1fr 1fr; }
+}
+
+.ting-tile {
+  position: relative; min-height: 160px; border-radius: var(--ting-r-12);
+  overflow: hidden;
+  background: var(--ting-video-bg);
+  border: 1px solid rgba(255,255,255,.06);
+  /* Enter: только .is-enter (~200ms), см. ниже. */
+  transition: border-color var(--ting-t-panel) var(--ting-ease),
+              box-shadow var(--ting-t-panel) var(--ting-ease);
+}
+.ting-tile video.is-cam-off {
+  opacity: 0;
+  pointer-events: none;
+}
+.ting-tile.cam-off video { opacity: 0; pointer-events: none; }
+.ting-tile::after {
+  content: "";
+  position: absolute; left: 0; right: 0; bottom: 0; height: 42%;
+  z-index: 2; pointer-events: none;
+  background: linear-gradient(180deg, transparent 0%, rgba(0,0,0,.22) 55%, rgba(0,0,0,.42) 100%);
+}
+/* Кольцо спикера — через box-shadow, а не outline: outline не анимируется
+   и давал резкий скачок рамки. Пульсация мягче и медленнее. */
+.ting-tile.speak {
+  /* Рамка говорящего: их геометрия (4px), наше золото. Раньше было 1px —
+     на 10-футовом экране с трёх метров тонкая рамка не читалась. */
+  border-color: var(--ting-gold);
+  box-shadow:
+    0 0 0 3px rgba(212,168,67,.45),
+    0 0 16px rgba(212,168,67,.18);
+}
+.ting-lobby-hero .ting-preview {
+  min-height: 220px;
+  border-radius: 20px;
+  overflow: hidden;
+}
+.ting-lobby-job {
+  margin: -4px 0 10px;
+  font-size: 13px;
+  text-align: center;
+}
+.ting-tile video,
+.ting-tile .ting-tile-ph {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover; display: block;
+}
+/* D-399: аватар всегда в DOM (нужен для cam-off), но при живом видео он
+   рисовался ПОВЕРХ картинки: TrackSubscribed вставляет <video> первым
+   ребёнком, а аватар остаётся после него в порядке DOM. Отсюда «кружки
+   с инициалами на лицах». Видео — всегда выше аватара. */
+.ting-tile .ting-tile-ph { z-index: 0; }
+.ting-tile video { z-index: 1; }
+/* ???????????/???????????? ??????: ?? ????? ?????????? */
+.ting-tile video.is-contain { object-fit: contain; background: var(--ting-pip-bg); }
+/* PiP-???-???: ?????????? ????????????? ? ???? ???????, ???? ?? ?????.
+   ???????? ?? `.ting-stage.speaker` ? ????? ??????????? `.ting-stage.speaker > .ting-tile`. */
+.ting-stage.g2 > .ting-tile.is-pip,
+.ting-stage.g3 > .ting-tile.is-pip,
+.ting-stage.g4 > .ting-tile.is-pip,
+.ting-stage.g6 > .ting-tile.is-pip,
+.ting-stage.g9 > .ting-tile.is-pip,
+.ting-stage.g10 > .ting-tile.is-pip,
+.ting-stage.auto > .ting-tile.is-pip,
+.ting-stage.g1 > .ting-tile.is-pip {
+  position: relative;
+  right: auto; bottom: auto;
+  width: auto; height: auto;
+  aspect-ratio: 16 / 9;
+  inset: auto;
+}
+/* Never show native browser media chrome on tiles */
+.ting-tile video::-webkit-media-controls,
+.ting-tile video::-webkit-media-controls-enclosure,
+.ting-tile video::-webkit-media-controls-panel {
+  display: none !important;
+  -webkit-appearance: none;
+}
+.ting-tile video {
+  pointer-events: none;
+}
+/* Своё видео — зеркально (как в зеркале). Удалённые и screen share — нет. */
+.ting-tile video.is-mirrored { transform: scaleX(-1); }
+.ting-preview video.is-mirrored { transform: scaleX(-1); }
+.ting-dock-btn,
+.ting-icon-btn {
+  -webkit-appearance: none;
+  appearance: none;
+}
+.ting-stage.speaker > .ting-tile.is-pip,
+.ting-stage.speaker .ting-tile.is-pip {
+  position: absolute;
+  right: 14px;
+  /* Выше dock (~88px) — иначе PiP под кнопками (T-LAY-01). */
+  bottom: calc(var(--ting-dock-h, 88px) + 12px + env(safe-area-inset-bottom, 0px));
+  width: clamp(140px, 22%, 240px);
+  height: auto;
+  aspect-ratio: 4 / 3;
+  min-height: 0;
+  max-height: none;
+  z-index: 8;
+  border-radius: 14px;
+  cursor: pointer;
+  box-shadow: 0 10px 32px rgba(0,0,0,.5);
+  border: 1px solid rgba(255,255,255,.16);
+  transition: width .22s ease-out, height .22s ease-out, right .22s ease-out, bottom .22s ease-out,
+    border-radius .22s ease-out, box-shadow .22s ease-out;
+}
+.ting-stage.speaker > .ting-tile:not(.is-pip) {
+  transition: width .22s ease-out, height .22s ease-out, border-radius .22s ease-out;
+}
+.ting-tile.is-enter {
+  animation: ting-tile-enter .2s ease-out both;
+}
+@keyframes ting-tile-enter {
+  from { opacity: 0; transform: scale(.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+.ting-tile.is-pip .ting-tile-ph { border-radius: 13px; }
+.ting-tile.is-swappable { cursor: pointer; }
+.ting-tile.is-swappable:hover { border-color: rgba(212,168,67,.7); }
+.ting-tile .ting-tile-ph {
+  display: grid; place-items: center;
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 42%, rgba(212,168,67,.22) 0%, transparent 55%),
+    radial-gradient(120% 90% at 18% 8%, rgba(120,150,220,.2) 0%, transparent 48%),
+    radial-gradient(90% 80% at 88% 92%, rgba(60,40,90,.35) 0%, transparent 52%),
+    linear-gradient(165deg, #33405c 0%, #1a2132 42%, #0e121a 78%, #090b10 100%);
+}
+.ting-tile .ting-tile-ph::before {
+  content: "";
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 85% 75% at 50% 45%, transparent 35%, rgba(0,0,0,.45) 100%);
+}
+.ting-tile .ting-tile-ph::after {
+  content: "";
+  position: absolute; inset: 0; pointer-events: none; opacity: .11;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: soft-light;
+}
+.ting-tile .ting-tile-ph.cinematic .ting-avatar,
+.ting-tile.ting-tile-cinematic .ting-avatar {
+  width: 104px; height: 104px; font-size: 30px;
+  box-shadow: 0 0 0 8px rgba(212,168,67,.12), 0 0 40px rgba(212,168,67,.35);
+}
+.ting-tile .ting-tile-ph .ting-avatar {
+  width: 96px; height: 96px; font-size: 28px; position: relative; z-index: 1;
+  box-shadow: 0 0 0 6px rgba(255,255,255,.06), 0 12px 36px rgba(0,0,0,.35);
+}
+
+.ting-stage-connecting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 240px;
+  width: 100%;
+  color: var(--ting-t3);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  user-select: none;
+}
+.ting-stage-connecting::before {
+  content: '';
+  width: 132px; height: 74px; border-radius: 14px;
+  background:
+    linear-gradient(90deg,
+      color-mix(in srgb, var(--ting-t3) 12%, transparent) 25%,
+      color-mix(in srgb, var(--ting-t3) 22%, transparent) 37%,
+      color-mix(in srgb, var(--ting-t3) 12%, transparent) 63%);
+  background-size: 400% 100%;
+  animation: ting-skeleton 1.4s ease infinite;
+}
+@keyframes ting-skeleton {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+.ting-tile .lbl {
+  position: absolute; left: 10px; bottom: 10px; z-index: 3;
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 700; color: rgba(255,255,255,.96);
+  background: rgba(0,0,0,.55);
+  border: 1px solid rgba(255,255,255,.14);
+  box-shadow: 0 4px 14px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.08);
+  padding: 6px 12px; border-radius: 14px;
+  max-width: min(86%, calc(100% - 20px));
+  pointer-events: none;
+}
+.ting-tile .lbl .mic {
+  width: 16px; height: 16px; flex: 0 0 auto; opacity: .9;
+}
+.ting-tile .lbl .mic.off { color: #ff8a96; opacity: 1; }
+.ting-tile .lbl .name {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+.ting-tile .ting-tile-ph .ting-avatar {
+  margin-bottom: 28px;
+}
+
+/* Floating dock — fixed to shell, glass, nowrap (Telemost) */
+.ting-dock {
+  position: absolute; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 7; background: transparent; padding: 0;
+  max-width: calc(100% - 16px);
+}
+.ting-dock-inner {
+  display: flex; flex-wrap: nowrap; justify-content: center;
+  gap: clamp(4px, 1.6vw, 10px); align-items: flex-end;
+  padding: 12px clamp(8px, 2.2vw, 18px) 10px;
+  max-width: min(920px, calc(100vw - 16px));
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  box-sizing: border-box;
+  border-radius: var(--ting-r-full);
+  background: var(--ting-dock-bg);
+  color: var(--ting-on-media);
+  border: 1px solid rgba(255,255,255,.16);
+  box-shadow:
+    0 24px 64px rgba(0,0,0,.55),
+    0 8px 24px rgba(0,0,0,.35),
+    inset 0 1px 0 rgba(255,255,255,.12),
+    inset 0 -1px 0 rgba(0,0,0,.25);
+  /* Без тяжёлого backdrop-filter — иначе GPU thrash над video на каждом кадре. */
+  isolation: isolate;
+}
+.ting-dock-cap,
+.ting-dock-btn {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  pointer-events: auto;
+}
+.ting-dock-sep {
+  width: 2px; align-self: stretch; margin: 6px 8px 20px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, transparent 0%, rgba(255,255,255,.38) 35%, rgba(255,255,255,.38) 65%, transparent 100%);
+  box-shadow: 0 0 8px rgba(255,255,255,.12);
+  flex: 0 0 auto;
+}
+.ting-dock-btn {
+  width: clamp(44px, 11.5vw, 52px); height: clamp(44px, 11.5vw, 52px); border-radius: 50%; border: 0;
+  background: rgba(255,255,255,.1); color: var(--ting-on-media);
+  cursor: pointer; display: grid; place-items: center;
+  transition: background var(--ting-t-chip) var(--ting-ease),
+              transform var(--ting-t-press) var(--ting-ease),
+              color var(--ting-t-chip) var(--ting-ease),
+              box-shadow var(--ting-t-chip) var(--ting-ease);
+}
+.ting-dock-btn:active {
+  /* Их значение: 0.95 за 70 мс. Было 0.97 за 120 мс — отклик ощущался ватным. */
+  transform: scale(0.95);
+}
+@media (hover: hover) {
+  .ting-dock-btn:hover {
+    background: rgba(255,255,255,.18);
+    transform: translateY(-1px) scale(1.03);
+  }
+}
+.ting-dock-btn svg { width: 22px; height: 22px; }
+.ting-dock-btn.active {
+  background: color-mix(in srgb, var(--ting-on-media) 16%, transparent);
+  color: var(--ting-on-media);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ting-on-media) 22%, transparent);
+}
+.ting-dock-btn.off { background: rgba(226,75,75,.18); color: var(--ting-danger); }
+.ting-dock-btn.on-gold { background: rgba(212,168,67,.22); color: var(--ting-gold-l); }
+.ting-dock-btn.danger {
+  background: var(--ting-danger); color: #fff;
+  width: clamp(44px, 12.5vw, 56px); height: clamp(44px, 12.5vw, 56px);
+  box-shadow: 0 8px 24px rgba(226,75,75,.5), 0 0 0 1px rgba(255,255,255,.08);
+}
+.ting-dock-cap {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.ting-dock-cap span {
+  font-size: 10px; font-weight: 700; color: var(--ting-t3);
+}
+
+/* Chat — overlay drawer on all widths (not permanent G-column) */
+.ting-chat {
+  position: absolute;
+  top: 0; right: 0; bottom: 0;
+  width: min(var(--ting-chat-w), calc(100vw - 24px));
+  z-index: 8;
+  display: flex; flex-direction: column;
+  background: var(--ting-chat-bg);
+  color: var(--ting-on-media);
+  border-left: 1px solid rgba(255,255,255,.08);
+  min-height: 0;
+  box-shadow: -12px 0 40px rgba(0,0,0,.28);
+  /* D-416: без backdrop-filter. Панель лежит поверх видео, и blur
+     пересчитывается на каждом кадре (GPU thrash). Фон 92% непрозрачности,
+     поэтому визуально разницы нет, а композитор разгружен. */
+  transform: translateX(calc(100% + 16px));
+  transition: transform .28s cubic-bezier(.22,.61,.36,1), visibility .28s;
+  pointer-events: none;
+  visibility: hidden;
+}
+.ting-chat.open {
+  transform: translateX(0);
+  pointer-events: auto;
+  visibility: visible;
+}
+.ting-chat-head {
+  padding: 16px 16px 12px; font-weight: 800; font-size: 15px;
+  border-bottom: 1px solid var(--ting-line);
+  display: flex; justify-content: space-between; align-items: center;
+}
+.ting-chat-list {
+  flex: 1; overflow: auto; padding: 16px 14px; min-height: 0;
+}
+.ting-chat-bubble {
+  max-width: 92%; padding: 12px 14px; border-radius: 16px;
+  background: rgba(255,255,255,.07); margin: 0 0 14px; font-size: 13px; line-height: 1.45;
+  box-shadow: 0 4px 14px rgba(0,0,0,.18);
+}
+.ting-chat-bubble.me {
+  margin-left: auto;
+  background: color-mix(in srgb, var(--blue-l, #4A90D9) 72%, var(--ting-bg3));
+}
+.ting-chat-bubble b {
+  display: block; font-size: 11px; color: var(--ting-t2); margin-bottom: 4px; font-weight: 700;
+}
+.ting-chat-input {
+  display: flex; gap: 0; padding: 12px 14px 16px;
+  border-top: 1px solid var(--ting-line); align-items: center; min-width: 0;
+  background: linear-gradient(180deg, transparent, rgba(0,0,0,.18));
+}
+.ting-chat-compose {
+  position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center;
+}
+.ting-chat-compose input,
+.ting-chat-input input {
+  flex: 1 1 auto; width: 100%; min-width: 0; margin: 0; border-radius: 18px;
+  border: 1px solid rgba(255,255,255,.16);
+  background: rgba(8,10,14,.88); color: inherit;
+  font-family: inherit; font-size: 16px; line-height: 1.2;
+  padding: 12px 48px 12px 14px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
+}
+.ting-chat-compose input:focus,
+.ting-chat-input input:focus {
+  outline: none; border-color: rgba(212,168,67,.55);
+  box-shadow: 0 0 0 3px rgba(212,168,67,.12);
+}
+.ting-chat-send-ico {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 36px; height: 36px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; cursor: pointer; padding: 0;
+  background: linear-gradient(160deg, #e8c56a 0%, #d4a843 55%, #b8892e 100%);
+  color: #141414;
+  box-shadow: 0 4px 12px rgba(212,168,67,.35), inset 0 1px 0 rgba(255,255,255,.35);
+  transition: transform .15s ease, box-shadow .15s ease, filter .15s ease;
+}
+.ting-chat-send-ico svg { width: 18px; height: 18px; display: block; margin-left: 1px; }
+.ting-chat-send-ico:hover {
+  transform: translateY(-50%) scale(1.06);
+  filter: brightness(1.05);
+  box-shadow: 0 6px 16px rgba(212,168,67,.45), inset 0 1px 0 rgba(255,255,255,.4);
+}
+.ting-chat-send-ico:active { transform: translateY(-50%) scale(.96); }
+.ting-chat-send-ico:disabled,
+.ting-chat-send-ico.is-empty {
+  opacity: .45; cursor: default; filter: none;
+  transform: translateY(-50%);
+  box-shadow: none;
+}
+
+/* People drawer — overlays stage (no stage reflow / no video «jump» to front) */
+.ting-room-main.has-people .ting-stage-wrap {
+  padding-right: 0;
+}
+.ting-people-drawer {
+  position: absolute; top: 0; right: 0; bottom: 0;
+  width: min(360px, calc(100vw - 24px));
+  max-width: 100%;
+  max-height: none;
+  background: var(--ting-drawer-bg); color: var(--ting-on-media);
+  border-left: 1px solid rgba(255,255,255,.12);
+  border-radius: 0; padding: 14px 14px 18px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  z-index: 12;
+  box-shadow: -12px 0 40px rgba(0,0,0,.45);
+  /* D-416: без backdrop-filter — панель поверх видео, blur грузит GPU. */
+  animation: ting-drawer-in .22s cubic-bezier(.22,.61,.36,1);
+  box-sizing: border-box;
+}
+@keyframes ting-drawer-in {
+  from { transform: translateX(16px); opacity: .75; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.ting-people-drawer .ting-btn-ghost,
+.ting-people-drawer .ting-btn-compact {
+  opacity: 1;
+  color: var(--ting-on-media);
+  border: 1px solid rgba(255,255,255,.18);
+  background: rgba(255,255,255,.08);
+}
+.ting-people-drawer .ting-cta-row {
+  flex-wrap: wrap;
+}
+.ting-people-drawer .ting-cta-row .ting-btn {
+  min-width: 0;
+  flex: 1 1 calc(50% - 6px);
+}
+.ting-people-drawer .ting-list-actions .ting-btn {
+  opacity: 1;
+  white-space: nowrap;
+  min-width: 0;
+}
+.ting-people-drawer .ting-room-settings,
+.ting-people-drawer .ting-field,
+.ting-people-drawer select {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.ting-people-meta {
+  min-width: 0;
+}
+.ting-people-meta strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.ting-list-item {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 10px 0; border-bottom: 1px solid var(--ting-line); font-size: 13px;
+}
+.ting-list-item > span:first-child {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ting-list-item .ting-list-actions {
+  display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto;
+}
+.ting-list-item .ting-btn { min-height: 36px; padding: 6px 10px; font-size: 12px; }
+.ting-list-item:last-child { border-bottom: 0; }
+.ting-people-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.ting-people-row-top {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+}
+.ting-people-row .ting-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+.ting-people-av {
+  width: 40px; height: 40px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font: 700 12px/1 var(--ting-font, inherit);
+  color: var(--ting-on-gold);
+  background: linear-gradient(145deg, var(--ting-gold-l), var(--ting-gold));
+  flex: 0 0 auto;
+}
+.ting-people-meta {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+}
+.ting-people-meta strong {
+  font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ting-people-meta em { font-style: normal; font-size: 11px; }
+.ting-host-chip {
+  display: inline-block; margin-top: 2px; padding: 1px 7px; border-radius: 999px;
+  font: 600 10px/1.4 var(--ting-font, inherit);
+  background: color-mix(in srgb, var(--ting-gold) 18%, transparent); color: var(--ting-gold-l);
+  width: fit-content;
+}
+.ting-people-status {
+  display: inline-flex; gap: 6px; align-items: center; opacity: .85;
+}
+.ting-people-status .off { opacity: .35; }
+.ting-people-status svg { width: 14px; height: 14px; }
+
+/* ВАЖНО: без backdrop-filter. При opacity:0 у .ting-modal оставалась
+   размытая плёнка на весь экран с перехватом кликов (баг зала 05–06.11.2026):
+   «весь экран заблюрен и ничего не работает». Затемняем плотно и всё. */
+.ting-modal-backdrop {
+  position: fixed; inset: 0; z-index: 13000;
+  background: rgba(6,8,12,.78);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  animation: ting-fade-in .18s ease;
+  /* Modal mounts on document.body (outside .ting-page) ? own ink, ignore CRM h2/body color */
+  color: var(--ting-t1);
+  font-family: Manrope, system-ui, sans-serif;
+}
+.ting-modal {
+  width: min(420px, 100%); background: var(--ting-bg2); border: 1px solid var(--ting-line);
+  border-radius: var(--ting-radius); padding: 24px; text-align: center;
+  box-shadow: 0 28px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.04);
+  /* Видна сразу: анимация только «подъезжает», opacity не держим в 0. */
+  transform: none;
+  color: var(--ting-t1);
+}
+.ting-modal-backdrop .ting-modal h2,
+.ting-modal-backdrop .ting-modal h3 {
+  margin-top: 0;
+  color: #F4F0E6;
+  font-weight: 800;
+  letter-spacing: -.01em;
+}
+.ting-modal-backdrop .ting-modal .ting-muted {
+  color: var(--ting-t2);
+}
+.ting-modal.ting-modal-enter {
+  animation: ting-modal-in .2s ease forwards;
+}
+@keyframes ting-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ting-modal-in {
+  from { transform: scale(.965); }
+  to { transform: scale(1); }
+}
+.ting-steps { text-align: left; margin: 16px 0; padding-left: 18px; }
+.ting-steps li { margin: 8px 0; color: var(--ting-t2); }
+.ting-proto-doc {
+  position: relative; overflow: hidden;
+  background: linear-gradient(180deg, #faf7f1 0%, #f3efe6 100%);
+  color: #1a1a1a; border-radius: 16px; padding: 32px 28px;
+  max-width: 720px; margin: 0 auto;
+  box-shadow: var(--shadow-xl, 0 20px 50px rgba(0,0,0,.55));
+  border: 1px solid color-mix(in srgb, var(--ting-gold) 25%, transparent);
+}
+.ting-proto-doc h1 { font-size: 22px; margin: 12px 0; color: #1a1a1a; }
+.ting-proto-doc h2 { font-size: 15px; margin: 18px 0 8px; color: #333; }
+.ting-proto-doc .meta { font-size: 13px; color: #555; }
+.ting-proto-doc p, .ting-proto-doc li { color: #222; }
+.ting-proto-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+.ting-proto-table th, .ting-proto-table td {
+  text-align: left; padding: 8px 6px; border-bottom: 1px solid #ddd; color: #222;
+}
+.ting-proto-table th { font-weight: 700; color: #333; }
+.ting-proto-status {
+  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; border: 1px solid #ccc;
+}
+.ting-proto-status-open {
+  color: #6B3F00; background: rgba(212,168,67,.28); border-color: rgba(160,110,20,.55);
+}
+.ting-proto-status-progress {
+  color: #0D47A1; background: rgba(60,120,200,.18); border-color: rgba(25,80,160,.45);
+}
+.ting-proto-status-done {
+  color: #2E7D32; background: rgba(46,125,50,.14); border-color: rgba(46,125,50,.45);
+}
+.ting-proto-meeting-link {
+  color: var(--ting-gold); font-size: 13px; font-weight: 700; text-decoration: none;
+}
+.ting-proto-meeting-link:hover { text-decoration: underline; }
+.ting-invite-row {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  margin: 8px 0 14px; min-height: 36px;
+}
+.ting-invite-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 10px; border-radius: 999px;
+  border: 1px solid var(--ting-line); background: var(--ting-bg2);
+  font-size: 12px; font-weight: 600; color: var(--ting-t1);
+}
+.ting-invite-x {
+  border: 0; background: transparent; color: var(--ting-t2);
+  cursor: pointer; font-size: 14px; line-height: 1; padding: 0 2px;
+}
+.ting-invite-add {
+  border: 1px dashed rgba(212,168,67,.45); background: transparent;
+  color: var(--ting-gold); border-radius: 999px; padding: 6px 12px;
+  font-size: 12px; font-weight: 700; cursor: pointer; font: inherit;
+}
+.ting-proto-watermark {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: clamp(48px, 12vw, 96px); font-weight: 800; letter-spacing: .12em;
+  color: rgba(212,168,67,.1); pointer-events: none; user-select: none;
+  transform: rotate(-12deg);
+}
+.ting-proto-empty { min-height: 220px; }
+.ting-proto-empty-hint {
+  position: relative; z-index: 1; margin-top: 28px;
+  color: #666 !important; font-weight: 600;
+}
+
+.ting-empty {
+  text-align: center; padding: 36px 16px; color: var(--ting-t2);
+}
+
+/* Mobile */
+@media (max-width: 820px) {
+  .ting-hub-hero { grid-template-columns: 1fr 1fr; }
+  .ting-hub-card.primary { grid-column: 1 / -1; }
+  .ting-cta-row { flex-direction: column; }
+  .ting-cta-row .ting-btn { width: 100%; min-width: 0; }
+  .ting-room-shell {
+    grid-template-columns: 1fr;
+    grid-template-areas: "main";
+  }
+  .ting-chat {
+    position: fixed; inset: 0;
+    z-index: 8; transform: translateX(calc(100% + 12px));
+    transition: transform .22s ease, visibility .22s ease;
+    border-left: 0;
+    width: 100%;
+    max-width: none;
+    box-shadow: none;
+    visibility: hidden;
+  }
+  .ting-chat.open {
+    transform: translateX(0);
+    visibility: visible;
+  }
+  .ting-room-main.has-people .ting-stage-wrap { padding-right: 0; padding-bottom: 0; }
+  .ting-people-drawer {
+    position: fixed; inset: 0;
+    top: 0; right: 0; bottom: 0; width: 100%;
+    max-width: none; border-radius: 0; z-index: 9;
+    border: 0; box-shadow: none;
+  }
+  .ting-dock-cap span { display: none; }
+  .ting-dock-sep { margin: 2px 4px 8px; }
+  .ting-page .ting-wrap { padding-bottom: 48px; }
+  /* Повтор mobile ≤820: строго 16:9 + скролл (не сжимать fr-строками) */
+  .ting-stage.g2 { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .ting-stage.g3,
+  .ting-stage.g4,
+  .ting-stage.g6,
+  .ting-stage.g9,
+  .ting-stage.g10,
+  .ting-stage.g12 {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: min-content;
+    height: auto;
+    max-height: 100%;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    align-content: start;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .ting-stage.g3 > .ting-tile,
+  .ting-stage.g4 > .ting-tile,
+  .ting-stage.g6 > .ting-tile,
+  .ting-stage.g9 > .ting-tile,
+  .ting-stage.g10 > .ting-tile,
+  .ting-stage.g12 > .ting-tile {
+    aspect-ratio: 16 / 9;
+    height: auto !important;
+    width: 100%;
+    min-width: 0;
+    min-height: 0 !important;
+    overflow: hidden;
+  }
+  .ting-ready-foot { flex-direction: column; text-align: center; }
+  .ting-count-chip { font-size: 11px; padding: 6px 10px; }
+  .ting-call-row .ting-btn { padding: 8px 12px; min-height: 40px; font-size: 13px; }
+}
+@media (max-width: 480px) {
+  .ting-hub-hero { grid-template-columns: 1fr; }
+  /* ???????: ?????? ???? ??????? (????-???????? ???????) */
+  .ting-stage.auto { grid-template-columns: 1fr; gap: 8px; }
+  .ting-tile { min-height: 0; border-radius: 16px; }
+  /* Dock keeps tap targets >=44px but fits 360px: clamp handles width, hide labels */
+  .ting-dock-sep { margin: 2px 3px 8px; }
+  .ting-dial-lg { font-size: 32px; }
+  .ting-call-row { flex-wrap: wrap; }
+  .ting-call-row .ting-chip { order: 3; }
+  .ting-call-row .ting-btn { order: 4; margin-left: auto; }
+}
+/* Very narrow phones (iPhone SE, 360px): tighter dock, never overflow */
+@media (max-width: 380px) {
+  .ting-dock-inner { gap: 4px; padding: 10px 8px 8px; }
+  .ting-dock-sep { display: none; }
+  .ting-dock-cap span { display: none; }
+}
+@media (max-width: 480px) and (orientation: landscape) {
+  .ting-dock { bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .ting-stage-wrap { padding: 8px 10px 84px; }
+}
+
+/* Wave 1+/3 ? more sheet, quality, reactions (Telemost parity) */
+.ting-more-sheet {
+  position: absolute; left: 50%; bottom: calc(110px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(360px, calc(100vw - 24px));
+  z-index: 8;
+  background: var(--ting-drawer-bg);
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 18px;
+  padding: 12px 14px 14px;
+  color: var(--ting-on-media);
+  box-shadow: 0 20px 48px rgba(0,0,0,.5);
+  /* D-416: без backdrop-filter — меню лежит поверх видео. */
+}
+.ting-more-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 14px; }
+.ting-more-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ting-more-item {
+  border: 1px solid rgba(255,255,255,.12);
+  background: rgba(255,255,255,.06);
+  color: inherit; border-radius: 12px;
+  padding: 10px 8px; font: 700 13px/1.2 var(--ting-font);
+  cursor: pointer;
+}
+.ting-more-item:hover { background: rgba(255,255,255,.12); }
+.ting-more-hint { margin: 10px 0 0; font-size: 11px; }
+.ting-quality-chip {
+  font: 700 11px/1 var(--ting-font);
+  padding: 5px 8px; border-radius: 999px;
+  background: rgba(255,255,255,.1); color: var(--ting-on-media);
+}
+.ting-quality-chip.q-poor, .ting-quality-chip.q-lost { color: var(--ting-danger); }
+
+/* ── Баннер «низкая скорость» (скрытие видео + автовосстановление) ─────────
+   Появляется мягко, не перекрывает док и не ловит клики. Видео при этом
+   скрыто, но аватар и подпись остаются — сцена не «прыгает». */
+.ting-net-banner {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  transform: translate(-50%, -12px);
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(560px, calc(100% - 28px));
+  padding: 10px 16px 12px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(24,20,12,.93), rgba(12,10,6,.93));
+  border: 1px solid rgba(212,168,67,.34);
+  box-shadow: 0 14px 40px rgba(0,0,0,.5);
+  color: #f3e7c8;
+  font: 600 12.5px/1.35 var(--ting-font, system-ui, sans-serif);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .28s ease, transform .28s cubic-bezier(.22,.61,.36,1), visibility .28s;
+}
+.ting-net-banner.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+  animation: ting-net-in .34s cubic-bezier(.22,.61,.36,1);
+}
+.ting-net-banner.is-restored {
+  border-color: rgba(120,214,150,.42);
+  color: #d8f6e2;
+  background: linear-gradient(180deg, rgba(12,26,18,.93), rgba(8,18,12,.93));
+}
+@keyframes ting-net-in {
+  from { opacity: 0; transform: translate(-50%, -10px) scale(.97); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+.ting-net-icon { flex: 0 0 auto; display: grid; place-items: center; width: 20px; height: 20px; }
+.ting-net-icon svg { width: 20px; height: 20px; opacity: .92; }
+.ting-net-text { min-width: 0; }
+/* Тонкая полоска прогресса ожидания восстановления — «оно реально идёт». */
+.ting-net-bar {
+  position: absolute; left: 14px; right: 14px; bottom: 6px;
+  height: 2px; border-radius: 2px;
+  background: rgba(255,255,255,.12); overflow: hidden;
+}
+.ting-net-bar i {
+  display: block; height: 100%; width: 0%;
+  background: linear-gradient(90deg, var(--ting-gold, #D4A843), var(--ting-gold-l, #E8C35A));
+  animation: ting-net-wait 2.6s ease-in-out infinite;
+}
+.ting-net-banner.is-restored .ting-net-bar i {
+  animation: none; width: 100%;
+  background: linear-gradient(90deg, #6fd08c, #a7f0bd);
+  transition: width .5s ease;
+}
+@keyframes ting-net-wait {
+  0% { width: 4%; } 50% { width: 62%; } 100% { width: 96%; }
+}
+
+/* Видео скрыто, но плитка не схлопывается: остаются аватар и подпись. */
+.ting-tile.is-video-hidden video,
+.ttv-tile.is-video-hidden video {
+  opacity: 0;
+  visibility: hidden;
+}
+/* Плейсхолдер с аватаром всегда под видео — при скрытии он и становится
+   «лицом» плитки. Отдельный элемент, а не ::after: у .ting-tile::after уже
+   занят градиентом-скримом. */
+.ting-tile-netnote {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 4;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(10, 9, 6, .72);
+  border: 1px solid rgba(212, 168, 67, .34);
+  color: #f3e7c8;
+  font: 700 10.5px/1.25 var(--ting-font, system-ui, sans-serif);
+  white-space: nowrap;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+}
+.ttv-tile-netnote {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 4;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(10, 9, 6, .74);
+  border: 1px solid rgba(212, 168, 67, .34);
+  color: #f3e7c8;
+  font: 700 12px/1.25 var(--ting-font, system-ui, sans-serif);
+  white-space: nowrap;
+  pointer-events: none;
+}
+@media (max-width: 560px) {
+  .ting-net-banner { top: 8px; padding: 9px 13px 11px; font-size: 11.5px; }
+}
+.ting-react-layer { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
+.ting-react-burst {
+  position: absolute; bottom: 28%;
+  font-size: 42px; animation: ting-react-up 2.1s ease forwards;
+  filter: drop-shadow(0 6px 12px rgba(0,0,0,.45));
+}
+@keyframes ting-react-up {
+  0% { opacity: 0; transform: translateY(20px) scale(.7); }
+  15% { opacity: 1; transform: translateY(0) scale(1.1); }
+  100% { opacity: 0; transform: translateY(-80px) scale(1); }
+}
+.ting-people-row.hand-up { outline: 1px solid rgba(212,168,67,.45); border-radius: 10px; }
+.ting-consent.ting-reconnect { background: rgba(74,144,217,.18); }
+
+/* T28/D12: индикация, что камера/мик всё ещё в эфире при уходе в CRM (PiP). */
+body.ting-live::after {
+  content: '● Тинг в эфире';
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 9998;
+  padding: 8px 12px;
+  border-radius: 999px;
+  font: 700 12px/1 var(--ting-font);
+  color: #fff;
+  background: rgba(232, 71, 90, .92);
+  box-shadow: 0 8px 24px rgba(0,0,0,.35);
+  pointer-events: none;
+}
+body.ting-live.ting-incall::after,
+body.hg-ting-pip-open::after { display: none; }
+/* Когда Huginn PiP уже на экране — плашку не дублируем. */
+body:has(.hg-ting-pip)::after { display: none; }
+
+.ting-more-section { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.ting-more-label { font-size: 11px; font-weight: 700; color: var(--ting-on-media-muted, var(--ting-t3)); margin-top: 4px; }
+.ting-device-select { margin: 0 0 6px; min-height: 40px; font-size: 13px; }
+.ting-more-item.on { border-color: rgba(212,168,67,.65); background: rgba(212,168,67,.16); }

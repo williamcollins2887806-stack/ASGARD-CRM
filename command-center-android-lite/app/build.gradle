@@ -1,0 +1,54 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace "com.asgard.cctv"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.asgard.cctv"
+        minSdkVersion 21
+        targetSdkVersion 28
+        versionCode 104
+        versionName "1.0.4"
+    }
+
+    signingConfigs {
+        release {
+            storeFile file("../asgard-command-tv.keystore")
+            storePassword "asgardcctv"
+            keyAlias "asgard-cc-tv"
+            keyPassword "asgardcctv"
+            v1SigningEnabled true
+            v2SigningEnabled true
+        }
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    // AGP 8+ requires
+    packagingOptions {
+        exclude 'META-INF/INDEX.LIST'
+    }
+}
+
+dependencies {
+    // zero androidx — только platform WebView
+}

@@ -1,0 +1,8 @@
+[Unit]
+Description=ASGARD OCR worker watchdog (stuck-processing protection, D-536)
+
+[Service]
+Type=oneshot
+WorkingDirectory=/var/www/asgard-crm
+EnvironmentFile=-/var/www/asgard-crm/.env
+ExecStart=/usr/bin/node /var/www/asgard-crm/tools/ocr-watchdog.js

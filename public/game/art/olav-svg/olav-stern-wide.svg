@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800">
+  <rect width="600" height="800" fill="none"/>
+  
+    <path d="M 512 420 L 512 810" stroke="#B07A3C" stroke-width="22" stroke-linecap="round"/>
+    <path d="M 512 420 L 512 810" stroke="#7A5326" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="512" cy="396" r="30" fill="#C8A84B" stroke="#12141F" stroke-width="9"/>
+    <path d="M 502 386 l 20 0 M 502 398 l 20 0 M 510 378 l 0 26"
+      stroke="#12141F" stroke-width="5" stroke-linecap="round"/>
+  
+  
+    <!-- плащ -->
+    <path d="M 124 440 q 176 -70 352 0 l 26 260 l -404 0 z"
+      fill="#2E3A59" stroke="#12141F" stroke-width="9" stroke-linejoin="round"/>
+    <!-- меховая опушка -->
+    <path d="M 124 440 q 176 -70 352 0 q -40 26 -74 12 q -36 26 -74 8 q -38 26 -76 6 q -38 -18 -76 -8 q -30 -10 -52 -18 z"
+      fill="#EFE3C8" stroke="#12141F" stroke-width="9" stroke-linejoin="round"/>
+    <!-- золотая застёжка -->
+    <circle cx="300" cy="482" r="17" fill="#C8A84B" stroke="#12141F" stroke-width="6"/>
+    <!-- руны на левом предплечье -->
+    <path d="M 168 568 l 26 0 M 168 588 l 26 0 M 174 558 l 0 40"
+      stroke="#12141F" stroke-width="6" stroke-linecap="round"/>
+    <!-- часы -->
+    <rect x="152" y="606" width="40" height="16" rx="6" fill="#232C44" stroke="#12141F" stroke-width="4"/>
+    <circle cx="172" cy="614" r="17" fill="#EFE3C8" stroke="#12141F" stroke-width="4"/>
+  
+  
+    <!-- волосы: грива за ушами -->
+    <path d="M 184 210 q -18 130 22 178 q 16 16 26 -8 q -26 -76 -12 -166"
+      fill="#D8DEE6" stroke="#12141F" stroke-width="9" stroke-linejoin="round"/>
+    <path d="M 416 210 q 18 130 -22 178 q -16 16 -26 -8 q 26 -76 12 -166"
+      fill="#D8DEE6" stroke="#12141F" stroke-width="9" stroke-linejoin="round"/>
+
+    <!-- уши -->
+    <ellipse cx="196" cy="258" rx="16" ry="24" fill="#F2C6A0" stroke="#12141F" stroke-width="9"/>
+    <ellipse cx="404" cy="258" rx="16" ry="24" fill="#F2C6A0" stroke="#12141F" stroke-width="9"/>
+
+    <!-- голова: круглее, чем в v1 — мультяшные пропорции -->
+    <ellipse cx="300" cy="250" rx="108" ry="124" fill="#F2C6A0" stroke="#12141F" stroke-width="9"/>
+
+    
+    <!-- левая половина бороды -->
+    <path d="M 200 296
+             q -6 60 10 96 q 14 30 40 30
+             l 0 -46 q -22 -6 -28 -34 q -6 -26 -22 -46 z"
+      fill="#D8DEE6" stroke="#12141F" stroke-width="9" stroke-linejoin="round"/>
+    <!-- правая половина -->
+    <path d="M 400 296
+             q 6 60 -10 96 q -14 30 -40 30
+             l 0 -46 q 22 -6 28 -34 q 6 -26 22 -46 z"
+      fill="#D8DEE6" stroke="#12141F" stroke-width="9" stroke-linejoin="round"/>
+    <!-- коса слева -->
+    <path d="M 228 378 q -12 48 -2 76 q 7 14 17 2 q -4 -40 5 -74"
+      fill="#B4BCC7" stroke="#12141F" stroke-width="6" stroke-linejoin="round"/>
+    <circle cx="233" cy="458" r="9" fill="#C8A84B" stroke="#12141F" stroke-width="4"/>
+    <!-- коса справа -->
+    <path d="M 372 378 q 12 48 2 76 q -7 14 -17 2 q 4 -40 -5 -74"
+      fill="#B4BCC7" stroke="#12141F" stroke-width="6" stroke-linejoin="round"/>
+    <circle cx="367" cy="458" r="9" fill="#C8A84B" stroke="#12141F" stroke-width="4"/>
+  
+
+    <!-- обруч с рунической пластиной -->
+    <path d="M 194 194 q 106 -34 212 0" fill="none" stroke="#C8A84B" stroke-width="14" stroke-linecap="round"/>
+    <rect x="283" y="164" width="34" height="30" rx="6" fill="#C8A84B" stroke="#12141F" stroke-width="5"/>
+    <path d="M 293 174 l 14 0 M 293 182 l 14 0 M 296 170 l 0 18" stroke="#12141F" stroke-width="4" stroke-linecap="round"/>
+
+    <!-- брови -->
+    <path d="M 216 190 q 30 -20 60 10" fill="none" stroke="#B4BCC7" stroke-width="12" stroke-linecap="round"/>
+    <path d="M 324 170 q 30 0 60 -10" fill="none" stroke="#B4BCC7" stroke-width="12" stroke-linecap="round"/>
+
+    <!-- глаза -->
+    <ellipse cx="254" cy="254" rx="24" ry="28" fill="#FFFFFF" stroke="#12141F" stroke-width="9"/><circle cx="254" cy="256" r="20" fill="#2E3A59"/><circle cx="254" cy="256" r="14" fill="#12141F"/><circle cx="249.1" cy="250.4" r="4.2" fill="#FFFFFF"/><path d="M 228 248 q 26 0.379999999999999 52 0 L 280 244 L 228 244 Z" fill="#F2C6A0" stroke="#12141F" stroke-width="9" stroke-linejoin="round"/>
+    <ellipse cx="346" cy="254" rx="24" ry="28" fill="#FFFFFF" stroke="#12141F" stroke-width="9"/><circle cx="346" cy="256" r="20" fill="#2E3A59"/><circle cx="346" cy="256" r="14" fill="#12141F"/><circle cx="341.1" cy="250.4" r="4.2" fill="#FFFFFF"/><path d="M 320 248 q 26 0.379999999999999 52 0 L 372 244 L 320 244 Z" fill="#F2C6A0" stroke="#12141F" stroke-width="9" stroke-linejoin="round"/>
+
+    <!-- нос -->
+    <path d="M 293 284 q 11 22 24 3" fill="none" stroke="#D9A87F" stroke-width="7" stroke-linecap="round"/>
+
+    <!-- рот -->
+    <path d="M 264 303 q 36 6 72 0 q -13 52 -36 52 q -23 0 -36 -52 z" fill="#5A2A2E" stroke="#12141F" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  
+</svg>

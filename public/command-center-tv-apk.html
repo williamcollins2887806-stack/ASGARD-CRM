@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Асгард Чертог — скачать APK</title>
+  <style>
+    :root {
+      --bg: #0A0E18;
+      --card: #131A2A;
+      --text: #E8ECF4;
+      --muted: rgba(232, 236, 244, 0.62);
+      --accent: #D4A843;
+      --line: rgba(255, 255, 255, 0.1);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse 70% 50% at 20% 0%, rgba(212, 168, 67, 0.14), transparent 55%),
+        radial-gradient(ellipse 50% 40% at 90% 100%, rgba(74, 144, 217, 0.1), transparent 50%),
+        var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 20px;
+    }
+    .card {
+      width: min(640px, 100%);
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      padding: 36px 32px 40px;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
+    }
+    .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+    .mark {
+      width: 56px; height: 56px; border-radius: 16px;
+      background: linear-gradient(135deg, rgba(212,168,67,.35), rgba(74,144,217,.2));
+      border: 1px solid rgba(212,168,67,.45);
+      display: grid; place-items: center;
+      font-weight: 800; font-size: 22px; color: var(--accent);
+    }
+    .brand strong { display: block; font-size: 20px; }
+    .brand span { color: var(--muted); font-size: 14px; }
+    h1 { font-size: clamp(28px, 4vw, 36px); letter-spacing: -0.03em; margin-bottom: 12px; }
+    p { color: var(--muted); line-height: 1.55; margin-bottom: 18px; font-size: 16px; }
+    .dl {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      width: 100%; min-height: 64px; margin: 8px 0 14px;
+      border: none; border-radius: 16px; text-decoration: none;
+      background: linear-gradient(135deg, #D4A843, #B8943E);
+      color: #0A0E18; font-size: 18px; font-weight: 800;
+      box-shadow: 0 10px 30px rgba(212, 168, 67, 0.28);
+    }
+    .meta { text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 28px; }
+    .steps { display: grid; gap: 14px; }
+    .step {
+      display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: start;
+      padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px;
+      background: rgba(255,255,255,0.02);
+    }
+    .n {
+      width: 36px; height: 36px; border-radius: 50%;
+      display: grid; place-items: center; font-weight: 800;
+      background: rgba(212,168,67,0.15); color: var(--accent);
+    }
+    .step strong { display: block; margin-bottom: 4px; }
+    .step span { color: var(--muted); font-size: 14px; line-height: 1.45; }
+    .links { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 14px; }
+    .links a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand">
+      <div class="mark">ᚨ</div>
+      <div>
+        <strong>Асгард Чертог</strong>
+        <span>командный экран директора · Android TV</span>
+      </div>
+    </div>
+    <h1>Скачать APK на телевизор</h1>
+    <p>
+      Откройте эту страницу в браузере телевизора (или скачайте на флешку) и установите приложение.
+      После запуска войдите логином директора/админа или отсканируйте QR телефоном.
+    </p>
+    <a class="dl" id="dlBtn" href="/asgard-command-tv.apk" download="asgard-command-tv.apk">Скачать asgard-command-tv.apk</a>
+    <div class="meta" id="meta">файл ~4 МБ · Android TV / Android 8+</div>
+    <div class="steps">
+      <div class="step">
+        <div class="n">1</div>
+        <div>
+          <strong>Установка</strong>
+          <span>Откройте скачанный файл и разрешите установку из браузера / неизвестных источников.</span>
+        </div>
+      </div>
+      <div class="step">
+        <div class="n">2</div>
+        <div>
+          <strong>Вход</strong>
+          <span>На ТВ: логин и пароль CRM директора/админа — или QR. Директор сканирует QR телефоном, входит в CRM и подтверждает.</span>
+        </div>
+      </div>
+      <div class="step">
+        <div class="n">3</div>
+        <div>
+          <strong>Эфир</strong>
+          <span>Чертог тянет живые данные с CRM. Если сервер недоступен — показывает последний кэш и янтарный «офлайн».</span>
+        </div>
+      </div>
+    </div>
+    <div class="links">
+      <a href="/command-center-tv/">Открыть Чертог в браузере</a>
+      <a href="/ting-tv-apk.html">APK Тинг Переговорка</a>
+    </div>
+  </main>
+  <script>
+    fetch('/asgard-command-tv.apk', { method: 'HEAD' }).then(r => {
+      const len = r.headers.get('content-length');
+      if (!len) return;
+      const mb = (Number(len) / (1024 * 1024)).toFixed(2).replace('.', ',');
+      document.getElementById('meta').textContent = 'файл ~' + mb + ' МБ · Android TV / Android 8+';
+    }).catch(() => {});
+  </script>
+</body>
+</html>

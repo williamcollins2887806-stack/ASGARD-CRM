@@ -1,0 +1,913 @@
+﻿<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
+  <title>АСГАРД CRM</title>
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/x-icon" href="assets/img/favicon.ico?v=20.28.1092"/>
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/img/icon-32.png?v=20.28.1092"/>
+  <link rel="icon" type="image/png" sizes="16x16" href="assets/img/icon-16.png?v=20.28.1092"/>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json?v=20.28.1092"/>
+  <meta name="theme-color" content="#0D1117"/>
+  <meta name="mobile-web-app-capable" content="yes"/>
+  <!-- apple-mobile-web-app-capable removed: deprecated, mobile-web-app-capable above covers all modern browsers -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="apple-mobile-web-app-title" content="АСГАРД CRM"/>
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png?v=20.28.1092"/>
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png?v=20.28.1092"/>
+  <link rel="apple-touch-icon" sizes="192x192" href="assets/img/icon-192.png?v=20.28.1092"/>
+
+  <!-- iOS Splash Screens -->
+  <link rel="apple-touch-startup-image"
+        media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)"
+        href="assets/img/icon-512.png?v=20.28.1092"/>
+  <link rel="apple-touch-startup-image"
+        media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)"
+        href="assets/img/icon-512.png?v=20.28.1092"/>
+  <link rel="apple-touch-startup-image"
+        media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)"
+        href="assets/img/icon-512.png?v=20.28.1092"/>
+  <link rel="apple-touch-startup-image"
+        media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)"
+        href="assets/img/icon-512.png?v=20.28.1092"/>
+  <link rel="apple-touch-startup-image"
+        media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)"
+        href="assets/img/icon-512.png?v=20.28.1092"/>
+  <link rel="apple-touch-startup-image"
+        media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2)"
+        href="assets/img/icon-512.png?v=20.28.1092"/>
+
+  <!-- Описание -->
+  <meta name="description" content="АСГАРД CRM — система управления тендерами, работами, персоналом и финансами строительной компании АСГАРД-СЕРВИС. Автоматизация бизнес-процессов, аналитика, AI-ассистент."/>
+  <!-- Open Graph / SEO -->
+  <meta property="og:type" content="website"/>
+  <meta property="og:title" content="АСГАРД CRM — Управление тендерами и проектами"/>
+  <meta property="og:description" content="CRM система АСГАРД-СЕРВИС для управления тендерами, работами, персоналом и финансами. Автоматизация бизнес-процессов строительной компании."/>
+  <meta property="og:image" content="https://asgard-crm.ru/assets/img/icon-512.png"/>
+  <meta property="og:image:width" content="512"/>
+  <meta property="og:image:height" content="512"/>
+  <meta property="og:url" content="https://asgard-crm.ru/"/>
+  <meta property="og:site_name" content="АСГАРД CRM"/>
+  <meta property="og:locale" content="ru_RU"/>
+  <meta name="twitter:card" content="summary"/>
+  <meta name="twitter:title" content="АСГАРД CRM — Управление тендерами и проектами"/>
+  <meta name="twitter:description" content="CRM система АСГАРД-СЕРВИС для управления тендерами, работами, персоналом и финансами."/>
+  <meta name="twitter:image" content="https://asgard-crm.ru/assets/img/icon-512.png"/>
+
+  <link rel="stylesheet" href="/assets/fonts/fonts.css">
+
+  <!-- Design System CSS -->
+  <link rel="stylesheet" href="assets/css/design-tokens.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/timesheet-types-tokens.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/components.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/procurement.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/auto-approve.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/paid-register.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/vacation.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/office-schedule.css?v=20.28.1092"/>
+<link rel="stylesheet" href="assets/css/presence-week.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/presence-day.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/procurement-batch.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/payment-buh.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/suppliers.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/assembly.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/doc-hub.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/closing-request-modal.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/director-analytics.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/jp2-desktop.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/warehouse-market.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/birthday-greet.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/layout.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/payouts.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/payout-approval.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/app.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/rp-review-modal.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/mimir-stages.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/rp-calc-modal.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/rp-doc-request.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/premium-wms-gold.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/nd-permits.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/billing.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/premium-tender-gold.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/customer-profile.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/tasks.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/tender-period-filter.css?v=20.28.1092"/>
+  <link rel="stylesheet" href="assets/css/responsive.css?v=20.28.1092"/>
+
+  <!-- Theme initialization (before render) -->
+  <script>(function(){try{var t=localStorage.getItem("asgard_theme")||"dark";document.documentElement.dataset.theme=t==="light"?"light":"dark";}catch(e){}})();</script>
+  <!-- KILL-SWITCH 2026-06-18 (removed): пытался Object.defineProperty
+       на window.location.reload — native non-configurable, TypeError.
+       Источник auto-reload в version-checker уже закомменчен в showUpdateBanner.
+       Эта попытка только засоряла консоль ошибкой. -->
+  <script>/* kill-switch removed */</script>
+  <script>
+    window.ASGARD_FLAGS = Object.assign({}, window.ASGARD_FLAGS, { MOBILE_V2_ENABLED: false, MOBILE_V3_ENABLED: false });
+    // Both mobile versions disabled — React app at /m/ is the only mobile frontend
+    window.ASGARD_SHELL_VERSION = '20.28.1092';
+  </script>
+
+  <!-- SimpleWebAuthn Browser (Phase 3: Biometric Login) — локально, D-378 -->
+  <script src="assets/vendor/simplewebauthn-browser.js?v=20.28.1092" defer></script>
+  <!-- My Mail Premium CSS -->
+  <link rel="stylesheet" href="assets/css/my-mail.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/call-reports.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/phone.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/telephony-page.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/questionnaire.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/outbound-choice.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/audio-devices.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/estimate-report.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/cr-components.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/cr-modal.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/meet.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/light-theme.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/cr-checkbox.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/brigade-cart.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/mlsp-passes.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/ting.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/light-glass.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/light-buttons.css?v=20.28.1092">
+  <link rel="stylesheet" href="assets/css/light-contrast-fix.css?v=20.28.1092">
+<!-- D-343: единая система кнопок. Подключается ПОСЛЕДНЕЙ, чтобы модульные
+     файлы (procurement, suppliers, assembly, склады, сметы) не перекрашивали
+     primary каждый в свой цвет. Единственный источник цвета кнопок. -->
+<link rel="stylesheet" href="assets/css/buttons-system.css?v=20.28.1092">
+<!-- Controls canon (switch/checkbox/chrome) — после buttons-system, чтобы алиасы побеждали -->
+<link rel="stylesheet" href="assets/css/asgard-controls.css?v=20.28.1092">
+</head>
+<body>
+  <!-- Wave 4: Inline Splash Screen — shows instantly before CSS/JS load -->
+  <div id="asgard-splash" style="position:fixed;top:0;left:0;right:0;bottom:0;background:var(--bg1, #0D0D0F);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:99999;transition:opacity 0.4s ease;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <img src="assets/img/logo.png" alt="ASGARD CRM" width="72" height="72" style="margin-bottom:24px;animation:asgard-splash-float 3s ease-in-out infinite;" onerror="this.style.display='none'"/>
+    <div style="width:36px;height:36px;border:3px solid rgba(255,255,255,0.08);border-top-color:#D4A843;border-radius:50%;animation:asgard-splash-spin 0.8s linear infinite;margin-bottom:24px;"></div>
+    <div style="color:#8E8E93;font-size:14px;text-align:center;padding:0 32px;line-height:1.5;">Сегодня — CRM. Завтра — Вальгалла продаж!</div>
+    <div style="color:#636366;font-size:11px;letter-spacing:2px;margin-top:12px;">ASGARD</div>
+  </div>
+  <style>
+    @keyframes asgard-splash-spin { to { transform: rotate(360deg); } }
+    @keyframes asgard-splash-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+  </style>
+
+  <!-- Релиз-баннер CRM 2.0: тонкая тёмная полоса с золотой акцентной линией.
+       Закрывается крестиком — флаг в localStorage. Inline-скрипт сразу удаляет
+       элемент если флаг уже стоит — без мигания. -->
+  <div id="asgard-v2-banner" hidden style="display:none">
+    <span style="font-size:15px;line-height:1;color:#c9a96e;">ᛞ</span>
+    <span style="opacity:.92;">Вышла <b style="color:#e6cb8c;font-weight:700;">CRM 2.0</b> — обновлённый интерфейс, быстрее и удобнее. Все данные на месте.</span>
+    <a href="/v2/" hidden style="display:none"></a>
+    <button id="asgard-v2-banner-close" type="button" aria-label="Скрыть" style="position:absolute;right:14px;top:50%;transform:translateY(-50%);background:transparent;border:none;color:#6c5d40;font-size:18px;cursor:pointer;line-height:1;padding:4px 8px;transition:color .15s ease;" onmouseover="this.style.color='#c9a96e';" onmouseout="this.style.color='#6c5d40';">×</button>
+  </div>
+  <script>
+    (function () {
+      var el = document.getElementById('asgard-v2-banner');
+      if (!el) return;
+      try {
+        if (localStorage.getItem('asgard_v2_banner_dismissed') === '1') { el.remove(); return; }
+      } catch (e) {}
+      var btn = document.getElementById('asgard-v2-banner-close');
+      if (btn) btn.addEventListener('click', function () {
+        try { localStorage.setItem('asgard_v2_banner_dismissed', '1'); } catch (e) {}
+        el.hidden = true;
+        el.classList.add('is-dismissed');
+        try { document.documentElement.style.setProperty('--banner-h', '0px'); } catch (e2) {}
+        el.remove();
+      });
+    })();
+  </script>
+
+  <div id="app">
+    <noscript>Для работы требуется JavaScript.</noscript>
+  </div>
+  <!-- Локальные библиотеки (D-378): раньше тянулись с unpkg/jsdelivr и падали
+       с ERR_CACHE_READ_FAILURE → «L is not defined» и мёртвая карта объектов.
+       Теперь лежат в assets/vendor, как jssip.min.js и three.min.js. -->
+  <link rel="stylesheet" href="assets/vendor/leaflet.css?v=20.28.1092" />
+  <link rel="stylesheet" href="assets/vendor/MarkerCluster.css?v=20.28.1092" />
+  <link rel="stylesheet" href="assets/vendor/MarkerCluster.Default.css?v=20.28.1092" />
+  <script defer src="assets/vendor/leaflet.js?v=20.28.1092"></script>
+  <script defer src="assets/vendor/leaflet.markercluster.js?v=20.28.1092"></script>
+  <script defer src="assets/vendor/xlsx.bundle.js?v=20.28.1092"></script>
+
+  <script defer src="assets/js/client-error-log.js?v=20.28.1092"></script>
+  <script defer src="assets/js/money_fmt.js?v=20.28.1092"></script>
+  <script defer src="assets/js/money_compact.js?v=20.28.1092"></script>
+  <script defer src="assets/js/db.js?v=20.28.1092"></script>
+  <script defer src="assets/js/ui.js?v=20.28.1092"></script>
+  <script defer src="assets/js/core/debounce.js?v=20.28.1092"></script>
+  <script defer src="assets/js/validate.js?v=20.28.1092"></script>
+  <script defer src="assets/js/phone_mask.js?v=20.28.1092"></script>
+  <script defer src="assets/js/confirm.js?v=20.28.1092"></script>
+  <script defer src="assets/js/safe_mode.js?v=20.28.1092"></script>
+  <script defer src="assets/js/build_info.js?v=20.28.1092"></script>
+  <script defer src="assets/js/auth.js?v=20.28.1092"></script>
+  <script defer src="assets/js/router.js?v=20.28.1092"></script>
+  <script defer src="assets/js/sla.js?v=20.28.1092"></script>
+  <script defer src="assets/js/booking.js?v=20.28.1092"></script>
+  <script defer src="assets/js/seed.js?v=20.28.1092"></script>
+  <script defer src="assets/js/templates.js?v=20.28.1092"></script>
+  <script defer src="assets/js/doc_preview.js?v=20.28.1092"></script>
+  <script defer src="assets/js/docs_pack.js?v=20.28.1092"></script>
+  <script defer src="assets/js/backup.js?v=20.28.1092"></script>
+  <script defer src="assets/js/alerts.js?v=20.28.1092"></script>
+  <script defer src="assets/js/gantt.js?v=20.28.1092"></script>
+  <script defer src="assets/js/gantt_full.js?v=20.28.1092"></script>
+  <script defer src="assets/js/charts.js?v=20.28.1092"></script>
+  <script defer src="assets/js/calc_cities.js?v=20.28.1092"></script>
+    <script defer src="assets/js/calc_norms.js?v=20.28.1092"></script>
+    <script defer src="assets/js/calc_equipment.js?v=20.28.1092"></script>
+    <script defer src="assets/js/calc_excel_export.js?v=20.28.1092"></script>
+    <script defer src="assets/js/calculator_v2.js?v=20.28.1092"></script>
+  <script defer src="assets/js/customer-card.js?v=20.28.1092"></script>
+  <script defer src="assets/js/mimir-method-picker.js?v=20.28.1092"></script>
+  <script defer src="assets/js/loss_reason_modal.js?v=20.28.1092"></script>
+  <script defer src="assets/js/file_download.js?v=20.28.1092"></script>
+  <script defer src="assets/js/tender_period_filter.js?v=20.28.1092"></script>
+  <script defer src="assets/js/registry_api.js?v=20.28.1092"></script>
+  <script defer src="assets/js/analysis_checklist.js?v=20.28.1092"></script>
+  <script defer src="assets/js/registry_tab.js?v=20.28.1092"></script>
+  <script defer src="assets/js/registry_detail.js?v=20.28.1092"></script>
+  <script defer src="assets/js/platform_tenders.js?v=20.28.1092"></script>
+  <script defer src="assets/js/mimir_quick_wizard.js?v=20.28.1092"></script>
+  <script defer src="assets/js/mimir_stages_ui.js?v=20.28.1092"></script>
+  <script defer src="assets/js/mimir_stream_names.js?v=20.28.1092"></script>
+  <script defer src="assets/js/mimir_service_json.js?v=20.28.1092"></script>
+  <script defer src="assets/js/mermaid_sanitize.js?v=20.28.1092"></script>
+  <script defer src="assets/js/mimir_chat_app.js?v=20.28.1092"></script>
+  <!-- Мимир Live: голосовой разговор с Олавом (отдельный экран, не чат). -->
+  <script defer src="assets/js/mimir-live-avatar.js?v=20.28.1092"></script>
+  <script defer src="assets/js/mimir-live.js?v=20.28.1092"></script>
+  <script defer src="assets/js/rp_review_modal.js?v=20.28.1092"></script>
+  <script defer src="assets/js/asgard_smeta.js?v=20.28.1092"></script>
+  <script defer src="assets/js/rp-tech-plan-ui.js?v=20.28.1092"></script>
+  <script defer src="assets/js/rp_calc_modal.js?v=20.28.1092"></script>
+  <script defer src="assets/js/rp_doc_request.js?v=20.28.1092"></script>
+  <script defer src="assets/js/tenderguru_settings.js?v=20.28.1092"></script>
+  <script defer src="assets/js/work_norms_ui.js?v=20.28.1092"></script>
+  <script defer src="assets/js/pm_duty.js?v=20.28.1092"></script>
+  <script defer src="assets/js/hub_funnel_tab.js?v=20.28.1092"></script>
+  <script defer src="assets/js/morning_brief.js?v=20.28.1092"></script>
+  <script defer src="assets/js/tenders.js?v=20.28.1092"></script>
+  <script defer src="assets/js/customers.js?v=20.28.1092"></script>
+  <script defer src="assets/js/pm_calcs.js?v=20.28.1092"></script>
+  <script defer src="assets/js/to_calcs.js?v=20.28.1092"></script>
+  <script defer src="assets/js/head_to_approvals.js?v=20.28.1092"></script>
+  <script defer src="assets/js/approval_modals.js?v=20.28.1092"></script>
+  <script defer src="assets/js/approvals.js?v=20.28.1092"></script>
+  <script defer src="assets/js/works_shared.js?v=20.28.1092"></script>
+  <script defer src="assets/js/pm_works.js?v=20.28.1092"></script>
+  <script defer src="assets/js/work_expenses.js?v=20.28.1092"></script>
+  <script defer src="assets/js/work_report.js?v=20.28.1092"></script>
+  <script defer src="assets/js/work-documents.js?v=20.28.1092"></script>
+  <script defer src="assets/js/buh_registry.js?v=20.28.1092"></script>
+  <script defer src="assets/js/office_expenses.js?v=20.28.1092"></script>
+  <script defer src="assets/js/correspondence.js?v=20.28.1092"></script>
+  <script defer src="assets/js/proxies.js?v=20.28.1092"></script>
+  <script defer src="assets/js/user_requests.js?v=20.28.1092"></script>
+  <script defer src="assets/js/travel.js?v=20.28.1092"></script>
+  <script defer src="assets/js/dashboard.js?v=20.28.1092"></script>
+  <script defer src="assets/js/export.js?v=20.28.1092"></script>
+  <script defer src="assets/js/mimir-auto-estimate.js?v=20.28.1092"></script>
+  <script defer src="assets/js/expense_chat.js?v=20.28.1092"></script>
+  <script defer src="assets/js/all_works.js?v=20.28.1092"></script>
+  <script defer src="assets/js/all_estimates.js?v=20.28.1092"></script>
+  <script defer src="assets/js/estimate_report.js?v=20.28.1092"></script>
+  <script defer src="assets/js/kpi_works.js?v=20.28.1092"></script>
+  <script defer src="assets/js/kpi_money.js?v=20.28.1092"></script>
+  <script defer src="assets/js/tkp_followup.js?v=20.28.1092"></script>
+  <script defer src="assets/js/tkp-full-form.js?v=20.28.1092"></script>
+  <script defer src="assets/js/tkp-page.js?v=20.28.1092"></script>
+  <script defer src="assets/js/tkp-ai-modal.js?v=20.28.1092"></script>
+  <script defer src="assets/js/pass-requests-page.js?v=20.28.1092"></script>
+  <script defer src="assets/js/tmc-requests-page.js?v=20.28.1092"></script>
+  <script defer src="assets/js/training-applications-page.js?v=20.28.1092"></script>
+  <script defer src="assets/js/finances.js?v=20.28.1092"></script>
+  <script defer src="assets/js/bank_import.js?v=20.28.1092"></script>
+  <script defer src="assets/js/auto_reports.js?v=20.28.1092"></script>
+  <script defer src="assets/js/notifications_helper.js?v=20.28.1092"></script>
+  <script defer src="assets/js/geo_score.js?v=20.28.1092"></script>
+  <script defer src="assets/js/acts.js?v=20.28.1092"></script>
+  <script defer src="assets/js/invoices.js?v=20.28.1092"></script>
+  <script defer src="assets/js/goods-icon.js?v=20.28.1092"></script>
+  <script defer src="assets/js/warehouse-passports.js?v=20.28.1092"></script>
+  <script defer src="assets/js/warehouse-v2-equipment.js?v=20.28.1092"></script>
+  <script defer src="assets/js/warehouse-v2-asm.js?v=20.28.1092"></script>
+  <script defer src="assets/js/warehouse-v2.js?v=20.28.1092"></script>
+  <script defer src="assets/js/warehouse-map.js?v=20.28.1092"></script>
+  <script defer src="assets/js/my_equipment.js?v=20.28.1092"></script>
+  <script defer src="assets/js/equipment.js?v=20.28.1092"></script>
+  <script defer src="assets/js/email.js?v=20.28.1092"></script>
+  <script defer src="assets/js/reminders.js?v=20.28.1092"></script>
+  <script defer src="assets/js/global_search.js?v=20.28.1092"></script>
+  <script defer src="assets/js/settings.js?v=20.28.1092"></script>
+  <script defer src="assets/js/auto-approve-settings.js?v=20.28.1092"></script>
+  <script defer src="assets/js/paid-register.js?v=20.28.1092"></script>
+  <script defer src="assets/js/admin-timesheet-settings.js?v=20.28.1092"></script>
+  <script defer src="assets/js/hr_requests.js?v=20.28.1092"></script>
+  <script defer src="assets/js/employee_collections.js?v=20.28.1092"></script>
+
+  <script defer src="assets/js/ru_masks.js?v=20.28.1092"></script>
+  <script defer src="assets/js/ppe-sizes.js?v=20.28.1092"></script>
+  <script defer src="assets/js/brigade-cart.js?v=20.28.1092"></script>
+  <script defer src="assets/js/mlsp-passes.js?v=20.28.1092"></script>
+  <script defer src="assets/js/personnel.js?v=20.28.1092"></script>
+  <script defer src="assets/js/hr_rating.js?v=20.28.1092"></script>
+  <script defer src="assets/js/employee.js?v=20.28.1092"></script>
+  <script defer src="assets/js/worker_profile_desktop.js?v=20.28.1092"></script>
+  <script defer src="assets/js/staff_schedule.js?v=20.28.1092"></script>
+  <script defer src="assets/js/office_schedule.js?v=20.28.1092"></script>
+  <script defer src="assets/js/skud_banner.js?v=20.28.1092"></script>
+  <script defer src="assets/js/vacation_schedule.js?v=20.28.1092"></script>
+  <script defer src="assets/js/presence_week.js?v=20.28.1092"></script>
+  <script defer src="assets/js/presence_day.js?v=20.28.1092"></script>
+  <script defer src="assets/js/birthdays.js?v=20.28.1092"></script>
+  <script defer src="assets/js/birthday_gifts_art.js?v=20.28.1092"></script>
+  <script defer src="assets/js/birthday_greet.js?v=20.28.1092"></script>
+  <script defer src="assets/js/meet_api.js?v=20.28.1092"></script>
+  <script defer src="assets/js/calendar.js?v=20.28.1092"></script>
+  <script defer src="assets/js/funnel.js?v=20.28.1092"></script>
+  <script defer src="assets/js/office_academy.js?v=20.28.1092"></script>
+  <script defer src="assets/js/contracts.js?v=20.28.1092"></script>
+  <script defer src="assets/js/seals.js?v=20.28.1092"></script>
+  <script defer src="assets/js/permits.js?v=20.28.1092"></script>
+  <script defer src="assets/js/permit_applications.js?v=20.28.1092"></script>
+  <script defer src="assets/js/bonus_approval.js?v=20.28.1092"></script>
+  <script defer src="assets/js/approval_payment.js?v=20.28.1092"></script>
+  <script defer src="assets/js/telegram.js?v=20.28.1092"></script>
+  <script defer src="assets/js/sync.js?v=20.28.1092"></script>
+  <script defer src="assets/js/tasks-page.js?v=20.28.1092"></script>
+  <script defer src="assets/js/mimir.js?v=20.28.1092"></script>
+  <script defer src="assets/js/mimir-forms.js?v=20.28.1092"></script>
+  <script defer src="assets/js/receipt_scanner.js?v=20.28.1092"></script>
+  <script defer src="assets/js/custom_dashboard.js?v=20.28.1092"></script>
+  <script defer src="assets/js/big_screen.js?v=20.28.1092"></script>
+  <script defer src="assets/js/qr_codes.js?v=20.28.1092"></script>
+  <script defer src="assets/js/fx.js?v=20.28.1092"></script>
+  <script defer src="assets/js/mango.js?v=20.28.1092"></script>
+  <script defer src="assets/js/pm_consents.js?v=20.28.1092"></script>
+  <script defer src="assets/js/cash.js?v=20.28.1092"></script>
+  <script defer src="assets/js/cash_admin.js?v=20.28.1092"></script>
+  <script defer src="assets/js/tasks.js?v=20.28.1092"></script>
+  <script defer src="assets/js/tasks_admin.js?v=20.28.1092"></script>
+  <script defer src="assets/js/help_tasks.js?v=20.28.1092"></script>
+  <script defer src="assets/js/kanban.js?v=20.28.1092"></script>
+  <script defer src="assets/js/chat_groups.js?v=20.28.1092"></script>
+  <link rel="stylesheet" href="assets/css/huginn_dock.css?v=20.28.1092"/>
+  <script defer src="assets/js/huginn_sse.js?v=20.28.1092"></script>
+  <script defer src="assets/js/ting_session.js?v=20.28.1092"></script>
+  <script defer src="assets/js/huginn_icons.js?v=20.28.1092"></script>
+  <script defer src="assets/js/huginn_dock.js?v=20.28.1092"></script>
+  <script defer src="assets/js/huginn_ting.js?v=20.28.1092"></script>
+  <script defer src="assets/js/huginn_calls.js?v=20.28.1092"></script>
+  <script defer src="assets/js/huginn_boot.js?v=20.28.1092"></script>
+  <script defer src="assets/js/meeting_card.js?v=20.28.1092"></script>
+  <script defer src="assets/js/protocol_print.js?v=20.28.1092"></script>
+  <script defer src="assets/js/protocol_editor.js?v=20.28.1092"></script>
+  <script defer src="assets/js/protocols_page.js?v=20.28.1092"></script>
+  <script defer src="assets/js/ting_icon_paths.js?v=20.28.1092"></script>
+  <script defer src="assets/js/ting_icons.js?v=20.28.1092"></script>
+  <script defer src="assets/js/ting_common.js?v=20.28.1092"></script>
+    <script defer src="assets/js/ting_room_core.js?v=20.28.1092"></script>
+  <script defer src="assets/js/ting_media_profile.js?v=20.28.1092"></script>
+  <script defer src="assets/js/ting_page.js?v=20.28.1092"></script>
+  <script defer src="assets/js/diag.js?v=20.28.1092"></script>
+  <script defer src="assets/js/theme.js?v=20.28.1092"></script>
+  <script defer src="assets/js/theme-selector.js?v=20.28.1092"></script>
+  <script defer src="assets/js/to_analytics.js?v=20.28.1092"></script>
+  <script defer src="assets/js/pm_analytics.js?v=20.28.1092"></script>
+  <script defer src="assets/js/readiness.js?v=20.28.1092"></script>
+  <script defer src="assets/vendor/pixi.min.js?v=20.28.1092"></script>
+  <script defer src="assets/js/command-map.js?v=20.28.1092"></script>
+  <script defer src="assets/js/office-live.js?v=20.28.1092"></script>
+  <script defer src="assets/js/engineer_dashboard.js?v=20.28.1092"></script>
+  <script defer src="assets/js/payroll.js?v=20.28.1092"></script>
+  <script defer src="assets/js/global_timesheet.js?v=20.28.1092"></script>
+  <script defer src="assets/js/timesheet-v2.js?v=20.28.1092"></script>
+  <script defer src="assets/js/payroll_dashboard.js?v=20.28.1092"></script>
+  <script defer src="assets/js/payouts.js?v=20.28.1092"></script>
+  <script defer src="assets/js/payout-plan.js?v=20.28.1092"></script>
+  <script defer src="assets/js/payment-breakdown-modal.js?v=20.28.1092"></script>
+  <script defer src="assets/js/official_employees.js?v=20.28.1092"></script>
+  <script defer src="assets/js/training_board.js?v=20.28.1092"></script>
+  <script defer src="assets/js/pm_balance.js?v=20.28.1092"></script>
+  <script defer src="assets/js/payments-report.js?v=20.28.1092"></script>
+  <!-- <script defer src="assets/js/ai_assistant.js?v=20.28.1092"></script> -->
+  <!-- 27.06.2026: pre_tenders.js удалён, /pre-tenders редиректит на /director-inbox -->
+  <script defer src="assets/js/mailbox.js?v=20.28.1092"></script>
+  <script defer src="assets/js/my_mail.js?v=20.28.1092"></script>
+  <script defer src="assets/js/email_compose.js?v=20.28.1092"></script>
+  <script defer src="assets/js/mail_settings.js?v=20.28.1092"></script>
+  <!-- 27.06.2026: inbox_applications.js удалён, /inbox-applications редиректит на /director-inbox -->
+  <script defer src="assets/js/personal_kanban.js?v=20.28.1092"></script>
+  <script defer src="assets/js/director_inbox.js?v=20.28.1092"></script>
+  <script defer src="assets/js/director_analytics.js?v=20.28.1092"></script>
+  <script defer src="assets/js/director_tender_approvals.js?v=20.28.1092"></script>
+  <script defer src="assets/js/integrations.js?v=20.28.1092"></script>
+  <script defer src="assets/js/object_map.js?v=20.28.1092"></script>
+  <script defer src="assets/js/push-notifications.js?v=20.28.1092"></script>
+  <script defer src="assets/js/webauthn.js?v=20.28.1092"></script>
+  <script defer src="assets/js/pagination.js?v=20.28.1092"></script>
+  <script defer src="assets/js/action_menu.js?v=20.28.1092"></script>
+  <script defer src="assets/js/site_inspections.js?v=20.28.1092"></script>
+  <script defer src="assets/js/field-tab.js?v=20.28.1092"></script>
+  <script defer src="assets/js/attendance-tab.js?v=20.28.1092"></script>
+  <script defer src="assets/js/attendance-admin.js?v=20.28.1092"></script>
+  <script defer src="assets/js/pm-prizes.js?v=20.28.1092"></script>
+  <script defer src="assets/js/gamification-dashboard.js?v=20.28.1092"></script>
+  <script defer src="assets/js/gamification-leaderboard.js?v=20.28.1092"></script>
+  <script defer src="assets/js/gamification-crud.js?v=20.28.1092"></script>
+  <script defer src="assets/js/field-tariffs.js?v=20.28.1092"></script>
+  <script defer src="assets/vendor/jssip.min.js?v=20.28.1092"></script>
+  <script defer src="assets/js/call-popup.js?v=20.28.1092"></script>
+  <script defer src="assets/js/phone_core.js?v=20.28.1092"></script>
+  <script defer src="assets/js/phone_ui.js?v=20.28.1092"></script>
+  <script defer src="assets/js/client-queue.js?v=20.28.1092"></script>
+  <script defer src="assets/js/telephony.js?v=20.28.1092"></script>
+  <script defer src="assets/js/questionnaire-modal.js?v=20.28.1092"></script>
+  <script defer src="assets/js/outbound-choice.js?v=20.28.1092"></script>
+  <script defer src="assets/js/audio-devices.js?v=20.28.1092"></script>
+  <script defer src="assets/js/telephony_admin.js?v=20.28.1092"></script>
+  <script defer src="assets/js/telephony_popup.js?v=20.28.1092"></script>
+  <script defer src="assets/js/call_reports.js?v=20.28.1092"></script>
+  <script defer src="assets/js/components/doc-preview-modal.js?v=20.28.1092"></script>
+  <script defer src="assets/js/components/cr-select.js?v=20.28.1092"></script>
+  <script defer src="assets/js/components/cr-datepicker.js?v=20.28.1092"></script>
+  <script defer src="assets/js/components/cr-employee-picker.js?v=20.28.1092"></script>
+  <script defer src="assets/js/components/cr-autocomplete.js?v=20.28.1092"></script>
+  <script defer src="assets/js/components/cr-modal-fields.js?v=20.28.1092"></script>
+
+  <!-- ASGARD_MOBILE_START -->
+  <!-- mobile v3 retired — redirect handled by nginx -->
+  <!-- ASGARD_MOBILE_END -->
+
+  <script defer src="assets/js/procurement-page.js?v=20.28.1092"></script>
+  <script defer src="assets/js/procurement-batch.js?v=20.28.1092"></script>
+  <script defer src="assets/js/payment-buh.js?v=20.28.1092"></script>
+  <script defer src="assets/js/suppliers-page.js?v=20.28.1092"></script>
+  <script defer src="assets/js/system-panel.js?v=20.28.1092"></script>
+  <script defer src="assets/js/session-guard.js?v=20.28.1092"></script>
+  <script defer src="assets/js/offline-guard.js?v=20.28.1092"></script>
+  <script defer src="assets/js/obs-letter-modal.js?v=20.28.1092"></script>
+  <script defer src="assets/js/doc-hub.js?v=20.28.1092"></script>
+  <script defer src="assets/js/closing-request-modal.js?v=20.28.1092"></script>
+  <script defer src="assets/js/billing.js?v=20.28.1092"></script>
+  <script defer src="assets/js/billing_inflow.js?v=20.28.1092"></script>
+  <script defer src="assets/js/billing_acts_import.js?v=20.28.1092"></script>
+  <script defer src="assets/js/nd-permits.js?v=20.28.1092"></script>
+  <script defer src="assets/js/site_crew.js?v=20.28.1092"></script>
+  <script defer src="assets/js/preview_calc_report.js?v=20.28.1092"></script>
+  <script defer src="assets/js/app.js?v=20.28.1092"></script>
+  
+  <!-- PWA Service Worker Registration + Update Banner -->
+  <style>
+    .sw-update-banner{position:fixed;bottom:0;left:0;right:0;z-index:99999;background:linear-gradient(135deg,#1e3a5f,#0d1428);border-top:2px solid #D4AF37;padding:14px 20px;display:none;align-items:center;justify-content:center;gap:14px;font-family:var(--font-sans,Inter,sans-serif);font-size:14px;color:#e5e7eb;transform:translateY(100%);transition:transform .3s ease;box-shadow:0 -4px 20px rgba(0,0,0,.4)}
+    .sw-update-banner.visible{display:flex;transform:translateY(0)}
+    .sw-update-banner button{background:#D4AF37;color:#0d1428;border:none;padding:8px 18px;border-radius:6px;font-weight:700;cursor:pointer;font-size:13px}
+    .sw-update-banner button:hover{background:#e5c04b}
+    .sw-update-banner .dismiss{background:transparent;color:#9ca3af;padding:4px 8px;font-size:18px;line-height:1}
+  </style>
+  <div class="sw-update-banner" id="swUpdateBanner">
+    <span>⚡ Доступна новая версия АСГАРД CRM</span>
+    <button id="swUpdateBtn">Обновить</button>
+    <button class="dismiss" id="swUpdateDismiss" aria-label="Закрыть">✕</button>
+  </div>
+  <script>
+    (function(){
+      if (!('serviceWorker' in navigator)) return;
+
+      var _registration = null;
+      var _newWorker = null;
+      var _reloading = false;
+      window._sw_update_pending = false;
+      var SHELL_VERSION = window.ASGARD_SHELL_VERSION || '8.9.3-corrective1';
+
+      function setBannerVisible(visible) {
+        var banner = document.getElementById('swUpdateBanner');
+        if (!banner) return;
+        banner.classList[visible ? 'add' : 'remove']('visible');
+      }
+
+      function versionParts(v) {
+        return String(v || '').replace(/^v/i, '').split('.').map(function(n) { return parseInt(n, 10) || 0; });
+      }
+
+      function isNewer(serverVer, clientVer) {
+        var a = versionParts(serverVer);
+        var b = versionParts(clientVer);
+        var len = Math.max(a.length, b.length);
+        for (var i = 0; i < len; i++) {
+          var da = a[i] || 0;
+          var db = b[i] || 0;
+          if (da > db) return true;
+          if (da < db) return false;
+        }
+        return false;
+      }
+
+      /**
+       * 28.11.2026: НЕ перезагружать страницу под открытой модалкой.
+       *
+       * Жалоба: «директора иногда выбрасывает из карточки согласования, его это
+       * бесит». Причина — авто-обновление оболочки: сторож версии зовёт
+       * `applyShellUpdate` (и на возврате на вкладку, и по таймеру), а тот
+       * безусловно делает reload. На телефоне человек свернул приложение,
+       * вернулся — карточка уже закрыта, комментарий и выбранная дата потеряны.
+       *
+       * «Иногда» — потому что срабатывало только когда версия на сервере
+       * реально обновилась, а это бывает не каждый день.
+       *
+       * Теперь: если открыта модалка/карточка — обновление откладываем.
+       * Показываем баннер и применим позже, когда человек сам закроет окно.
+       */
+      function hasOpenModal() {
+        try {
+          if (document.querySelector('.cr-m-overlay')) return true;
+          if (document.querySelector('.proc-pay-modal')) return true;
+          if (document.querySelector('.dh-drawer:not([hidden])')) return true;
+          if (document.querySelector('.dh-modal:not([hidden])')) return true;
+          if (document.body.classList.contains('modal-open')) return true;
+          if (document.body.classList.contains('dh-drawer-open')) return true;
+        } catch (_) { /* старая среда — считаем, что нет */ }
+        return false;
+      }
+      window.__asgardHasOpenModal = hasOpenModal;
+
+      function applyShellUpdate(serverVer) {
+        if (!serverVer || serverVer === SHELL_VERSION) return;
+        if (!isNewer(serverVer, SHELL_VERSION)) return;
+        if (window._sw_apply_lock) return;
+        // Открытая карточка/модалка — не выдёргиваем человека из работы.
+        if (hasOpenModal()) {
+          window._sw_update_pending = false;
+          setBannerVisible(true);
+          console.log('[PWA] обновление отложено — открыта модалка');
+          return;
+        }
+        try {
+          var sk = '_sw_autoreload_' + serverVer;
+          if (sessionStorage.getItem(sk)) {
+            setBannerVisible(true);
+            return;
+          }
+          sessionStorage.setItem(sk, '1');
+        } catch (_) {}
+        window._sw_apply_lock = true;
+        window._sw_update_pending = true;
+        setBannerVisible(false);
+        console.log('[PWA] Auto-update', SHELL_VERSION, '→', serverVer);
+
+        var waitingWorker = (_registration && _registration.waiting) || _newWorker;
+        if (waitingWorker) {
+          try { waitingWorker.postMessage('skipWaiting'); } catch (_) {}
+        }
+
+        function reloadNow() {
+          setTimeout(function() {
+            try {
+              var base = location.pathname;
+              var hash = location.hash || '';
+              try {
+                if (hash && hash !== '#' && hash !== '#/' && hash.indexOf('#/login') !== 0 && hash.indexOf('#/welcome') !== 0) {
+                  localStorage.setItem('asgard_last_route', hash);
+                }
+              } catch (_) {}
+              location.replace(base + '?_v=' + Date.now() + hash);
+            } catch (_) { location.reload(true); }
+          }, 120);
+        }
+
+        if ('caches' in window) {
+          caches.keys()
+            .then(function(names) { return Promise.all(names.map(function(n) { return caches.delete(n); })); })
+            .catch(function() {})
+            .finally(reloadNow);
+        } else {
+          reloadNow();
+        }
+      }
+      window.__asgardApplyShellUpdate = applyShellUpdate;
+
+      // ── ПРАВКА E (16.10.2026): сторож версии ──
+      // Гарантированный авто-reload при выходе новой версии, БЕЗ ручных действий.
+      // Раньше: applyShellUpdate блокировался флагом sessionStorage (одна неудачная
+      // попытка → только баннер, без reload) и на PWA в standalone-режиме
+      // controllerchange/deploy не всегда ловился → операторы месяцами сидели
+      // на старом JS (не подхватывали фиксы телефонии).
+      // Теперь: периодически (и при возврате на вкладку) сверяем /api/version;
+      // при расхождении — жёсткий reload с обходом HTTP-кэша.
+      function forceReloadForVersion(serverVer) {
+        if (_reloading) return;
+        if (!serverVer || serverVer === SHELL_VERSION) return;
+        // 28.11.2026: та же защита, что в applyShellUpdate — не выдёргиваем
+        // человека из открытой карточки согласования/счёта. На телефоне это
+        // выглядело как «иногда вылетает из модалки».
+        if (document.querySelector('.cr-m-overlay, .proc-pay-modal')
+            || document.body.classList.contains('modal-open')) {
+          setBannerVisible(true);
+          console.log('[PWA] force reload отложен — открыта модалка');
+          return;
+        }
+        _reloading = true;
+        window._sw_update_pending = true;
+        try { localStorage.setItem('_v_reloaded_for', serverVer); } catch (_) {}
+        console.log('[PWA] force reload', SHELL_VERSION, '→', serverVer);
+
+        // Сообщаем Service Worker: сбрось кэши и обнови версию.
+        //
+        // Без этого между «почистили кэш» и «перезагрузились» оставалось окно:
+        // живой SW успевал снова закэшировать старую картинку из API-кэша,
+        // и человек продолжал видеть прежнее фото даже после reload.
+        try {
+          if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+            navigator.serviceWorker.controller.postMessage({ type: 'FORCE_UPDATE', version: serverVer });
+          }
+        } catch (_) {}
+
+        // Снимаем регистрацию старого SW.
+        //
+        // Зачем так жёстко: старый worker не понимает FORCE_UPDATE (команду
+        // добавили позже), и получается замкнутый круг — новый SW ждёт
+        // активации, а старый держит страницу и продолжает кэшировать по
+        // своим правилам. Наблюдали 01.12.2026: активен SW 20.28.903, в кэшах
+        // живёт asgard-crm-api-v2 с прежним фото, при том что сервер и код
+        // давно исправлены.
+        //
+        // После unregister новый SW регистрируется на чистом листе и
+        // активируется сразу. Цена — одна перезагрузка без офлайна; это
+        // дешевле, чем залипшие данные, которые выглядят как «фикс не работает».
+        var swReset = ('serviceWorker' in navigator)
+          ? navigator.serviceWorker.getRegistrations()
+              .then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })
+              .catch(function () {})
+          : Promise.resolve();
+
+        // Чистим кэши (в т.ч. shell и API) и перезагружаем с новым query.
+        var cleared = ('caches' in window)
+          ? caches.keys().then(function(ns) { return Promise.all(ns.map(function(n) { return caches.delete(n); })); }).catch(function() {})
+          : Promise.resolve();
+        // Перезагружаемся после ОБОИХ операций: снятия SW и очистки кэшей.
+        Promise.all([swReset, cleared]).finally(function() {
+          setTimeout(function() {
+            try {
+              var base = location.pathname;
+              var hash = location.hash || '';
+              try {
+                if (hash && hash !== '#' && hash !== '#/' && hash.indexOf('#/login') !== 0 && hash.indexOf('#/welcome') !== 0) {
+                  localStorage.setItem('asgard_last_route', hash);
+                }
+              } catch (_) {}
+              location.replace(base + '?_v=' + Date.now() + hash);
+            } catch (_) { location.reload(true); }
+          }, 200);
+        });
+      }
+      window.__asgardForceReloadForVersion = forceReloadForVersion;
+
+      function checkVersionOnce() {
+        if (_reloading) return;
+        fetch('/api/version', { cache: 'no-store' })
+          .then(function(r) { return r.ok ? r.json() : null; })
+          .then(function(j) {
+            if (!j || !j.version) return;
+            if (j.version !== SHELL_VERSION) forceReloadForVersion(j.version);
+          })
+          .catch(function() {});
+      }
+      // Проверяем сразу, затем редко (5 мин) — частые дубли избыточны (см. banner
+      // watcher ниже, у него свой интервал). При возврате на вкладку — всегда.
+      checkVersionOnce();
+      setInterval(checkVersionOnce, 5 * 60 * 1000);
+      document.addEventListener('visibilitychange', function() {
+        if (document.visibilityState === 'visible') checkVersionOnce();
+      });
+      window.addEventListener('focus', checkVersionOnce);
+      window.addEventListener('pageshow', checkVersionOnce);
+
+      function promptSwUpdate(serverVer) {
+        if (serverVer) {
+          applyShellUpdate(serverVer);
+          return;
+        }
+        fetch('/api/version', { cache: 'no-store' }).then(function(r) { return r.ok ? r.json() : null; }).then(function(j) {
+          if (j && j.version) applyShellUpdate(j.version);
+        }).catch(function(){});
+      }
+
+      function trackInstalling(worker) {
+        if (!worker) return;
+        _newWorker = worker;
+        worker.addEventListener('statechange', function() {
+          if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+            promptSwUpdate();
+          }
+        });
+      }
+
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('./sw.js?v=' + encodeURIComponent(SHELL_VERSION))
+          .then(function(reg) {
+            _registration = reg;
+            console.log('[PWA] SW registered:', reg.scope, SHELL_VERSION);
+
+            fetch('/api/version', { cache: 'no-store' }).then(function(r) { return r.ok ? r.json() : null; }).then(function(j) {
+              if (!j || !j.version) return;
+              if (j.version === SHELL_VERSION) {
+                try { localStorage.setItem('_v_reloaded_for', j.version); } catch (_) {}
+                setBannerVisible(false);
+                return;
+              }
+              applyShellUpdate(j.version);
+            }).catch(function(){});
+
+            if (reg.installing) { trackInstalling(reg.installing); }
+
+            reg.addEventListener('updatefound', function() {
+              trackInstalling(reg.installing);
+            });
+
+            setInterval(function() {
+              reg.update().catch(function(err) { console.log('[PWA] SW update check failed:', err); });
+            }, 60 * 1000);
+
+            document.addEventListener('visibilitychange', function() {
+              if (document.visibilityState === 'visible' && reg) { reg.update().catch(function(){}); }
+            });
+          })
+          .catch(function(err){ console.log('[PWA] SW registration failed:', err); });
+
+        navigator.serviceWorker.addEventListener('controllerchange', function() {
+          if (_reloading) return;
+          if (!window._sw_update_pending) return;
+          _reloading = true;
+          var base = window.location.href.split('?')[0].split('#')[0];
+          var hash = window.location.hash || '';
+          try {
+            if (hash && hash !== '#' && hash !== '#/' && hash.indexOf('#/login') !== 0 && hash.indexOf('#/welcome') !== 0) {
+              localStorage.setItem('asgard_last_route', hash);
+            }
+          } catch (_) {}
+          window.location.href = base + '?_sw=' + Date.now() + hash;
+        });
+      });
+
+      document.getElementById('swUpdateBtn').addEventListener('click', function() {
+        var btn = this;
+        if (btn._busy) return;
+        btn._busy = true;
+        window._sw_update_pending = true;
+        try { btn.textContent = 'Обновляю…'; btn.disabled = true; } catch (_) {}
+
+        fetch('/api/version', { cache: 'no-store' })
+          .then(function(r) { return r.ok ? r.json() : null; })
+          .then(function(j) {
+            var v = (j && j.version) || null;
+            if (v) {
+              try {
+                localStorage.setItem('_v_reloaded_for', v);
+                localStorage.setItem('_v_dismissed', v);
+              } catch (_) {}
+            }
+            var waitingWorker = (_registration && _registration.waiting) || _newWorker;
+            if (waitingWorker) {
+              try { waitingWorker.postMessage('skipWaiting'); } catch (_) {}
+              return;
+            }
+            var killCaches = ('caches' in window)
+              ? caches.keys().then(function(n){ return Promise.all(n.map(function(c){ return caches.delete(c); })); }).catch(function(){})
+              : Promise.resolve();
+            return killCaches;
+          })
+          .finally(function(){
+            setTimeout(function(){
+              try {
+                var base = location.pathname;
+                var hash = location.hash || '';
+                try {
+                  if (hash && hash !== '#' && hash !== '#/' && hash.indexOf('#/login') !== 0 && hash.indexOf('#/welcome') !== 0) {
+                    localStorage.setItem('asgard_last_route', hash);
+                  }
+                } catch (_) {}
+                location.replace(base + '?_v=' + Date.now() + hash);
+              } catch (_) { location.reload(true); }
+            }, 150);
+          });
+      });
+
+      document.getElementById('swUpdateDismiss').addEventListener('click', function() {
+        setBannerVisible(false);
+        window._sw_update_pending = false;
+        fetch('/api/version', { cache: 'no-store' }).then(function(r) { return r.ok ? r.json() : null; }).then(function(j) {
+          if (j && j.version) {
+            try {
+              localStorage.setItem('_v_dismissed', j.version);
+              localStorage.setItem('_v_reloaded_for', j.version);
+            } catch (_) {}
+          }
+        }).catch(function() {});
+      });
+
+      navigator.serviceWorker.addEventListener('message', function(e) {
+        if (e.data && e.data.type === 'SHELL_UPDATED' && e.data.version) {
+          applyShellUpdate(e.data.version);
+          return;
+        }
+        if (e.data && e.data.type === 'NOTIFICATION_CLICK' && e.data.url) {
+          if (e.data.url.startsWith('#')) {
+            location.hash = e.data.url;
+          } else {
+            location.href = e.data.url;
+          }
+        }
+      });
+    })();
+
+    // ── Version watcher: /api/version vs ASGARD_SHELL_VERSION → авто-reload
+    (function(){
+      var SHELL_VERSION = window.ASGARD_SHELL_VERSION || '';
+      if (!SHELL_VERSION) return;
+
+      function hideBanner() {
+        var banner = document.getElementById('swUpdateBanner');
+        if (banner) banner.classList.remove('visible');
+      }
+
+      function markSynced(ver) {
+        try { localStorage.setItem('_v_reloaded_for', ver); } catch (_) {}
+        hideBanner();
+      }
+
+      function versionParts(v) {
+        return String(v || '').replace(/^v/i, '').split('.').map(function(n) { return parseInt(n, 10) || 0; });
+      }
+
+      function isNewer(serverVer, clientVer) {
+        var a = versionParts(serverVer);
+        var b = versionParts(clientVer);
+        var len = Math.max(a.length, b.length);
+        for (var i = 0; i < len; i++) {
+          var da = a[i] || 0;
+          var db = b[i] || 0;
+          if (da > db) return true;
+          if (da < db) return false;
+        }
+        return false;
+      }
+
+      function showUpdateBanner(newVersion) {
+        try {
+          var lastReloadFor = localStorage.getItem('_v_reloaded_for') || '';
+          var dismissed = localStorage.getItem('_v_dismissed') || '';
+          if (lastReloadFor === newVersion || dismissed === newVersion) {
+            hideBanner();
+            return;
+          }
+        } catch (_) {}
+        var banner = document.getElementById('swUpdateBanner');
+        if (banner) {
+          banner.classList.add('visible');
+          var span = banner.querySelector('span');
+          if (span) span.textContent = '⚡ Доступно обновление ' + newVersion + ' — нажмите «Обновить»';
+        }
+      }
+
+      function check() {
+        if (document.visibilityState !== 'visible') return;
+        fetch('/api/version', { cache: 'no-store', headers: { 'Cache-Control': 'no-cache' } })
+          .then(function(r) { return r.ok ? r.json() : null; })
+          .then(function(j) {
+            if (!j || !j.version) return;
+            var server = j.version;
+            if (server === SHELL_VERSION) {
+              markSynced(server);
+              return;
+            }
+            if (!isNewer(server, SHELL_VERSION)) {
+              hideBanner();
+              return;
+            }
+            if (typeof window.__asgardApplyShellUpdate === 'function') {
+              window.__asgardApplyShellUpdate(server);
+            } else {
+              showUpdateBanner(server);
+            }
+          })
+          .catch(function(){ /* network err — silent */ });
+      }
+
+      check();
+      // ПРАВКА G (16.10.2026): раньше было 2 независимых сторожа (этот + в SW-блоке),
+      // каждый с интервалом 45-60с → при нескольких открытых вкладках десятки
+      // запросов /api/version в минуту. Оставляем ОДИН редкий интервал (5 мин);
+      // частые проверки — только при возврате на вкладку (visibilitychange).
+      setInterval(check, 5 * 60 * 1000);
+      document.addEventListener('visibilitychange', function(){
+        if (document.visibilityState === 'visible') check();
+      });
+    })();
+  </script>
+</body>
+</html>

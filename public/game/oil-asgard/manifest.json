@@ -1,0 +1,23 @@
+{
+  "name": "ASGARD OIL",
+  "short_name": "OIL",
+  "description": "Нефтяная сага Асгарда: качай нефть, поднимай вышки, проходи месторождения",
+  "id": "/game/oil-asgard/",
+  "start_url": "/game/oil-asgard/index.html",
+  "scope": "/game/oil-asgard/",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#05080d",
+  "theme_color": "#0a1620",
+  "lang": "ru",
+  "dir": "ltr",
+  "categories": ["games", "entertainment"],
+  "launch_handler": { "client_mode": "navigate-existing" },
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "assets/icons/icon-oil-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-oil-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-oil-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

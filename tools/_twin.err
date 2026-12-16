@@ -1,0 +1,16 @@
+[MangoService] API key or salt not configured — Mango integration disabled
+(node:23520) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[Telegram] No token, bot disabled
+[MangoService] API key or salt not configured — Mango integration disabled
+[MangoService] API key or salt not configured — Mango integration disabled
+[MangoService] API key or salt not configured — Mango integration disabled
+[MangoService] API key or salt not configured — Mango integration disabled
+[MangoService] API key or salt not configured — Mango integration disabled
+[mimir-tools] таблиц без инструмента: 475 (_backup_rp_report_json, _d266_waiting_backup, _snap_asg_dates_20260908, _snap_aug2426_asg_20260902, _snap_aug2426_ci_20260902, _snap_aug2426_st_20260902, _snap_aug2426_stay_20260902, _snap_aug_fix_20260904_asg, _snap_aug_fix_20260904_ci, _snap_aug_fix_20260904_st, _snap_aug_fix_20260904_stay, _snap_aug_fix_20260904_wp, _snap_aug_trio_rates_20260902, _snap_aug_vitya_20260908_asg, _snap_aug_vitya_20260908_ci и ещё 460)
+[TenderOCR] backfill: canceling statement due to statement timeout
+[TenderOCR] backfill: canceling statement due to statement timeout
+[TenderOCR] backfill: canceling statement due to statement timeout
+[TenderOCR] backfill: canceling statement due to statement timeout
+[TenderOCR] backfill: canceling statement due to statement timeout
+[TenderOCR] backfill: canceling statement due to statement timeout

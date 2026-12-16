@@ -1,0 +1,34 @@
+{
+  "model_id": "arcface-r50-112",
+  "dim": 512,
+  "ort_threads": 2,
+  "max_side": 1024,
+  "runs_per_image": 5,
+  "images": [
+    {
+      "image": "t1.jpg",
+      "size": "1280x886",
+      "faces": 6,
+      "detect_p50": 210.9,
+      "embed_p50": 212.3,
+      "total_p50": 426.3
+    },
+    {
+      "image": "einstein.jpg",
+      "size": "910x1137",
+      "faces": 1,
+      "detect_p50": 198.8,
+      "embed_p50": 204.0,
+      "total_p50": 414.1
+    }
+  ],
+  "summary": {
+    "detect_p50": 203.5,
+    "detect_p95": 279.0,
+    "embed_p50": 210.7,
+    "embed_p95": 341.0,
+    "total_p50": 420.4,
+    "total_p95": 600.1,
+    "samples": 10
+  }
+}

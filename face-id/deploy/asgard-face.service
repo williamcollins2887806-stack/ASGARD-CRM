@@ -1,0 +1,40 @@
+[Unit]
+Description=ASGARD Face test bench (face recognition API)
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/asgard-face
+
+Environment=NODE_ENV=production
+Environment=PYTHONUNBUFFERED=1
+Environment=OMP_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=FACE_ORT_THREADS=2
+Environment=FACE_MAX_SIDE=1024
+Environment=FACE_MODELS_DIR=/opt/asgard-face/models
+Environment=FACE_DB_PATH=/var/lib/asgard-face/face.sqlite
+Environment=FACE_PHOTOS_DIR=/var/lib/asgard-face/photos
+Environment=FACE_WEB_DIR=/opt/asgard-face/web
+EnvironmentFile=-/etc/asgard-crm/face.env
+
+ExecStart=/opt/asgard-face/.venv/bin/python -m uvicorn api.main:app --host 127.0.0.1 --port 3301 --workers 1 --log-level info
+
+Restart=always
+RestartSec=4
+TimeoutStopSec=20
+
+# Изоляция: только свой каталог, без выхода в сеть наружу
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/asgard-face
+MemoryMax=2G
+TasksMax=256
+
+[Install]
+WantedBy=multi-user.target

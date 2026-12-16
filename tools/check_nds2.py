@@ -1,0 +1,18 @@
+import json, sys
+from decimal import Decimal as D
+sys.stdout.reconfigure(encoding="utf-8")
+d = json.load(open(r"C:\Users\Nikita-ASGARD\ASGARD-CRM\tools\_razbor2.json", encoding="utf-8"))
+new_vat = D(d["new_vat"]); new_no = D(d["new_no"])
+old_vat = D("2265956740"); old_no = D("1857341590.16")
+print("НДС 22 %:")
+print(f"  старое: с НДС {old_vat:,.2f}  без {old_no:,.2f}  НДС {old_vat-old_no:,.2f}")
+print(f"  новое:  с НДС {new_vat:,.2f}  без {new_no:,.2f}  НДС {new_vat-new_no:,.2f}")
+print()
+print(f"снижение с НДС:   {old_vat-new_vat:,.2f}")
+print(f"снижение без НДС: {old_no-new_no:,.2f}")
+print()
+print(f"проверка 1 630 000 000 / 1,22 = {D('1630000000')/D('1.22'):,.2f}")
+print(f"проверка new_no × 1,22        = {new_no*D('1.22'):,.2f}")
+print()
+print(f"процент снижения с НДС:   {(old_vat-new_vat)/old_vat*100:.2f} %")
+print(f"процент снижения без НДС: {(old_no-new_no)/old_no*100:.2f} %")

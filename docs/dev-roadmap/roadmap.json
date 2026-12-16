@@ -1,0 +1,881 @@
+{
+  "meta": {
+    "title": "Разработка и внедрение ASGARD CRM",
+    "subtitle": "План директора развития",
+    "start": "2026-10-12",
+    "updated": "2026-10-12",
+    "signers": [
+      { "id": "nikita", "name": "Никита" },
+      { "id": "kostya", "name": "Костя" },
+      { "id": "andrey", "name": "Андрей" }
+    ]
+  },
+  "stages": [
+    {
+      "code": "fin-docs",
+      "title": "Финансы, документы, согласования",
+      "short": "Финансы",
+      "color": "gold",
+      "start": "2026-10-12",
+      "deadline": "2026-11-15",
+      "items": [
+        {
+          "code": "oleg-app",
+          "title": "Приложение Олега Викторовича: счета, касса, оплаты СЗ",
+          "description": "Мобильная версия под удобство и простоту: зашёл — увидел — согласовал. До 15.11 Олег Викторович подтверждает всё в почте; параллельно на десктопе в CRM уже можно подтверждать и согласовывать выплаты.",
+          "owner": "nikita",
+          "deadline": "2026-11-15",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Анализ сценариев согласования: счета, касса, оплаты СЗ", "owner": "nikita", "deadline": "2026-10-16" },
+            { "code": "design", "kind": "design", "title": "Макет мобильного экрана «зашёл — увидел — согласовал»", "owner": "nikita", "deadline": "2026-10-21" },
+            { "code": "approval", "kind": "approval", "title": "Утверждение макета Олегом Викторовичем", "owner": "andrey", "deadline": "2026-10-24" },
+            { "code": "dev", "kind": "dev", "title": "Доработка мобильной версии согласования", "owner": "nikita", "deadline": "2026-11-06" },
+            { "code": "test", "kind": "test", "title": "Тесты под ролью Олега Викторовича", "owner": "kostya", "deadline": "2026-11-11" },
+            { "code": "launch", "kind": "launch", "title": "Работает параллельно с почтой; десктоп подтверждает выплаты", "owner": "nikita", "deadline": "2026-11-15" }
+          ]
+        },
+        {
+          "code": "registry-launch",
+          "title": "Запуск реестра счетов и документов",
+          "description": "Запуск реестра 15.10.2026 + 2 недели тестирования с параллельным ведением Excel.",
+          "owner": "nikita",
+          "deadline": "2026-10-29",
+          "checkpoints": [
+            { "code": "dev", "kind": "dev", "title": "Готовность реестра к запуску", "owner": "nikita", "deadline": "2026-10-15" },
+            { "code": "launch", "kind": "launch", "title": "Запуск 15.10.2026", "owner": "nikita", "deadline": "2026-10-15" },
+            { "code": "test", "kind": "test", "title": "2 недели тестов с параллельным Excel", "owner": "kostya", "deadline": "2026-10-29" },
+            { "code": "approval", "kind": "approval", "title": "Приёмка: Excel можно отключать", "owner": "andrey", "deadline": "2026-10-29" }
+          ]
+        },
+        {
+          "code": "registry-sf-act",
+          "title": "Реестр: кнопка «СФ или акт некорректен» + индикация красным",
+          "description": "Для бухгалтерии — кнопка «СФ или акт некорректен» в реестре документов. Индикация: нет акта сверки — красным, нет СФ — красным.",
+          "owner": "kostya",
+          "deadline": "2026-11-01",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Согласовать с бухгалтерией правила «некорректности»", "owner": "kostya", "deadline": "2026-10-15" },
+            { "code": "design", "kind": "design", "title": "Макет кнопки и красной индикации в реестре", "owner": "kostya", "deadline": "2026-10-18" },
+            { "code": "approval", "kind": "approval", "title": "Утверждение правил бухгалтерией", "owner": "andrey", "deadline": "2026-10-20" },
+            { "code": "dev", "kind": "dev", "title": "Разработка кнопки + статусы «нет акта» / «нет СФ»", "owner": "kostya", "deadline": "2026-10-28" },
+            { "code": "test", "kind": "test", "title": "Тесты: подсветка по отсутствию документов", "owner": "kostya", "deadline": "2026-10-31" },
+            { "code": "launch", "kind": "launch", "title": "В проде", "owner": "nikita", "deadline": "2026-11-01" }
+          ]
+        },
+        {
+          "code": "reconciliation",
+          "title": "Акты сверки: витрина «готов / получен» и сроки",
+          "description": "Где и как видим, что акт сверки готов и получен. Сроки: квартальный — до 10 числа следующего месяца, годовой — до 15 января.",
+          "owner": "kostya",
+          "deadline": "2026-11-01",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Правила статусов акта сверки + напоминания о сроках", "owner": "kostya", "deadline": "2026-10-15" },
+            { "code": "design", "kind": "design", "title": "Макет витрины актов сверки в реестре", "owner": "kostya", "deadline": "2026-10-18" },
+            { "code": "dev", "kind": "dev", "title": "Статусы готов / получен + дедлайны (10 число, 15 января)", "owner": "kostya", "deadline": "2026-10-28" },
+            { "code": "test", "kind": "test", "title": "Тесты сроков и статусов", "owner": "kostya", "deadline": "2026-10-31" },
+            { "code": "launch", "kind": "launch", "title": "В проде", "owner": "nikita", "deadline": "2026-11-01" }
+          ]
+        },
+        {
+          "code": "payment-schedule",
+          "title": "График оплат и переключатели оплаты",
+          "description": "Срок оплаты проставлять обязательно либо галочка «уже оплачена». Переключатель в оплате: СФ или акт; по оплате или по услуге.",
+          "owner": "kostya",
+          "deadline": "2026-11-01",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Правила графика оплат и типов оплат", "owner": "kostya", "deadline": "2026-10-15" },
+            { "code": "design", "kind": "design", "title": "Макет: обязательный срок / «уже оплачена» + переключатели", "owner": "kostya", "deadline": "2026-10-18" },
+            { "code": "dev", "kind": "dev", "title": "Разработка графика и переключателей", "owner": "kostya", "deadline": "2026-10-28" },
+            { "code": "test", "kind": "test", "title": "Тесты переключателей и валидации срока", "owner": "kostya", "deadline": "2026-10-31" },
+            { "code": "launch", "kind": "launch", "title": "В проде", "owner": "nikita", "deadline": "2026-11-01" }
+          ]
+        },
+        {
+          "code": "worker-confirm",
+          "title": "Подтверждение выплаты рабочими",
+          "description": "Рабочие заходят в приложение, видят что им отправили деньги и нажимают «получил». Если не нажали в течение 3 дней — Дима звонит и спрашивает.",
+          "owner": "nikita",
+          "deadline": "2026-11-01",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Сценарий подтверждения + эскалация на 3-й день", "owner": "nikita", "deadline": "2026-10-15" },
+            { "code": "design", "kind": "design", "title": "Макет экрана «деньги отправлены / получил»", "owner": "nikita", "deadline": "2026-10-18" },
+            { "code": "dev", "kind": "dev", "title": "Разработка подтверждения + счётчик 3 дней", "owner": "nikita", "deadline": "2026-10-28" },
+            { "code": "test", "kind": "test", "title": "Тесты: подтверждение, просрочка, список на обзвон", "owner": "kostya", "deadline": "2026-10-31" },
+            { "code": "launch", "kind": "launch", "title": "В проде", "owner": "nikita", "deadline": "2026-11-01" }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "workers",
+      "title": "Рабочие, рейтинг, выплаты",
+      "short": "Рабочие",
+      "color": "blue",
+      "start": "2026-10-12",
+      "deadline": "2026-11-01",
+      "items": [
+        {
+          "code": "rating-filter",
+          "title": "Рейтинг по рабочим: фильтр месяц / год / произвольный период",
+          "description": "Фильтрация рейтинга рабочих по месяцу, году и произвольному периоду.",
+          "owner": "nikita",
+          "deadline": "2026-11-01",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Источники данных рейтинга и правила периода", "owner": "nikita", "deadline": "2026-10-15" },
+            { "code": "design", "kind": "design", "title": "Макет фильтра периода", "owner": "nikita", "deadline": "2026-10-18" },
+            { "code": "dev", "kind": "dev", "title": "Разработка фильтров месяц / год / период", "owner": "nikita", "deadline": "2026-10-28" },
+            { "code": "test", "kind": "test", "title": "Тесты: корректность выборок по периодам", "owner": "kostya", "deadline": "2026-10-31" },
+            { "code": "launch", "kind": "launch", "title": "В проде", "owner": "nikita", "deadline": "2026-11-01" }
+          ]
+        },
+        {
+          "code": "putkov-payouts",
+          "title": "Выплаты рабочим: экран выплат и остатки к выплатам",
+          "description": "Проверить, где Путков будет выплачивать рабочим, на каком экране и как видеть остатки к выплатам. Доделать страницу выплат, обсудить с Димой, получить обратную связь и реализовать.",
+          "owner": "nikita",
+          "deadline": "2026-11-01",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Разбор с Путковым и Димой: экран выплат и остатки", "owner": "nikita", "deadline": "2026-10-15" },
+            { "code": "design", "kind": "design", "title": "Макет страницы выплат с остатками", "owner": "nikita", "deadline": "2026-10-20" },
+            { "code": "approval", "kind": "approval", "title": "Обратная связь от Димы и Путкова получена", "owner": "andrey", "deadline": "2026-10-23" },
+            { "code": "dev", "kind": "dev", "title": "Доработка страницы выплат", "owner": "nikita", "deadline": "2026-10-28" },
+            { "code": "test", "kind": "test", "title": "Тесты: остатки к выплатам и отражение выплат", "owner": "kostya", "deadline": "2026-10-31" },
+            { "code": "launch", "kind": "launch", "title": "В проде", "owner": "nikita", "deadline": "2026-11-01" }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "office-schedule",
+      "title": "График офиса и дашборд",
+      "short": "График офиса",
+      "color": "ok",
+      "start": "2026-10-12",
+      "deadline": "2026-11-01",
+      "items": [
+        {
+          "code": "office-vacation",
+          "title": "График: офисный отпуск",
+          "description": "Добавить в график офисный отпуск.",
+          "owner": "kostya",
+          "deadline": "2026-11-01",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Правила отображения офисного отпуска", "owner": "kostya", "deadline": "2026-10-15" },
+            { "code": "dev", "kind": "dev", "title": "Разработка офисного отпуска в графике", "owner": "kostya", "deadline": "2026-10-27" },
+            { "code": "test", "kind": "test", "title": "Тесты: пересечение отпуска и смен", "owner": "kostya", "deadline": "2026-10-31" },
+            { "code": "launch", "kind": "launch", "title": "В проде", "owner": "nikita", "deadline": "2026-11-01" }
+          ]
+        },
+        {
+          "code": "office-fill",
+          "title": "Обязательное заполнение графика офиса на неделю вперёд",
+          "description": "В понедельник при входе CRM просит заполнить, где человек будет эту неделю. При следующих входах — «подтверждаешь или меняем». Возможность корректировки каждый день. Доработать существующий опрос по офису.",
+          "owner": "kostya",
+          "deadline": "2026-11-01",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Сценарии: понедельник, повторный вход, правка дня", "owner": "kostya", "deadline": "2026-10-15" },
+            { "code": "design", "kind": "design", "title": "Макет доработки существующего опроса", "owner": "kostya", "deadline": "2026-10-18" },
+            { "code": "dev", "kind": "dev", "title": "Понедельник: запрос + ежедневное подтверждение + правка дня", "owner": "kostya", "deadline": "2026-10-28" },
+            { "code": "test", "kind": "test", "title": "Тесты: обязательность, подтверждение, ежедневная правка", "owner": "kostya", "deadline": "2026-10-31" },
+            { "code": "launch", "kind": "launch", "title": "В проде", "owner": "nikita", "deadline": "2026-11-01" }
+          ]
+        },
+        {
+          "code": "roadmap-dashboard",
+          "title": "Дашборд разработки и внедрения: кольца, чек-поинты, онлайн",
+          "description": "Этот самый экран: кольца завершения по этапам, чек-поинты с подписью закрывшего, онлайн-пересчёт, прогресс-бар с дедлайном и диаграмма Ганта.",
+          "owner": "nikita",
+          "deadline": "2026-10-25",
+          "checkpoints": [
+            { "code": "design", "kind": "design", "title": "Макет дашборда: кольца, Гант, чек-лист, модалка подписи", "owner": "nikita", "deadline": "2026-10-18" },
+            { "code": "approval", "kind": "approval", "title": "Утверждение макета директором развития", "owner": "andrey", "deadline": "2026-10-20" },
+            { "code": "dev", "kind": "dev", "title": "Сборка дашборда + API + онлайн-пересчёт", "owner": "nikita", "deadline": "2026-10-23" },
+            { "code": "test", "kind": "test", "title": "Тесты: подпись, пересчёт, адаптив", "owner": "kostya", "deadline": "2026-10-24" },
+            { "code": "launch", "kind": "launch", "title": "Открыт доступ директору развития", "owner": "andrey", "deadline": "2026-10-25" }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "biometry",
+      "title": "Модуль биометрии для рабочих",
+      "short": "Биометрия",
+      "color": "red",
+      "start": "2026-10-12",
+      "deadline": "2026-12-01",
+      "items": [
+        {
+          "code": "geozone",
+          "title": "Геозона из адреса объекта",
+          "description": "sites.address/lat/lng + works.site_id. Геокодинг POST /api/sites/geocode (Nominatim). Переиспользовать карту Leaflet + OSM из ObjectMap: ручная точка, reverse-geocode, круг зоны. Исправить баг: geo_lat/geo_lng/geo_radius против object_lat/object_lng/geo_radius_meters. Привести к единым полям и покрыть тестом. Радиус жёстко ≤100 м.",
+          "owner": "nikita",
+          "start": "2026-10-12",
+          "deadline": "2026-11-15",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Аудит полей геозоны + план унификации", "owner": "nikita", "deadline": "2026-10-17" },
+            { "code": "dev", "kind": "dev", "title": "Единые поля + фикс чтения/записи", "owner": "nikita", "deadline": "2026-10-27" },
+            { "code": "dev2", "kind": "dev", "title": "Карта: ручная точка, reverse-geocode, круг, лимит ≤100 м", "owner": "kostya", "deadline": "2026-11-06" },
+            { "code": "test", "kind": "test", "title": "Тест: единые поля и радиус", "owner": "kostya", "deadline": "2026-11-12" }
+          ]
+        },
+        {
+          "code": "alco",
+          "title": "Алкотестер: ручной + ответственность мастера",
+          "description": "Ручной алкотестер: мастер жмёт «Трезв / Нетрезв», опционально фото рабочего. Дисциплинарная ответственность мастера за ложное подтверждение.",
+          "owner": "kostya",
+          "start": "2026-10-20",
+          "deadline": "2026-11-15",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Сценарий отметки: трезв/нетрезв + фото", "owner": "kostya", "deadline": "2026-10-24" },
+            { "code": "design", "kind": "design", "title": "Макет экрана алкотеста", "owner": "kostya", "deadline": "2026-10-29" },
+            { "code": "dev", "kind": "dev", "title": "Разработка алкотеста + фиксация мастера", "owner": "kostya", "deadline": "2026-11-09" },
+            { "code": "test", "kind": "test", "title": "Тесты: результат, фото, автор отметки", "owner": "kostya", "deadline": "2026-11-13" }
+          ]
+        },
+        {
+          "code": "consent",
+          "title": "Согласие на биометрию: АЭП через SMS",
+          "description": "Переиспользовать SMS-инфраструктуру из field-auth.js. Без подписанного согласия эталон лица не заводить. Согласие версионировать, хранить как доказательство, предусмотреть отзыв.",
+          "owner": "nikita",
+          "start": "2026-10-20",
+          "deadline": "2026-11-15",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Поток АЭП: текст → подпись → SMS-код", "owner": "nikita", "deadline": "2026-10-24" },
+            { "code": "design", "kind": "design", "title": "Макет экрана подписания согласия", "owner": "nikita", "deadline": "2026-10-29" },
+            { "code": "dev", "kind": "dev", "title": "Разработка АЭП + версионирование и отзыв согласия", "owner": "nikita", "deadline": "2026-11-09" },
+            { "code": "test", "kind": "test", "title": "Тесты: без согласия эталон не заводится", "owner": "kostya", "deadline": "2026-11-13" }
+          ]
+        },
+        {
+          "code": "history",
+          "title": "История и логи отметок",
+          "description": "У админа вкладка «История отметок»: карта точек, круги точности, кластеризация, таймлайн, фильтры, экспорт. У РП — подвкладка «История» рядом с «Отметками». РП: подвкладка «Отметки» внутри «Разногласий» (Disputes.jsx), тумблер «Споры рабочих | Отметки | История».",
+          "owner": "kostya",
+          "start": "2026-10-20",
+          "deadline": "2026-11-15",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Состав вкладки истории и фильтров", "owner": "kostya", "deadline": "2026-10-24" },
+            { "code": "design", "kind": "design", "title": "Макет: карта точек, таймлайн, тумблер у РП", "owner": "kostya", "deadline": "2026-10-29" },
+            { "code": "approval", "kind": "approval", "title": "Утверждение состава истории", "owner": "andrey", "deadline": "2026-11-02" },
+            { "code": "dev", "kind": "dev", "title": "Разработка вкладки у админа и подвкладок у РП", "owner": "kostya", "deadline": "2026-11-09" },
+            { "code": "test", "kind": "test", "title": "Тесты: фильтры, карта, экспорт", "owner": "kostya", "deadline": "2026-11-13" }
+          ]
+        },
+        {
+          "code": "renders",
+          "title": "Рендеры и прототипы prototypes/attendance/",
+          "description": "На дизайн-системе CRM: планшет, телефон ≤15 сек, QR-тикет, офлайн-очередь, РП, админ, история с картой, экран подписания согласия, карта геозоны. Интерактивно, с листанием и кликабельными состояниями.",
+          "owner": "nikita",
+          "start": "2026-10-12",
+          "deadline": "2026-11-05",
+          "checkpoints": [
+            { "code": "design", "kind": "design", "title": "Сборка прототипов на дизайн-системе CRM", "owner": "nikita", "deadline": "2026-10-28" },
+            { "code": "dev", "kind": "dev", "title": "Интерактив: листание, кликабельные состояния", "owner": "nikita", "deadline": "2026-11-02" },
+            { "code": "approval", "kind": "approval", "title": "Показ директорам состоялся", "owner": "andrey", "deadline": "2026-11-05" }
+          ]
+        },
+        {
+          "code": "inputs",
+          "title": "Получить входные данные по биометрии",
+          "description": "Текст согласия, реквизиты оператора ПДн, подтверждение радиуса ≤100 м, обязательность карты при отсутствии координат, список админов для разбора очереди.",
+          "owner": "andrey",
+          "start": "2026-10-12",
+          "deadline": "2026-11-01",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Текст согласия и реквизиты оператора ПДн получены", "owner": "andrey", "deadline": "2026-11-01" },
+            { "code": "approval", "kind": "approval", "title": "Подтверждены: радиус ≤100 м, карта, список админов", "owner": "andrey", "deadline": "2026-11-01" }
+          ]
+        },
+        {
+          "code": "docs",
+          "title": "16 документов в docs/attendance-module/ + Obsidian",
+          "description": "Создать 16 документов в docs/attendance-module/ и синхронизировать в Obsidian.",
+          "owner": "nikita",
+          "start": "2026-10-25",
+          "deadline": "2026-11-15",
+          "checkpoints": [
+            { "code": "dev", "kind": "dev", "title": "Создано 16 документов", "owner": "nikita", "deadline": "2026-11-12" },
+            { "code": "test", "kind": "test", "title": "Синхронизировано в Obsidian", "owner": "nikita", "deadline": "2026-11-15" }
+          ]
+        },
+        {
+          "code": "test-module",
+          "title": "Тестирование модуля биометрии",
+          "description": "Тестирование после завершения разработки (до 15.11), перед запуском в Астрахани.",
+          "owner": "kostya",
+          "start": "2026-11-15",
+          "deadline": "2026-11-25",
+          "checkpoints": [
+            { "code": "test", "kind": "test", "title": "Сквозной тест модуля на клоне", "owner": "kostya", "deadline": "2026-11-22" },
+            { "code": "approval", "kind": "approval", "title": "Приёмка модуля директором развития", "owner": "andrey", "deadline": "2026-11-25" }
+          ]
+        },
+        {
+          "code": "launch-astra",
+          "title": "Запуск в г. Астрахань",
+          "description": "Запуск модуля биометрии в г. Астрахань 01.12.2026.",
+          "owner": "andrey",
+          "start": "2026-11-25",
+          "deadline": "2026-12-01",
+          "checkpoints": [
+            { "code": "launch", "kind": "launch", "title": "Запуск в Астрахани", "owner": "andrey", "deadline": "2026-12-01" }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "tablets",
+      "title": "Планшеты и инфраструктура",
+      "short": "Планшеты",
+      "color": "blue",
+      "start": "2026-10-12",
+      "deadline": "2026-11-30",
+      "items": [
+        {
+          "code": "mlsp-vpn",
+          "title": "Планшет МЛСП: Прокси и VPN для обновлений",
+          "description": "Настроить на планшете для МЛСП прокси и VPN для обновления.",
+          "owner": "kostya",
+          "start": "2026-10-12",
+          "deadline": "2026-11-15",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Схема прокси и VPN на планшете", "owner": "kostya", "deadline": "2026-10-20" },
+            { "code": "dev", "kind": "dev", "title": "Настройка прокси и VPN", "owner": "kostya", "deadline": "2026-11-05" },
+            { "code": "test", "kind": "test", "title": "Тест: обновление проходит через прокси/VPN", "owner": "kostya", "deadline": "2026-11-12" },
+            { "code": "launch", "kind": "launch", "title": "Планшет в работе", "owner": "kostya", "deadline": "2026-11-15" }
+          ]
+        },
+        {
+          "code": "offline-notify",
+          "title": "Уведомление при отсутствии интернета более 24 часов",
+          "description": "Если интернета нет более 24 часов и синхронизации не было — уведомлять на планшете.",
+          "owner": "kostya",
+          "start": "2026-11-01",
+          "deadline": "2026-11-30",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Правило: 24 часа без синхронизации → предупреждение", "owner": "kostya", "deadline": "2026-11-08" },
+            { "code": "dev", "kind": "dev", "title": "Разработка уведомления на планшете", "owner": "kostya", "deadline": "2026-11-22" },
+            { "code": "test", "kind": "test", "title": "Тест: срабатывание по таймауту", "owner": "kostya", "deadline": "2026-11-28" }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "comms",
+      "title": "Коммуникации, обратная связь, рейтинг Асгарда",
+      "short": "Коммуникации",
+      "color": "gold",
+      "start": "2026-10-12",
+      "deadline": "2026-11-01",
+      "items": [
+        {
+          "code": "weekly-digest",
+          "title": "Крон: еженедельная рассылка «что добавили и починили»",
+          "description": "Раз в неделю рассылка, что добавилось в CRM, что починили или доработали. Рассылка интересная и интерактивная, понятным языком: что не работало и зачем чинили. Источник данных для ИИ — коммиты с пояснением; ввести шаблон коммита/PR с человеко-понятным описанием.",
+          "owner": "nikita",
+          "start": "2026-10-12",
+          "deadline": "2026-11-01",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Источник данных и шаблон коммита/PR", "owner": "nikita", "deadline": "2026-10-17" },
+            { "code": "design", "kind": "design", "title": "Формат интерактивной рассылки", "owner": "nikita", "deadline": "2026-10-21" },
+            { "code": "approval", "kind": "approval", "title": "Утверждение формата рассылки", "owner": "andrey", "deadline": "2026-10-24" },
+            { "code": "dev", "kind": "dev", "title": "Крон + сборка дайджеста из коммитов", "owner": "nikita", "deadline": "2026-10-28" },
+            { "code": "test", "kind": "test", "title": "Тест: первая рассылка ушла корректно", "owner": "kostya", "deadline": "2026-10-31" },
+            { "code": "launch", "kind": "launch", "title": "Еженедельная рассылка работает", "owner": "nikita", "deadline": "2026-11-01" }
+          ]
+        },
+        {
+          "code": "feedback-book",
+          "title": "Анонимная книга отзывов и предложений",
+          "description": "Создать анонимную базу для пожеланий и недовольств — книга отзывов и предложений.",
+          "owner": "kostya",
+          "start": "2026-10-15",
+          "deadline": "2026-11-01",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Правила анонимности и модерации", "owner": "kostya", "deadline": "2026-10-20" },
+            { "code": "dev", "kind": "dev", "title": "Разработка книги отзывов", "owner": "kostya", "deadline": "2026-10-28" },
+            { "code": "test", "kind": "test", "title": "Тест: анонимность и доставка", "owner": "kostya", "deadline": "2026-10-31" },
+            { "code": "launch", "kind": "launch", "title": "Опубликовано", "owner": "nikita", "deadline": "2026-11-01" }
+          ]
+        },
+        {
+          "code": "asgard-rating",
+          "title": "Опрос «Рейтинг Асгарда»",
+          "description": "Рассылка офисным сотрудникам до 15.10.2026, закрытие и публикация результатов до 20.10.2026.",
+          "owner": "andrey",
+          "start": "2026-10-12",
+          "deadline": "2026-10-20",
+          "checkpoints": [
+            { "code": "launch", "kind": "launch", "title": "Рассылка опроса 15.10.2026", "owner": "andrey", "deadline": "2026-10-15" },
+            { "code": "approval", "kind": "approval", "title": "Закрытие и публикация результатов 20.10.2026", "owner": "andrey", "deadline": "2026-10-20" }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "agents",
+      "title": "Агенты в повседневных задачах",
+      "short": "Агенты",
+      "color": "ok",
+      "start": "2026-10-12",
+      "deadline": "2026-11-30",
+      "items": [
+        {
+          "code": "travel-agents",
+          "title": "Агенты: билеты, цены, маршруты, бронь, контроль посадки",
+          "description": "Внедрение агентов в повседневные задачи: заказы билетов, анализ цен, поиск лучших маршрутов, бронирование и покупка с дальнейшей рассылкой и проверкой, что сотрудник сел на самолёт или поезд. Подгрузка билетов в систему.",
+          "owner": "nikita",
+          "start": "2026-10-12",
+          "deadline": "2026-11-30",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Сценарии: поиск, анализ цен, бронь, контроль посадки", "owner": "nikita", "deadline": "2026-10-22" },
+            { "code": "design", "kind": "design", "title": "Макет: заявка → агент → бронь → уведомления", "owner": "nikita", "deadline": "2026-10-29" },
+            { "code": "approval", "kind": "approval", "title": "Утверждение сценария директором развития", "owner": "andrey", "deadline": "2026-11-05" },
+            { "code": "dev", "kind": "dev", "title": "Разработка агента билетов + подгрузка в систему", "owner": "nikita", "deadline": "2026-11-20" },
+            { "code": "test", "kind": "test", "title": "Тесты: маршруты, цены, контроль посадки", "owner": "kostya", "deadline": "2026-11-27" },
+            { "code": "launch", "kind": "launch", "title": "Пилот на реальной заявке", "owner": "nikita", "deadline": "2026-11-30" }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "audit-crm-docx",
+      "title": "Аудит замечаний по блокам (CRM.docx)",
+      "short": "Аудит замечаний",
+      "color": "red",
+      "start": "2026-10-12",
+      "deadline": "2026-12-31",
+      "items": [
+        {
+          "code": "audit-common",
+          "title": "Общие проблемы интерфейса",
+          "description": "Замечания CRM.docx: 1.1 Названия страниц: показывается «Главная» вместо реального; 1.2 Не видно количества строк, пагинация разнобой; 1.3 Две кнопки поиска внизу слева — убрать дубль",
+          "owner": "kostya",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "r1_1", "kind": "dev", "title": "1.1 Названия страниц: показывается «Главная» вместо реального", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r1_2", "kind": "dev", "title": "1.2 Не видно количества строк, пагинация разнобой", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r1_3", "kind": "dev", "title": "1.3 Две кнопки поиска внизу слева — убрать дубль", "owner": "kostya", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "audit-fin",
+          "title": "Финансы",
+          "description": "Замечания CRM.docx: 2.1 Реестр документов: заголовок перекрывает контент; 2.2 Реестр расходов: кнопка «Применить» без функции; 2.3 Реестр документов: кривое поле поиска; 2.4 Реестр документов: три кнопки «Неполные»; 2.5 Отчёты по выплатам: период не сохраняется, нет мультивыбора",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "r2_1", "kind": "dev", "title": "2.1 Реестр документов: заголовок перекрывает контент", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "r2_2", "kind": "dev", "title": "2.2 Реестр расходов: кнопка «Применить» без функции", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "r2_3", "kind": "dev", "title": "2.3 Реестр документов: кривое поле поиска", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "r2_4", "kind": "dev", "title": "2.4 Реестр документов: три кнопки «Неполные»", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "r2_5", "kind": "dev", "title": "2.5 Отчёты по выплатам: период не сохраняется, нет мультивыбора", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "audit-analytics",
+          "title": "Аналитика",
+          "description": "Замечания CRM.docx: 3.1 Хроники тендерного отдела: нарушена вёрстка; 3.2 Хроники руководителей проектов: нарушена вёрстка; 3.3 Рейтинг рабочих: строки и столбцы не совпадают; 3.4 Аналитика Ярла: нет подсветки активной страницы в меню; 3.5 Заявки пользователей: форма создания ≠ форма редактирования",
+          "owner": "kostya",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "r3_1", "kind": "dev", "title": "3.1 Хроники тендерного отдела: нарушена вёрстка", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r3_2", "kind": "dev", "title": "3.2 Хроники руководителей проектов: нарушена вёрстка", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r3_3", "kind": "dev", "title": "3.3 Рейтинг рабочих: строки и столбцы не совпадают", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r3_4", "kind": "dev", "title": "3.4 Аналитика Ярла: нет подсветки активной страницы в меню", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r3_5", "kind": "dev", "title": "3.5 Заявки пользователей: форма создания ≠ форма редактирования", "owner": "kostya", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "audit-comms",
+          "title": "Коммуникации",
+          "description": "Замечания CRM.docx: 4.1 Уведомления: перегруженный интерфейс (найти причину); 4.2 Аналитика звонков: слишком большой график; 4.3 Совещания: просроченные записи — проверить обработку",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "r4_1", "kind": "dev", "title": "4.1 Уведомления: перегруженный интерфейс (найти причину)", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "r4_2", "kind": "dev", "title": "4.2 Аналитика звонков: слишком большой график", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "r4_3", "kind": "dev", "title": "4.3 Совещания: просроченные записи — проверить обработку", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "audit-tenders",
+          "title": "Тендеры",
+          "description": "Замечания CRM.docx: 5.1 Сага: окно фильтра сворачивается при выборе; 5.2 Сага: период не сохраняется, нет мультивыбора; 5.3 Сага: диалоговое окно не центрируется; 5.4 Карта контрагентов: лишние ИНН; 5.5 Просчёты РП: отображаются тестовые пользователи; 5.6 Просчёты РП: окно по ссылке не центрируется; 5.7 Просчёты РП: сброс прокрутки при переключении вкладок; 5.8 Согласование тендеров: окно не центрируется; 5.9 Канбан: счётчик «Все типы» зависит от текущей вкладки",
+          "owner": "kostya",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "r5_1", "kind": "dev", "title": "5.1 Сага: окно фильтра сворачивается при выборе", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r5_2", "kind": "dev", "title": "5.2 Сага: период не сохраняется, нет мультивыбора", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r5_3", "kind": "dev", "title": "5.3 Сага: диалоговое окно не центрируется", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r5_4", "kind": "dev", "title": "5.4 Карта контрагентов: лишние ИНН", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r5_5", "kind": "dev", "title": "5.5 Просчёты РП: отображаются тестовые пользователи", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r5_6", "kind": "dev", "title": "5.6 Просчёты РП: окно по ссылке не центрируется", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r5_7", "kind": "dev", "title": "5.7 Просчёты РП: сброс прокрутки при переключении вкладок", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r5_8", "kind": "dev", "title": "5.8 Согласование тендеров: окно не центрируется", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r5_9", "kind": "dev", "title": "5.9 Канбан: счётчик «Все типы» зависит от текущей вкладки", "owner": "kostya", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "audit-works",
+          "title": "Работы",
+          "description": "Замечания CRM.docx: 6.1 Мой канбан: не работает вёрстка доски",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "r6_1", "kind": "dev", "title": "6.1 Мой канбан: не работает вёрстка доски", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "audit-resources",
+          "title": "Ресурсы",
+          "description": "Замечания CRM.docx: 7.1 ТКП: контрольная проверка (больше не воспроизводится); 7.2 Заявки на пропуск: тестовые заявки и объекты; 7.3 Закупки / Мои заявки: тестовые записи; 7.4 Склад: бесконечная загрузка окон «Заявки»/«Моё оборудование»; 7.5 Склад: неудобное расположение полей фильтров; 7.6 Склад → Операции: «Массовая приёмка» видна не полностью",
+          "owner": "kostya",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "r7_1", "kind": "dev", "title": "7.1 ТКП: контрольная проверка (больше не воспроизводится)", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r7_2", "kind": "dev", "title": "7.2 Заявки на пропуск: тестовые заявки и объекты", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r7_3", "kind": "dev", "title": "7.3 Закупки / Мои заявки: тестовые записи", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r7_4", "kind": "dev", "title": "7.4 Склад: бесконечная загрузка окон «Заявки»/«Моё оборудование»", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r7_5", "kind": "dev", "title": "7.5 Склад: неудобное расположение полей фильтров", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "r7_6", "kind": "dev", "title": "7.6 Склад → Операции: «Массовая приёмка» видна не полностью", "owner": "kostya", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "audit-staff",
+          "title": "Персонал",
+          "description": "Замечания CRM.docx: 8.1 Дружина: кнопка «Найти» не выполняет действие; 8.2 Разрешения и допуски: фильтр не применяется сразу; 8.3 Заявки на оформление: тестовые записи; 8.4 Табель: шапка перекрывает содержимое таблицы",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "r8_1", "kind": "dev", "title": "8.1 Дружина: кнопка «Найти» не выполняет действие", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "r8_2", "kind": "dev", "title": "8.2 Разрешения и допуски: фильтр не применяется сразу", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "r8_3", "kind": "dev", "title": "8.3 Заявки на оформление: тестовые записи", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "r8_4", "kind": "dev", "title": "8.4 Табель: шапка перекрывает содержимое таблицы", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        }
+      ]
+    }
+,
+    {
+      "code": "mimir-agent",
+      "title": "Доработка Мимира",
+      "short": "Мимир",
+      "color": "gold",
+      "start": "2026-10-12",
+      "deadline": "2026-12-31",
+      "items": [
+        {
+          "code": "mimir-acl-matrix",
+          "title": "Матрица прав ai-scope (ДО кода)",
+          "description": "Превращение Мимира в permission-first агента CRM + лимит 5000 ₽/мес на сотрудника с кольцом в аватаре. Сейчас ассистент read-only и без прав-фильтра в части инструментов; ведущая работа — вынести предикаты доступа в единый ai-scope и закрыть text-to-SQL. НДС в агенте считается 22 %. Лимит — предварительная проверка: начатый запрос доводим, следующий блокируем. Зафиксировать матрицу «сущность → owner-колонки → WHERE → bypass → маскируемые поля» документом до кода.",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Матрица прав зафиксирована", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "mimir-ai-scope",
+          "title": "Сервис ai-scope + тесты",
+          "description": "Превращение Мимира в permission-first агента CRM + лимит 5000 ₽/мес на сотрудника с кольцом в аватаре. Сейчас ассистент read-only и без прав-фильтра в части инструментов; ведущая работа — вынести предикаты доступа в единый ai-scope и закрыть text-to-SQL. НДС в агенте считается 22 %. Лимит — предварительная проверка: начатый запрос доводим, следующий блокируем. src/lib/ai-scope.js: scopeFilter / maskRow / canAccessObject / subordinateIds / neutralRefusal + тест матрицы роль×сущность.",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "dev", "kind": "dev", "title": "Сервис готов", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "test", "kind": "test", "title": "Тесты зелёные", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "mimir-read-scope",
+          "title": "Read-скоуп + закрытие text-to-SQL",
+          "description": "Превращение Мимира в permission-first агента CRM + лимит 5000 ₽/мес на сотрудника с кольцом в аватаре. Сейчас ассистент read-only и без прав-фильтра в части инструментов; ведущая работа — вынести предикаты доступа в единый ai-scope и закрыть text-to-SQL. НДС в агенте считается 22 %. Лимит — предварительная проверка: начатый запрос доводим, следующий блокируем. Протянуть user в mimir-data/mimir-agent, закрыть произвольный SQL через whitelisted views; численный тест утечки через агрегаты.",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "dev", "kind": "dev", "title": "Read-скоуп внедрён", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "test", "kind": "test", "title": "Утечек нет", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "mimir-quota",
+          "title": "Лимиты 5000 ₽/мес + кольцо",
+          "description": "Превращение Мимира в permission-first агента CRM + лимит 5000 ₽/мес на сотрудника с кольцом в аватаре. Сейчас ассистент read-only и без прав-фильтра в части инструментов; ведущая работа — вынести предикаты доступа в единый ai-scope и закрыть text-to-SQL. НДС в агенте считается 22 %. Лимит — предварительная проверка: начатый запрос доводим, следующий блокируем. Миграция (cost_rub/source/run_id, mimir_user_limits), сервис mimir-quota, проводка assertQuota до writeHead, GET /usage/me, кольцо в аватаре (×4 поверхности).",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "dev", "kind": "dev", "title": "Лимит + кольцо работают", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "test", "kind": "test", "title": "402 до стрима, кольцо 0/74/75/99/100%", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "mimir-killswitch",
+          "title": "Kill-switch ИИ + флаг пилота",
+          "description": "Превращение Мимира в permission-first агента CRM + лимит 5000 ₽/мес на сотрудника с кольцом в аватаре. Сейчас ассистент read-only и без прав-фильтра в части инструментов; ведущая работа — вынести предикаты доступа в единый ai-scope и закрыть text-to-SQL. НДС в агенте считается 22 %. Лимит — предварительная проверка: начатый запрос доводим, следующий блокируем. Глобально/роль/per-user + env-аварийка; эндпоинт GET/PUT /admin/killswitch; флаг MIMIR_AGENT_MIGRATION + pilot_departments.",
+          "owner": "kostya",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "dev", "kind": "dev", "title": "Выключается без деплоя", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "test", "kind": "test", "title": "Нейтральный отказ проверен", "owner": "kostya", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "mimir-validator",
+          "title": "Валидатор расчётов (НДС 22 %)",
+          "description": "Превращение Мимира в permission-first агента CRM + лимит 5000 ₽/мес на сотрудника с кольцом в аватаре. Сейчас ассистент read-only и без прав-фильтра в части инструментов; ведущая работа — вынести предикаты доступа в единый ai-scope и закрыть text-to-SQL. НДС в агенте считается 22 %. Лимит — предварительная проверка: начатый запрос доводим, следующий блокируем. Сверка ФОТ/налогов/накладных с серверной тарифной сеткой ДО write-инструментов; при расхождении документ не создаётся.",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "dev", "kind": "dev", "title": "Валидатор готов", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "test", "kind": "test", "title": "НДС 22 % сверен", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "mimir-write-hitl",
+          "title": "Write-инструменты + HITL",
+          "description": "Превращение Мимира в permission-first агента CRM + лимит 5000 ₽/мес на сотрудника с кольцом в аватаре. Сейчас ассистент read-only и без прав-фильтра в части инструментов; ведущая работа — вынести предикаты доступа в единый ai-scope и закрыть text-to-SQL. НДС в агенте считается 22 %. Лимит — предварительная проверка: начатый запрос доводим, следующий блокируем. Реестр write-tools (ТКП, просчёт → tender_rp_reviews, чек-лист, сотрудник, задача, отправка документа) через доменные роуты; критичные — всегда через подтверждение; idempotency_key обязателен.",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "dev", "kind": "dev", "title": "Write-tools готовы", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "test", "kind": "test", "title": "Дубли/квота/права проверены", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "mimir-inject-audit",
+          "title": "Защита от инъекций + аудит + приёмка",
+          "description": "Превращение Мимира в permission-first агента CRM + лимит 5000 ₽/мес на сотрудника с кольцом в аватаре. Сейчас ассистент read-only и без прав-фильтра в части инструментов; ведущая работа — вынести предикаты доступа в единый ai-scope и закрыть text-to-SQL. НДС в агенте считается 22 %. Лимит — предварительная проверка: начатый запрос доводим, следующий блокируем. Данные ≠ инструкции, whitelisted tools; каждый tool-вызов → writeAudit, retention ≥ 1 года; 15 сценариев приёмки на клоне.",
+          "owner": "kostya",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "dev", "kind": "dev", "title": "Защита + аудит внедрены", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "test", "kind": "test", "title": "4 теста инъекции пройдены", "owner": "kostya", "deadline": "2026-12-31" },
+            { "code": "launch", "kind": "launch", "title": "Пилот на отделе", "owner": "kostya", "deadline": "2026-12-31" }
+          ]
+        }
+      ]
+    }
+,
+    {
+      "code": "huginn",
+      "title": "Хугинн: редизайн и жесты",
+      "short": "Хугинн",
+      "color": "blue",
+      "start": "2026-11-01",
+      "deadline": "2026-12-01",
+      "items": [
+        {
+          "code": "huginn-visual",
+          "title": "Визуальный редизайн и сетка",
+          "description": "Палитра (17212B / 232E3C / 2F3B4A / 2AABEE→229ED9), 8pt-сетка, типографика Inter 17/16/13, CSS-переменные. Экраны: список чатов, чат (пузыри, время, бейдж вместо красного AI), настройки (единые иконки вместо Material Icons), «Пригласить» и «История» (поля, кнопки, сегментированный контрол, Drop Zone).",
+          "owner": "nikita",
+          "deadline": "2026-12-01",
+          "checkpoints": [
+            { "code": "design", "kind": "analysis", "title": "Спек редизайна + CSS-переменные", "owner": "nikita", "deadline": "2026-12-01" },
+            { "code": "dev", "kind": "dev", "title": "Редизайн экранов внедрён", "owner": "nikita", "deadline": "2026-12-01" },
+            { "code": "test", "kind": "test", "title": "Контраст и 8pt-сетка проверены", "owner": "nikita", "deadline": "2026-12-01" }
+          ]
+        },
+        {
+          "code": "huginn-geometry",
+          "title": "Геометрия, Edge-to-Edge, Safe Area",
+          "description": "Убрать хардкод-отступы сверху/снизу; WindowInsets / Safe Area; динамический padding-bottom = тап-бар + 8dp; поле ввода прижато к клавиатуре/тап-бару, убрать пустоты 100px.",
+          "owner": "nikita",
+          "deadline": "2026-12-01",
+          "checkpoints": [
+            { "code": "dev", "kind": "dev", "title": "Отступы стали динамическими", "owner": "nikita", "deadline": "2026-12-01" },
+            { "code": "test", "kind": "test", "title": "На разных устройствах не «плывёт»", "owner": "nikita", "deadline": "2026-12-01" }
+          ]
+        },
+        {
+          "code": "huginn-motion",
+          "title": "Микроанимации и интерактив",
+          "description": "Ripple, transition 0.2s на кнопках, подсветка полей на фокусе, слайд «бегунка» сегментированного контрола, плавное появление клавиатуры, градиентные аватары и кольца историй.",
+          "owner": "nikita",
+          "deadline": "2026-12-01",
+          "checkpoints": [
+            { "code": "dev", "kind": "design", "title": "Анимации и градиентные аватары", "owner": "nikita", "deadline": "2026-12-01" },
+            { "code": "test", "kind": "test", "title": "Анимации плавные, без рывков", "owner": "nikita", "deadline": "2026-12-01" }
+          ]
+        },
+        {
+          "code": "huginn-stories",
+          "title": "Скрытие кружочков историй (Telegram-12.4)",
+          "description": "Новая механика: панель историй скрыта по умолчанию, не занимает места; при скролле вниз плавно уезжает вверх, при потягивании снизу вверх — вытягивается обратно. Анимация связана с позицией скролла + пружинистый overscroll.",
+          "owner": "nikita",
+          "deadline": "2026-12-01",
+          "checkpoints": [
+            { "code": "dev", "kind": "dev", "title": "Скрытие/возврат привязаны к скроллу", "owner": "nikita", "deadline": "2026-12-01" },
+            { "code": "test", "kind": "test", "title": "Пружинистый overscroll работает", "owner": "nikita", "deadline": "2026-12-01" }
+          ]
+        },
+        {
+          "code": "huginn-gestures",
+          "title": "Жесты, скролл, свайпы",
+          "description": "Инерционный скролл + отскок; свайпы в списке чатов (архив, mute, pin, удаление, прочитано); свайп-ответ на сообщение; Peeking (подглядывание); PiP для видео.",
+          "owner": "nikita",
+          "deadline": "2026-12-01",
+          "checkpoints": [
+            { "code": "dev", "kind": "dev", "title": "Свайпы и пеекинг работают", "owner": "nikita", "deadline": "2026-12-01" },
+            { "code": "test", "kind": "test", "title": "Жесты без ложных срабатываний", "owner": "nikita", "deadline": "2026-12-01" }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "procurement-ai",
+      "title": "Закупки: ИИ-агент и тендерная модель",
+      "short": "Закупки",
+      "color": "gold",
+      "start": "2026-10-13",
+      "deadline": "2026-12-31",
+      "items": [
+        {
+          "code": "proc-agent",
+          "title": "ИИ-агент закупок: от заявки до полуготового решения",
+          "description": "Заявка уходит закупщику; на пути ИИ-агент оценивает потребность, сопоставляет с номенклатурой и приводит заявку в полуготовности: конкретные поставщики, цены, план отправки.",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Сценарий и источники данных", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "design", "kind": "design", "title": "Макет полуготовой заявки", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "approval", "kind": "approval", "title": "Утверждение сценария директором развития", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "dev", "kind": "dev", "title": "Агент сопоставляет и готовит заявку", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "test", "kind": "test", "title": "Тесты: номенклатура, сопоставление, цены", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "proc-nomenclature",
+          "title": "Номенклатура и сопоставление",
+          "description": "Единый справочник номенклатуры; ИИ находит аналоги и непонятные позиции, помечает неоднозначные для уточнения закупщиком.",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "dev", "kind": "dev", "title": "Сопоставление с номенклатурой", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "test", "kind": "test", "title": "Тесты на аналоги и неоднозначные позиции", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "proc-small",
+          "title": "Мелкие закупки: готовые площадки",
+          "description": "По мелкой продукции — предложения с конкретных площадок: Все Инструменты, Озон, ВБ и др. — ссылка, цена, срок. Закупщик выбирает в один клик.",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "dev", "kind": "dev", "title": "Подбор площадок и цен", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "test", "kind": "test", "title": "Тесты: подбор по позиции", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "proc-tender",
+          "title": "Крупные поставки: тендерная модель",
+          "description": "Для крупных партий — встроенная в закупки тендерная модель: заявка как запрос предложений с конкретными условиями поставки, сравнение коммерческих предложений, выбор.",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "dev", "kind": "dev", "title": "Тендерный контур в закупках", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "test", "kind": "test", "title": "Тесты: ЗП, сравнение, выбор", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "proc-offer",
+          "title": "Готовое план-предложение закупщику",
+          "description": "Заявка приходит с готовым решением: что, кому, как и по какой цене заказать, куда отправить, какие сроки. Закупщик подтверждает.",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "dev", "kind": "dev", "title": "Сборка план-предложения", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "test", "kind": "test", "title": "План полный и понятный", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "proc-control",
+          "title": "Контроль, аудит, сквозной тест",
+          "description": "Полный путь: заявка → ИИ-оценка → номенклатура → площадки/тендер → полуготовая заявка → подтверждение закупщика. Аудит каждого шага.",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "test", "kind": "test", "title": "Сквозной тест зелёный", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "launch", "kind": "launch", "title": "Пилот на реальной заявке", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        }
+      ]
+    }
+,
+    {
+      "code": "worker-offer",
+      "title": "Оферта для рабочих: трудоустройство",
+      "short": "Оферта",
+      "color": "ok",
+      "start": "2026-10-19",
+      "deadline": "2026-12-31",
+      "items": [
+        {
+          "code": "offer-base",
+          "title": "Единая оферта трудоустройства (правила Асгарда)",
+          "description": "Базовый текст оферты по трудоустройству: условия работы, оплата, правила Асгарда, штрафы и ответственность, порядок приёма/расторжения. Версионирование текста: каждому рабочему подписывается конкретная версия, изменение текста требует повторного ознакомления.",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Сбор условий, правил и штрафов с юристом/РП", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "design", "kind": "design", "title": "Структура и версионирование текста", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "approval", "kind": "approval", "title": "Утверждение юристом и директором", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "dev", "kind": "dev", "title": "Раздел с версиями и историей ознакомления", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "test", "kind": "test", "title": "Проверка версий и переознакомления", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "offer-acceptance",
+          "title": "Подписание оферты рабочим (АЭП)",
+          "description": "Рабочий при трудоустройстве подписывает оферту через приложение (читает текст → «Подписать» → SMS-код). Переиспользуется SMS-инфраструктура field-auth.js (как в биометрии). Без подписанной оферты — не оформлять на объект. Подписанный документ хранится как доказательство.",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Поток АЭП: текст → подпись → SMS", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "design", "kind": "design", "title": "Макет экрана подписания", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "dev", "kind": "dev", "title": "Разработка АЭП + хранение доказательства", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "test", "kind": "test", "title": "Тесты: без подписи сотрудник не оформляется", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "offer-project",
+          "title": "Отдельный лист согласования под каждый проект (мини-оферта)",
+          "description": "Под каждый проект/объект формируется свой лист согласования — мини-оферта с условиями именно этого объекта: ставка, график, питание/проживание, переезд, особые условия. Создаётся из карточки объекта, согласуется РП и рабочим, связана с составом бригады.",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Состав полей мини-оферты по объекту", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "design", "kind": "design", "title": "Связь с карточкой объекта и бригадой", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "dev", "kind": "dev", "title": "Генерация листа согласования", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "test", "kind": "test", "title": "Тесты: лист на каждый проект", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "offer-penalties",
+          "title": "Правила и штрафы: автоматизация учёта",
+          "description": "Правила Асгарда и штрафы связать с фактами из CRM: невыход на объект, опоздание, нарушение ПБ/допусков, пренебрежение биометрией/геозоной. Штраф начисляется по правилу автоматически, виден рабочему в приложении, оспаривается через «Разногласия».",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "analysis", "kind": "analysis", "title": "Перечень нарушений и размеров штрафов", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "approval", "kind": "approval", "title": "Утверждение шкалы штрафов", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "dev", "kind": "dev", "title": "Автоматическое начисление + оспаривание", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "test", "kind": "test", "title": "Тесты: штраф и его отмена", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        },
+        {
+          "code": "offer-archive",
+          "title": "Хранение, история и выгрузка оферт",
+          "description": "Все подписанные оферты и мини-оферты — в едином реестре с историей версий, статусами (действует/отозвана/истёк) и выгрузкой PDF/DOCX для юриста. У админа — фильтры и экспорт, у рабочего — своя оферта в приложении.",
+          "owner": "nikita",
+          "deadline": "2026-12-31",
+          "checkpoints": [
+            { "code": "dev", "kind": "dev", "title": "Реестр оферт со статусами", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "dev2", "kind": "dev", "title": "Выгрузка PDF/DOCX + фильтры", "owner": "nikita", "deadline": "2026-12-31" },
+            { "code": "test", "kind": "test", "title": "Тесты: статусы и выгрузка", "owner": "nikita", "deadline": "2026-12-31" }
+          ]
+        }
+      ]
+    }
+  ]
+}

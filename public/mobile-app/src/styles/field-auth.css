@@ -1,0 +1,350 @@
+/* ═══════════════════════════════════════════════════════════════
+   ASGARD Field Auth (Фаза 4) — на дизайн-токенах.
+   Было: палитра --fa-*, Cinzel, звёзды, руны, gold-градиенты.
+   Стало: токены темы (работает и в тёмной, и в светлой), без декора-шума.
+   Имена классов сохранены — JSX экранов входа не меняется.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ─── Каркас экрана входа ─────────────────────────────────────── */
+.fa-welcome,
+.fa-login {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg-primary);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  font-family: inherit;
+}
+.fa-welcome {
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--safe-top) + 32px) 24px calc(var(--safe-bottom) + 32px);
+}
+.fa-login { padding: 0 24px; }
+
+/* Мягкое свечение фона — один слой, без звёздного поля */
+.fa-welcome::before,
+.fa-login::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(70% 45% at 50% 0%, color-mix(in oklab, var(--acc) 16%, transparent), transparent 70%),
+    radial-gradient(60% 40% at 50% 100%, color-mix(in oklab, var(--gold) 10%, transparent), transparent 72%);
+}
+
+/* Звёзды/руны выключены (старая система). Если разметка осталась — прячем. */
+.fa-stars,
+.fa-star,
+.fa-rune { display: none !important; }
+
+/* ─── Логотип ─────────────────────────────────────────────────── */
+.fa-logo {
+  position: relative;
+  z-index: 1;
+  filter: drop-shadow(0 8px 24px color-mix(in oklab, var(--acc) 35%, transparent));
+  animation: none;
+}
+@keyframes fa-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.02); }
+}
+
+/* ─── Контент ─────────────────────────────────────────────────── */
+.fa-welcome-content {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity .5s var(--ease-smooth-out), transform .5s var(--ease-smooth-out);
+}
+.fa-welcome-content.fa-visible { opacity: 1; transform: none; }
+
+.fa-title {
+  font-family: inherit;
+  font-size: 34px;
+  font-weight: 850;
+  color: var(--text-primary);
+  letter-spacing: -.02em;
+  margin: 16px 0 4px;
+}
+.fa-subtitle {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gold);
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  margin: 0 0 26px;
+}
+.fa-quote {
+  font-style: italic;
+  font-size: 14.5px;
+  color: var(--text-secondary);
+  max-width: 280px;
+  margin: 0 auto;
+  line-height: 1.6;
+  min-height: 52px;
+}
+.fa-cursor { animation: none; color: var(--acc); font-style: normal; }
+@keyframes fa-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+.fa-welcome-bottom {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 330px;
+  margin-top: 32px;
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity .45s var(--ease-smooth-out), transform .45s var(--ease-smooth-out);
+}
+.fa-welcome-bottom.fa-visible { opacity: 1; transform: none; }
+
+/* ─── Кнопка (физическая «клавиша», как в дизайн-системе) ─────── */
+.fa-btn-gold {
+  width: 100%;
+  min-height: 54px;
+  padding: 0 22px;
+  border: none;
+  border-radius: var(--btn-r);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 850;
+  color: #fff;
+  background: linear-gradient(in oklab 150deg, var(--blue-fill), var(--acc-deep));
+  box-shadow:
+    0 5px 0 color-mix(in oklab, var(--acc-deep) 70%, #000),
+    0 12px 22px -6px color-mix(in oklab, var(--blue-fill) 55%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, .5);
+  transition: transform .08s ease, box-shadow .08s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.fa-btn-gold:active {
+  transform: translateY(4px);
+  box-shadow:
+    0 1px 0 color-mix(in oklab, var(--acc-deep) 70%, #000),
+    0 4px 10px -4px color-mix(in oklab, var(--blue-fill) 55%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, .4);
+}
+.fa-btn-gold:disabled { opacity: .45; box-shadow: none; transform: none; cursor: default; }
+
+.fa-footer {
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  margin-top: 18px;
+}
+
+/* ─── Шапка экрана входа ─────────────────────────────────────── */
+.fa-login-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(var(--safe-top) + 10px) 0 10px;
+  position: relative;
+  z-index: 1;
+}
+.fa-back-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -10px;
+  background: none;
+  border: none;
+  border-radius: 999px;
+  color: var(--text-primary);
+  font-size: 22px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.fa-back-btn:active { background: color-mix(in oklab, var(--text-tertiary) 18%, transparent); }
+.fa-mini-logo {
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--gold);
+  letter-spacing: .16em;
+}
+
+.fa-login-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 1;
+  padding-bottom: calc(var(--safe-bottom) + 40px);
+}
+.fa-heading {
+  font-family: inherit;
+  font-size: 24px;
+  font-weight: 850;
+  color: var(--text-primary);
+  letter-spacing: -.02em;
+  text-align: center;
+  margin: 0 0 8px;
+  line-height: 1.25;
+}
+.fa-desc {
+  font-size: 14px;
+  color: var(--text-secondary);
+  text-align: center;
+  margin: 0 0 28px;
+}
+
+/* ─── Поле телефона ──────────────────────────────────────────── */
+.fa-phone-wrap { width: 100%; max-width: 330px; position: relative; }
+.fa-phone-prefix {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 18px;
+  font-weight: 750;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+.fa-phone-input {
+  width: 100%;
+  min-height: 56px;
+  padding: 0 16px 0 48px;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-norse);
+  border-radius: 14px;
+  color: var(--text-primary);
+  font-size: 18px;
+  font-family: inherit;
+  letter-spacing: .04em;
+  outline: none;
+  transition: border-color .2s ease, box-shadow .2s ease;
+  -webkit-appearance: none;
+}
+.fa-phone-input:focus {
+  border-color: var(--on-soft-blue);
+  box-shadow: 0 0 0 3px var(--soft-blue);
+}
+.fa-phone-input::placeholder { color: var(--text-tertiary); }
+
+/* ─── OTP ────────────────────────────────────────────────────── */
+.fa-otp-wrap { display: flex; gap: 10px; justify-content: center; margin-bottom: 22px; }
+.fa-otp-box {
+  width: 56px;
+  height: 56px;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-norse);
+  border-radius: 14px;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 24px;
+  font-weight: 800;
+  text-align: center;
+  outline: none;
+  transition: border-color .2s ease, box-shadow .2s ease;
+  -webkit-appearance: none;
+}
+.fa-otp-box:focus {
+  border-color: var(--on-soft-blue);
+  box-shadow: 0 0 0 3px var(--soft-blue);
+}
+.fa-otp-box.fa-otp-success {
+  border-color: var(--ok);
+  background: color-mix(in oklab, var(--ok) 12%, var(--bg-surface));
+}
+
+/* ─── Таймер ─────────────────────────────────────────────────── */
+.fa-countdown { font-size: 13px; color: var(--text-tertiary); text-align: center; }
+.fa-countdown-link {
+  color: var(--acc);
+  cursor: pointer;
+  background: none;
+  border: none;
+  font: inherit;
+  padding: 0;
+}
+
+/* ─── Успех ──────────────────────────────────────────────────── */
+.fa-success-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--bg-primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  animation: fa-fade-in .3s ease;
+}
+@keyframes fa-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.fa-success-rune {
+  font-size: 0;
+  width: 72px;
+  height: 72px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--soft-ok);
+  color: var(--on-soft-ok);
+  animation: fa-pop .5s var(--ease-spring) both;
+}
+@keyframes fa-pop {
+  0% { transform: scale(.4); opacity: 0; }
+  62% { transform: scale(1.12); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.fa-success-text {
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 850;
+  color: var(--text-primary);
+  margin-top: 16px;
+  animation: fa-fade-up .45s ease .2s both;
+}
+@keyframes fa-fade-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.fa-success-name {
+  font-size: 14px;
+  color: var(--text-secondary);
+  margin-top: 6px;
+  animation: fa-fade-up .45s ease .35s both;
+}
+
+/* ─── Загрузка / ошибка ──────────────────────────────────────── */
+.fa-loading-text {
+  font-size: 13px;
+  color: var(--text-tertiary);
+  text-align: center;
+  margin-top: 12px;
+  animation: none;
+}
+.fa-error {
+  color: var(--danger-ink);
+  font-size: 13.5px;
+  text-align: center;
+  margin-top: 12px;
+  animation: fa-shake .35s ease;
+}
+@keyframes fa-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+
+.fa-slide-in { animation: fa-slide-in .28s ease; }
+@keyframes fa-slide-in {
+  from { opacity: 0; transform: translateX(32px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fa-logo, .fa-cursor, .fa-loading-text { animation: none; }
+}

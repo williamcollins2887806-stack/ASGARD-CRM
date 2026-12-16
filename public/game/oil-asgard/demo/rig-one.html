@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Тир — крупный план</title>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b1a26; }
+    canvas { display: block; width: 100vw; height: 100dvh; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <script type="module">
+    import { drawRigVector, RIG_ART_BOUNDS, RIG_ART_SIZE } from '../js/render/rigVector.js';
+    import { step, DEFAULT_GEOM } from '../js/core/kinematics.js';
+
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const q = new URLSearchParams(location.search);
+    const tier = Math.max(1, Math.min(6, Number(q.get('tier') || 1)));
+    const thetaFixed = Number(q.get('theta') || 0.35);
+    let dpr = Math.min(2, window.devicePixelRatio || 1);
+
+    function resize() {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      const r = canvas.getBoundingClientRect();
+      canvas.width = Math.round(r.width * dpr);
+      canvas.height = Math.round(r.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    const st = step(thetaFixed, null, DEFAULT_GEOM);
+
+    function draw() {
+      const W = canvas.clientWidth;
+      const H = canvas.clientHeight;
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, '#08243d');
+      g.addColorStop(0.6, '#144f74');
+      g.addColorStop(1, '#2f7d92');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+
+      const pad = 10;
+      const scale = Math.min((W - pad * 2) / RIG_ART_SIZE.w, (H - pad * 2) / RIG_ART_SIZE.h);
+
+      ctx.save();
+      ctx.translate(
+        W / 2 - ((RIG_ART_BOUNDS.left + RIG_ART_BOUNDS.right) / 2) * scale,
+        H - pad - RIG_ART_BOUNDS.bottom * scale,
+      );
+      ctx.scale(scale, scale);
+      drawRigVector(ctx, { tier, phi: st.phi, theta: thetaFixed, active: false });
+      ctx.restore();
+
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(0, 0, 190, 32);
+      ctx.fillStyle = '#FFD873';
+      ctx.font = '900 17px Nunito, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`Ступень ${tier}`, 12, 17);
+    }
+
+    draw();
+    window.__rigLab = true;
+  </script>
+</body>
+</html>

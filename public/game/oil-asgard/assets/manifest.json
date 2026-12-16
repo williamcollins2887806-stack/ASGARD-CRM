@@ -1,0 +1,498 @@
+{
+  "version": 1,
+  "game": "asgard-oil",
+  "updated_at": "2026-12-03T06:33:21.000Z",
+  "judge_min": 68,
+  "assets": [
+    {
+      "key": "icons/icon-boost-hands",
+      "party": "world",
+      "file": "icons/icon-boost-hands.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T09:27:52.984Z",
+      "sha256": "f11837048adc936d",
+      "cost": 7.31
+    },
+    {
+      "key": "icons/icon-boost-lucky",
+      "party": "world",
+      "file": "icons/icon-boost-lucky.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T09:27:24.041Z",
+      "sha256": "248ee33d72ab5379",
+      "cost": 7.33
+    },
+    {
+      "key": "icons/icon-boost-rush",
+      "party": "world",
+      "file": "icons/icon-boost-rush.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T09:26:25.124Z",
+      "sha256": "8274ba1c30f511b9",
+      "cost": 7.3
+    },
+    {
+      "key": "icons/icon-loc-fjord",
+      "party": "world",
+      "file": "icons/icon-loc-fjord.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T09:29:48.298Z",
+      "sha256": "049b58ad45b8413e",
+      "cost": 7.27
+    },
+    {
+      "key": "icons/icon-loc-forge",
+      "party": "world",
+      "file": "icons/icon-loc-forge.webp",
+      "score": 92,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T13:21:47.541Z",
+      "sha256": "a68ac39b33e28a7e",
+      "cost": 7.29
+    },
+    {
+      "key": "icons/icon-loc-hel",
+      "party": "world",
+      "file": "icons/icon-loc-hel.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T09:32:33.441Z",
+      "sha256": "944cf0ca043f1b45",
+      "cost": 7.33
+    },
+    {
+      "key": "icons/icon-loc-hills",
+      "party": "world",
+      "file": "icons/icon-loc-hills.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T09:32:06.103Z",
+      "sha256": "bf1ce42f10fd43b5",
+      "cost": 7.31
+    },
+    {
+      "key": "icons/icon-loc-yard",
+      "party": "world",
+      "file": "icons/icon-loc-yard.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T09:29:15.692Z",
+      "sha256": "1912863fa5dbb98b",
+      "cost": 7.3
+    },
+    {
+      "key": "icons/icon-push",
+      "party": "world",
+      "file": "icons/icon-push.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T09:28:30.382Z",
+      "sha256": "bc29eadec7ec22bf",
+      "cost": 7.34
+    },
+    {
+      "key": "icons/icon-rune-field",
+      "party": "world",
+      "file": "icons/icon-rune-field.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T09:25:41.382Z",
+      "sha256": "d26d74b4a0129e1c",
+      "cost": 7.26
+    },
+    {
+      "key": "icons/icon-rune-game",
+      "party": "world",
+      "file": "icons/icon-rune-game.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T09:24:55.644Z",
+      "sha256": "d87f2a109678e466",
+      "cost": 7.27
+    },
+    {
+      "key": "people/brigadier-back-idle",
+      "party": "people",
+      "file": "people/brigadier-back-idle.webp",
+      "score": 72,
+      "attempt": 1,
+      "accepdedAt": "2026-11-26T18:04:28.488Z",
+      "sha256": "86a46f6dbe136cc1",
+      "cost": 15.14
+    },
+    {
+      "key": "people/brigadier-back-pull",
+      "party": "people",
+      "file": "people/brigadier-back-pull.webp",
+      "score": 72,
+      "attempt": 1,
+      "accepdedAt": "2026-11-26T18:08:55.892Z",
+      "sha256": "26432fa188c8271e",
+      "cost": 15.2
+    },
+    {
+      "key": "people/brigadier-back-shout",
+      "party": "people",
+      "file": "people/brigadier-back-shout.webp",
+      "score": 72,
+      "attempt": 1,
+      "accepdedAt": "2026-11-26T18:07:05.068Z",
+      "sha256": "a9f9d0d2443c79f0",
+      "cost": 15.29
+    },
+    {
+      "key": "people/brigadier-idle",
+      "party": "people",
+      "file": "people/brigadier-idle.webp",
+      "score": 72,
+      "attempt": 1,
+      "accepdedAt": "2026-11-26T14:42:25.739Z",
+      "sha256": "91d3d7c8de98b98e",
+      "cost": 15.37
+    },
+    {
+      "key": "people/brigadier-pull",
+      "party": "people",
+      "file": "people/brigadier-pull.webp",
+      "score": 72,
+      "attempt": 1,
+      "accepdedAt": "2026-11-26T14:44:40.299Z",
+      "sha256": "393670060f0ac93c",
+      "cost": 15.1
+    },
+    {
+      "key": "people/brigadier-shout",
+      "party": "people",
+      "file": "people/brigadier-shout.webp",
+      "score": 71,
+      "attempt": 1,
+      "accepdedAt": "2026-11-26T14:43:46.137Z",
+      "sha256": "7bdb7a380a8daeae",
+      "cost": 15.26
+    },
+    {
+      "key": "people/driller-a-idle",
+      "party": "people",
+      "file": "people/driller-a-idle.webp",
+      "score": 72,
+      "attempt": 1,
+      "accepdedAt": "2026-11-26T14:46:21.580Z",
+      "sha256": "bff21c564a9404b0",
+      "cost": 15.23
+    },
+    {
+      "key": "people/driller-a-pull",
+      "party": "people",
+      "file": "people/driller-a-pull.webp",
+      "score": 72,
+      "attempt": 1,
+      "accepdedAt": "2026-11-26T14:48:54.725Z",
+      "sha256": "3059860c755b711b",
+      "cost": 15.18
+    },
+    {
+      "key": "people/driller-a-shout",
+      "party": "people",
+      "file": "people/driller-a-shout.webp",
+      "score": 72,
+      "attempt": 1,
+      "accepdedAt": "2026-11-26T14:47:27.639Z",
+      "sha256": "3984e0f02c43cc93",
+      "cost": 15.27
+    },
+    {
+      "key": "people/driller-b-idle",
+      "party": "people",
+      "file": "people/driller-b-idle.webp",
+      "score": 72,
+      "attempt": 1,
+      "accepdedAt": "2026-11-26T14:50:31.037Z",
+      "sha256": "c0970a9d3d1b5cd7",
+      "cost": 15.24
+    },
+    {
+      "key": "people/driller-b-pull",
+      "party": "people",
+      "file": "people/driller-b-pull.webp",
+      "score": 72,
+      "attempt": 1,
+      "accepdedAt": "2026-11-26T14:53:24.412Z",
+      "sha256": "34d52bde1dc42fdf",
+      "cost": 15.2
+    },
+    {
+      "key": "people/driller-b-shout",
+      "party": "people",
+      "file": "people/driller-b-shout.webp",
+      "score": 74,
+      "attempt": 1,
+      "accepdedAt": "2026-11-26T14:51:50.128Z",
+      "sha256": "f8a60289d5933c37",
+      "cost": 15.12
+    },
+    {
+      "key": "people/driller-c-idle",
+      "party": "people",
+      "file": "people/driller-c-idle.webp",
+      "score": 71,
+      "attempt": 1,
+      "accepdedAt": "2026-11-26T14:54:44.469Z",
+      "sha256": "6576258b97e81b85",
+      "cost": 15.36
+    },
+    {
+      "key": "people/driller-c-pull",
+      "party": "people",
+      "file": "people/driller-c-pull.webp",
+      "score": 72,
+      "attempt": 1,
+      "accepdedAt": "2026-11-26T15:01:57.686Z",
+      "sha256": "b73ca12d34f0891d",
+      "cost": 15.08
+    },
+    {
+      "key": "people/driller-c-shout",
+      "party": "people",
+      "file": "people/driller-c-shout.webp",
+      "score": 72,
+      "attempt": 2,
+      "accepdedAt": "2026-11-26T15:00:43.971Z",
+      "sha256": "cef4adc4ba728070",
+      "cost": 14.77
+    },
+    {
+      "key": "rigs/t1-body",
+      "party": "rigs",
+      "file": "rigs/t1-body.webp",
+      "score": 93,
+      "attempt": 1,
+      "accepdedAt": "2026-11-26T15:05:24.822Z",
+      "sha256": "7ff1c55bc580bf07",
+      "cost": 15.27
+    },
+    {
+      "key": "rigs/t2-body",
+      "party": "rigs",
+      "file": "rigs/t2-body.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-26T15:09:37.504Z",
+      "sha256": "a0e1bfee41738926",
+      "cost": 15.35
+    },
+    {
+      "key": "rigs/t4-body",
+      "party": "rigs",
+      "file": "rigs/t4-body.webp",
+      "score": 72,
+      "attempt": 1,
+      "accepdedAt": "2026-11-26T15:22:30.935Z",
+      "sha256": "bdc38c0f729cf039",
+      "cost": 15.4
+    },
+    {
+      "key": "world/bg-fjord",
+      "party": "world",
+      "file": "world/bg-fjord.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T09:21:48.454Z",
+      "sha256": "9352d13a35e2d558",
+      "cost": 15.17
+    },
+    {
+      "key": "world/bg-forge",
+      "party": "world",
+      "file": "world/bg-forge.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T09:24:15.961Z",
+      "sha256": "2ea9a661ac6f4d18",
+      "cost": 15.41
+    },
+    {
+      "key": "world/bg-hel",
+      "party": "world",
+      "file": "world/bg-hel.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T09:23:26.837Z",
+      "sha256": "4c4f024eb69103c3",
+      "cost": 15.35
+    },
+    {
+      "key": "world/bg-hills",
+      "party": "world",
+      "file": "world/bg-hills.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T09:22:28.756Z",
+      "sha256": "7ee934dbf46a2625",
+      "cost": 15.13
+    },
+    {
+      "key": "world/bg-yard",
+      "party": "world",
+      "file": "world/bg-yard.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T13:15:08.953Z",
+      "sha256": "9db84d793b515479",
+      "cost": 15.06
+    },
+    {
+      "key": "world/cover",
+      "party": "world",
+      "file": "world/cover.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T13:14:19.230Z",
+      "sha256": "3043287277816af9",
+      "cost": 15.43
+    },
+    {
+      "key": "world/field-ground",
+      "party": "world",
+      "file": "world/field-ground.webp",
+      "score": 88,
+      "attempt": 2,
+      "accepdedAt": "2026-11-26T15:50:27.010Z",
+      "sha256": "0c4978eafd2dc36d",
+      "cost": 15.39
+    },
+    {
+      "key": "world/field-mid",
+      "party": "world",
+      "file": "world/field-mid.webp",
+      "score": 78,
+      "attempt": 3,
+      "accepdedAt": "2026-11-26T15:48:38.700Z",
+      "sha256": "91e3671db3a0924e",
+      "cost": 15.06
+    },
+    {
+      "key": "world/map",
+      "party": "world",
+      "file": "world/map.webp",
+      "score": 70,
+      "attempt": 1,
+      "accepdedAt": "2026-11-27T13:13:32.209Z",
+      "sha256": "7196eeba33e40b9e",
+      "cost": 15.34
+    },
+    {
+      "key": "world/map-russia",
+      "party": "world",
+      "file": "world/map-russia.webp",
+      "score": 80,
+      "attempt": 1,
+      "accepdedAt": "2026-11-30T22:09:57.000Z",
+      "sha256": "6282b19d7bec2f9a",
+      "cost": 0
+    },
+    {
+      "key": "world/cover-directors",
+      "party": "world",
+      "file": "world/cover-directors.webp",
+      "score": 80,
+      "attempt": 1,
+      "accepdedAt": "2026-12-03T06:33:21.000Z",
+      "sha256": "e4684531f80b7aee",
+      "cost": 0
+    },
+    {
+      "key": "world/cover-classic",
+      "party": "world",
+      "file": "world/cover-classic.webp",
+      "score": 80,
+      "attempt": 1,
+      "accepdedAt": "2026-12-03T06:33:21.000Z",
+      "sha256": "3043287277816af9",
+      "cost": 0
+    },
+    {
+      "key": "people/jarl-oleg-s",
+      "party": "people",
+      "file": "people/jarl-oleg-s.webp",
+      "score": 80,
+      "attempt": 1,
+      "accepdedAt": "2026-12-03T06:33:21.000Z",
+      "sha256": "c36d2131d738de21",
+      "cost": 0
+    },
+    {
+      "key": "people/jarl-oleg-v",
+      "party": "people",
+      "file": "people/jarl-oleg-v.webp",
+      "score": 80,
+      "attempt": 1,
+      "accepdedAt": "2026-12-03T06:33:21.000Z",
+      "sha256": "1f4eaaabe4065e9b",
+      "cost": 0
+    },
+    {
+      "key": "people/jarl-andrey",
+      "party": "people",
+      "file": "people/jarl-andrey.webp",
+      "score": 80,
+      "attempt": 1,
+      "accepdedAt": "2026-12-03T06:33:21.000Z",
+      "sha256": "fff90a438529d78c",
+      "cost": 0
+    }
+  ],
+  "quarantine": [
+    {
+      "key": "rigs/t1-beam",
+      "party": "rigs",
+      "file": "rigs__t1-beam.webp",
+      "score": 62,
+      "fails": [
+        "text/letters/watermark"
+      ]
+    },
+    {
+      "key": "rigs/t2-beam",
+      "party": "rigs",
+      "file": "rigs__t2-beam.webp",
+      "score": 58,
+      "fails": [
+        "text/letters/watermark (runic text/letters carved into the wooden beam)"
+      ]
+    },
+    {
+      "key": "rigs/t3-body",
+      "party": "rigs",
+      "file": "rigs__t3-body.webp",
+      "score": 52,
+      "fails": [
+        "text/letters on side plaque"
+      ]
+    },
+    {
+      "key": "rigs/t3-beam",
+      "party": "rigs",
+      "file": "rigs__t3-beam.webp",
+      "score": 60,
+      "fails": [
+        "text/letters/watermark"
+      ]
+    },
+    {
+      "key": "world/field-far",
+      "party": "world",
+      "file": "world__field-far.webp",
+      "score": 42,
+      "fails": [
+        "Lacks rendered depth and polish of target mobile idle game style",
+        "Minimalist flat vector line art rather than lush cartoon aesthetic"
+      ]
+    }
+  ],
+  "parties": {},
+  "spent_round": 7.29
+}

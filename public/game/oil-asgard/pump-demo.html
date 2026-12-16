@@ -1,0 +1,1274 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a1626" />
+  <title>ASGARD Oil — уровень 1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --gold: #c8a84e;
+      --gold-bright: #f6dd8e;
+      --cream: #fff6e8;
+      --panel: rgba(10, 18, 30, 0.78);
+      --safe-b: env(safe-area-inset-bottom, 0px);
+      --safe-t: env(safe-area-inset-top, 0px);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #050a11;
+      color: var(--cream);
+      font-family: "Nunito", "Segoe UI", system-ui, sans-serif;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    .phone {
+      position: relative;
+      width: min(430px, 100vw);
+      height: 100dvh;
+      margin: 0 auto;
+      overflow: hidden;
+      background: #0b1a2b;
+    }
+
+    /* ── HUD ── */
+    .hud {
+      position: absolute;
+      inset: 0 0 auto 0;
+      z-index: 30;
+      padding: calc(8px + var(--safe-t)) 10px 12px;
+      background: linear-gradient(180deg, rgba(5, 12, 21, 0.86), rgba(5, 12, 21, 0));
+      pointer-events: none;
+    }
+    .hud-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .chip {
+      background: var(--panel);
+      border: 2px solid rgba(200, 168, 78, 0.75);
+      border-radius: 13px;
+      box-shadow: 0 3px 0 rgba(0, 0, 0, 0.5);
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 900;
+      pointer-events: auto;
+      white-space: nowrap;
+    }
+    .chip.stage { color: var(--gold-bright); letter-spacing: 0.05em; }
+    .chip.gems { color: #b8f0ff; }
+
+    .oil-block { text-align: center; flex: 1; min-width: 0; }
+    .brand {
+      font-size: 9px;
+      letter-spacing: 0.26em;
+      color: var(--gold-bright);
+      font-weight: 900;
+      opacity: 0.92;
+    }
+    .oil-main {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel);
+      border: 2px solid rgba(200, 168, 78, 0.8);
+      border-radius: 14px;
+      padding: 4px 10px;
+      margin-top: 2px;
+      box-shadow: 0 3px 0 rgba(0, 0, 0, 0.5);
+    }
+    .oil-ico {
+      width: 18px; height: 21px;
+      border-radius: 3px 3px 5px 5px;
+      background: linear-gradient(180deg, #7a4d2b, #2b1708);
+      border: 2px solid var(--gold);
+      position: relative;
+      flex: 0 0 auto;
+    }
+    .oil-ico::after {
+      content: "";
+      position: absolute;
+      left: 2px; right: 2px; top: 8px; bottom: 2px;
+      border-radius: 2px;
+      background: #101014;
+    }
+    .oil-val {
+      font-size: 20px;
+      font-weight: 900;
+      line-height: 1;
+      text-shadow: 0 2px 0 #000;
+    }
+    .rate {
+      font-size: 10px;
+      font-weight: 800;
+      color: #9df0bc;
+      margin-top: 3px;
+      text-shadow: 0 1px 2px #000;
+    }
+    .xp {
+      margin-top: 6px;
+      height: 11px;
+      border-radius: 999px;
+      border: 2px solid rgba(200, 168, 78, 0.55);
+      background: rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+      position: relative;
+    }
+    .xp i {
+      display: block;
+      height: 100%;
+      width: 30%;
+      background: linear-gradient(90deg, #4aa3ff, #a9dcff);
+      transition: width 0.25s;
+    }
+    .xp b {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-size: 8px;
+      letter-spacing: 0.08em;
+      text-shadow: 0 1px 2px #000;
+    }
+
+    /* ── сцена ── */
+    .scene { position: absolute; inset: 0; }
+    .scene > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+    .tap-hint {
+      position: absolute;
+      left: 50%; top: 40%;
+      transform: translate(-50%, -50%);
+      font-size: 38px;
+      pointer-events: none;
+      filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.7));
+      animation: hint 1.1s ease-in-out infinite;
+      z-index: 12;
+    }
+    @keyframes hint {
+      0%, 100% { transform: translate(-50%, -50%) scale(1); }
+      50% { transform: translate(-50%, -43%) scale(0.88); }
+    }
+
+    .float {
+      position: absolute;
+      z-index: 25;
+      font-weight: 900;
+      font-size: 19px;
+      color: #fff;
+      text-shadow: 0 2px 0 #000, 0 0 10px rgba(0, 0, 0, 0.85);
+      pointer-events: none;
+      animation: floatUp 0.95s ease-out forwards;
+    }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), -78px) scale(1.14); }
+    }
+
+    .stroke-badge {
+      position: absolute;
+      right: 9px;
+      top: 21%;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      padding: 4px 7px;
+      border-radius: 9px;
+      background: var(--panel);
+      border: 1.5px solid rgba(200, 168, 78, 0.55);
+    }
+    .stroke-badge .dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #55e08a;
+      box-shadow: 0 0 7px #55e08a;
+      flex: 0 0 auto;
+    }
+    .stroke-badge.down { color: #a9d6f5; }
+    .stroke-badge.down .dot { background: #58a8e0; box-shadow: 0 0 7px #58a8e0; }
+
+    .counters {
+      position: absolute;
+      left: 9px;
+      top: 21%;
+      z-index: 20;
+      background: var(--panel);
+      border: 1.5px solid rgba(200, 168, 78, 0.5);
+      border-radius: 9px;
+      padding: 5px 8px;
+      font-size: 9px;
+      line-height: 1.6;
+    }
+    .counters b { color: var(--gold-bright); font-size: 11px; }
+
+    /* ── низ ── */
+    .bottom {
+      position: absolute;
+      inset: auto 0 0 0;
+      z-index: 30;
+      padding: 10px 10px calc(10px + var(--safe-b));
+      background: linear-gradient(0deg, rgba(5, 12, 21, 0.97) 45%, rgba(5, 12, 21, 0));
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .level-up {
+      width: 100%;
+      border: 3px solid #1d6f38;
+      border-radius: 17px;
+      background: linear-gradient(180deg, #7df0a2, #35b95f 55%, #23903f);
+      color: #07300f;
+      font-family: inherit;
+      font-weight: 900;
+      font-size: 18px;
+      padding: 12px 10px;
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 9px;
+      box-shadow: 0 5px 0 #14562a, inset 0 2px 0 rgba(255, 255, 255, 0.35);
+      cursor: pointer;
+    }
+    .level-up small { font-size: 13px; opacity: 0.92; }
+    .level-up:active { transform: translateY(3px); box-shadow: 0 2px 0 #14562a; }
+    .level-up.ready { animation: ready 1.4s ease-in-out infinite; }
+    @keyframes ready { 50% { filter: brightness(1.1); } }
+
+    .mini-row { display: flex; align-items: center; gap: 6px; }
+    .mini {
+      flex: 0 0 auto;
+      border: 2px solid rgba(200, 168, 78, 0.6);
+      background: var(--panel);
+      color: var(--cream);
+      border-radius: 10px;
+      font-family: inherit;
+      font-weight: 900;
+      font-size: 11px;
+      padding: 6px 8px;
+      cursor: pointer;
+    }
+    .mini.on { background: linear-gradient(180deg, #ffd766, #e0a01c); color: #2a1a02; border-color: #8a5f0a; }
+    .mini.frenzy { border-color: #e2574a; color: #ffc8c0; }
+    .mini.frenzy.on { background: linear-gradient(180deg, #ff8a7a, #d83426); color: #fff; }
+    .rpm {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 9px;
+      font-weight: 800;
+      opacity: 0.8;
+      min-width: 0;
+    }
+    .rpm input { flex: 1; min-width: 34px; accent-color: var(--gold); }
+
+    .labels { opacity: 0; transition: opacity 0.25s; pointer-events: none; }
+    .labels.show { opacity: 1; }
+    .legend {
+      position: absolute;
+      left: 9px;
+      bottom: 120px;
+      z-index: 20;
+      background: var(--panel);
+      border: 1.5px solid rgba(200, 168, 78, 0.5);
+      border-radius: 10px;
+      padding: 6px 9px;
+      font-size: 9px;
+      line-height: 1.7;
+      opacity: 0;
+      transition: opacity 0.25s;
+      pointer-events: none;
+    }
+    .legend.show { opacity: 1; }
+    .legend i {
+      display: inline-grid;
+      place-items: center;
+      width: 13px; height: 13px;
+      border-radius: 50%;
+      background: var(--gold);
+      color: #241804;
+      font-style: normal;
+      font-weight: 900;
+      font-size: 8px;
+      margin-right: 5px;
+    }
+
+    /* ── анимации персонажей ── */
+    .vk-bob { animation: bob 2.8s ease-in-out infinite; }
+    @keyframes bob {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+    #vkB .vk-bob { animation-delay: -1.3s; }
+    .vk.cheer .vk-bob { animation: cheer 0.52s ease; }
+    @keyframes cheer {
+      0% { transform: translateY(0) scale(1); }
+      32% { transform: translateY(-22px) scale(1.03); }
+      68% { transform: translateY(0) scale(0.985); }
+      100% { transform: translateY(0) scale(1); }
+    }
+    .vk.cheer .vk-arm-front { animation: armUp 0.52s ease; }
+    @keyframes armUp {
+      0% { transform: rotate(0deg); }
+      38% { transform: rotate(-40deg); }
+      100% { transform: rotate(0deg); }
+    }
+    #vkA .vk-arm-front { transform-origin: -70px -168px; }
+    #vkB .vk-arm-front { transform-origin: -68px -168px; }
+    .vk-eyes { animation: blink 4.6s infinite; transform-box: fill-box; transform-origin: center; }
+    @keyframes blink {
+      0%, 91%, 100% { transform: scaleY(1); }
+      94% { transform: scaleY(0.1); }
+    }
+    #vkB .vk-eyes { animation-delay: -2.1s; }
+    .vk-shadow { animation: shadowPulse 2.8s ease-in-out infinite; }
+    @keyframes shadowPulse {
+      0%, 100% { transform: scale(1); opacity: 0.44; }
+      50% { transform: scale(0.93); opacity: 0.34; }
+    }
+    .lantern-glow { animation: glowPulse 2.4s ease-in-out infinite; }
+    @keyframes glowPulse { 50% { opacity: 0.5; } }
+    .flag-wave { animation: flagW 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: left center; }
+    @keyframes flagW {
+      0%, 100% { transform: skewY(0deg) scaleX(1); }
+      50% { transform: skewY(-3deg) scaleX(0.96); }
+    }
+
+    @media (max-height: 690px) {
+      .legend, .counters { display: none; }
+    }
+  </style>
+</head>
+<body>
+<div class="phone" id="phone">
+
+  <header class="hud">
+    <div class="hud-row">
+      <div class="chip stage">1/11</div>
+      <div class="oil-block">
+        <div class="brand">ASGARD OIL</div>
+        <div class="oil-main">
+          <span class="oil-ico" aria-hidden="true"></span>
+          <span class="oil-val" id="oilVal">0</span>
+        </div>
+        <div class="rate" id="rateVal">0/сек</div>
+      </div>
+      <div class="chip gems">💎 <span id="gemVal">0</span></div>
+    </div>
+    <div class="xp"><i id="xpFill"></i><b id="xpLabel">ЯРЛ 1</b></div>
+  </header>
+
+  <main class="scene" id="scene">
+    <svg id="stage" viewBox="60 30 780 1690" preserveAspectRatio="xMidYMid slice"
+         role="img" aria-label="Викинги качают нефть на промысле Асгарда">
+      <defs>
+        <linearGradient id="skyG" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#07203c" />
+          <stop offset="34%" stop-color="#13507a" />
+          <stop offset="64%" stop-color="#3d93ab" />
+          <stop offset="88%" stop-color="#8edbd2" />
+          <stop offset="100%" stop-color="#c8f0e0" />
+        </linearGradient>
+        <linearGradient id="snowG" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#ffffff" />
+          <stop offset="100%" stop-color="#b6d8ee" />
+        </linearGradient>
+        <linearGradient id="mtnA" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#2f78a0" />
+          <stop offset="100%" stop-color="#155072" />
+        </linearGradient>
+        <linearGradient id="mtnB" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#46a0b8" />
+          <stop offset="100%" stop-color="#2a7490" />
+        </linearGradient>
+        <linearGradient id="grassG" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#6cc47f" />
+          <stop offset="45%" stop-color="#3c9257" />
+          <stop offset="100%" stop-color="#20603a" />
+        </linearGradient>
+        <linearGradient id="earthG" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#7a4d2b" />
+          <stop offset="38%" stop-color="#4a2a14" />
+          <stop offset="100%" stop-color="#21110a" />
+        </linearGradient>
+        <linearGradient id="woodG" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#d99a5c" />
+          <stop offset="42%" stop-color="#a86d3c" />
+          <stop offset="100%" stop-color="#5f3719" />
+        </linearGradient>
+        <linearGradient id="woodDkG" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#8a5528" />
+          <stop offset="100%" stop-color="#3d2110" />
+        </linearGradient>
+        <linearGradient id="steelG" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#ffffff" />
+          <stop offset="34%" stop-color="#c2d3e2" />
+          <stop offset="64%" stop-color="#7f94a8" />
+          <stop offset="100%" stop-color="#dbe7f2" />
+        </linearGradient>
+        <linearGradient id="steelDkG" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#93a4b6" />
+          <stop offset="58%" stop-color="#42505f" />
+          <stop offset="100%" stop-color="#71838f" />
+        </linearGradient>
+        <linearGradient id="goldG" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#fff0b4" />
+          <stop offset="42%" stop-color="#e2be58" />
+          <stop offset="100%" stop-color="#96701a" />
+        </linearGradient>
+        <linearGradient id="oilG" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#403f4b" />
+          <stop offset="100%" stop-color="#07070b" />
+        </linearGradient>
+
+        <linearGradient id="skinA" x1="0.25" y1="0" x2="0.75" y2="1">
+          <stop offset="0%" stop-color="#ffe0c2" />
+          <stop offset="52%" stop-color="#f6bd93" />
+          <stop offset="100%" stop-color="#d9945f" />
+        </linearGradient>
+        <linearGradient id="skinB" x1="0.25" y1="0" x2="0.75" y2="1">
+          <stop offset="0%" stop-color="#ffdcbc" />
+          <stop offset="52%" stop-color="#eeae7e" />
+          <stop offset="100%" stop-color="#c8824f" />
+        </linearGradient>
+        <linearGradient id="tunicA" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#61a5e8" />
+          <stop offset="52%" stop-color="#3568ad" />
+          <stop offset="100%" stop-color="#20406f" />
+        </linearGradient>
+        <linearGradient id="tunicB" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#eb7a58" />
+          <stop offset="52%" stop-color="#b64c31" />
+          <stop offset="100%" stop-color="#7d2c1a" />
+        </linearGradient>
+        <linearGradient id="beardA" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#c5834a" />
+          <stop offset="55%" stop-color="#9a5a2c" />
+          <stop offset="100%" stop-color="#5f3316" />
+        </linearGradient>
+        <linearGradient id="beardB" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#f3d489" />
+          <stop offset="55%" stop-color="#c9a04f" />
+          <stop offset="100%" stop-color="#8d6925" />
+        </linearGradient>
+        <linearGradient id="furG" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#fffaf0" />
+          <stop offset="100%" stop-color="#cdc2ab" />
+        </linearGradient>
+        <linearGradient id="leatherG" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#8a5a34" />
+          <stop offset="100%" stop-color="#4a2a14" />
+        </linearGradient>
+
+        <radialGradient id="auroraGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#74efbf" stop-opacity="0.5" />
+          <stop offset="100%" stop-color="#74efbf" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="lampGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#ffd27a" stop-opacity="0.85" />
+          <stop offset="100%" stop-color="#ffd27a" stop-opacity="0" />
+        </radialGradient>
+        <filter id="blur16" x="-45%" y="-45%" width="190%" height="190%">
+          <feGaussianBlur stdDeviation="16" />
+        </filter>
+        <filter id="blur6" x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur stdDeviation="6" />
+        </filter>
+        <filter id="softDrop" x="-30%" y="-30%" width="160%" height="160%">
+          <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#04121c" flood-opacity="0.45" />
+        </filter>
+        <clipPath id="tankClip"><rect x="88" y="1004" width="144" height="106" rx="12" /></clipPath>
+      </defs>
+
+      <!-- ═══ небо ═══ -->
+      <rect x="0" y="0" width="900" height="1780" fill="url(#skyG)" />
+      <ellipse cx="470" cy="250" rx="340" ry="150" fill="url(#auroraGlow)" />
+      <path d="M-60 330 C 150 210, 380 400, 600 280 C 760 200, 870 330, 990 260"
+            fill="none" stroke="#6ef0bd" stroke-width="38" opacity="0.22" filter="url(#blur16)" />
+      <path d="M-60 440 C 180 330, 400 480, 640 380 C 800 320, 890 430, 990 380"
+            fill="none" stroke="#9a80ff" stroke-width="30" opacity="0.16" filter="url(#blur16)" />
+      <g fill="#ffffff" opacity="0.85">
+        <circle cx="140" cy="150" r="3.4" /><circle cx="250" cy="88" r="2.4" />
+        <circle cx="392" cy="168" r="2.8" /><circle cx="560" cy="110" r="3.2" />
+        <circle cx="700" cy="196" r="2.4" /><circle cx="808" cy="120" r="2.8" />
+        <circle cx="470" cy="72" r="2" /><circle cx="640" cy="46" r="2.2" />
+      </g>
+
+      <!-- облака -->
+      <g fill="#ffffff" opacity="0.95">
+        <g transform="translate(190 470)">
+          <ellipse cx="0" cy="0" rx="66" ry="36" />
+          <ellipse cx="58" cy="9" rx="48" ry="27" />
+          <ellipse cx="-56" cy="10" rx="42" ry="23" />
+          <ellipse cx="6" cy="-18" rx="40" ry="24" />
+        </g>
+        <g transform="translate(700 386) scale(0.86)">
+          <ellipse cx="0" cy="0" rx="66" ry="36" />
+          <ellipse cx="58" cy="9" rx="48" ry="27" />
+          <ellipse cx="-56" cy="10" rx="42" ry="23" />
+          <ellipse cx="6" cy="-18" rx="40" ry="24" />
+        </g>
+      </g>
+
+      <!-- ═══ горы ═══ -->
+      <path d="M0 780 L120 560 L228 690 L342 500 L470 700 L596 556 L724 706 L846 578 L900 690 L900 900 L0 900 Z"
+            fill="url(#mtnB)" opacity="0.9" />
+      <path d="M0 830 L118 626 L236 748 L356 566 L494 760 L620 622 L748 762 L866 640 L900 736 L900 940 L0 940 Z"
+            fill="url(#mtnA)" />
+      <path d="M356 566 L404 640 L356 664 L310 640 Z" fill="url(#snowG)" />
+      <path d="M118 626 L160 682 L118 704 L78 682 Z" fill="url(#snowG)" />
+      <path d="M846 578 L886 636 L846 656 L808 636 Z" fill="url(#snowG)" opacity="0.95" />
+      <path d="M620 622 L658 676 L620 698 L584 676 Z" fill="url(#snowG)" opacity="0.9" />
+      <path d="M342 500 L376 566 L342 584 L310 566 Z" fill="#ffffff" opacity="0.85" />
+
+      <!-- ёлки -->
+      <g fill="#1e6746">
+        <path d="M96 872 l 34 -104 l 34 104 z" />
+        <path d="M130 838 l 30 -86 l 30 86 z" />
+        <path d="M742 880 l 32 -98 l 32 98 z" />
+        <path d="M776 852 l 28 -82 l 28 82 z" />
+        <path d="M446 896 l 28 -86 l 28 86 z" />
+      </g>
+      <g fill="#2b8b5c">
+        <path d="M110 906 l 26 -74 l 26 74 z" />
+        <path d="M756 912 l 24 -70 l 24 70 z" />
+      </g>
+
+      <!-- ═══ земля ═══ -->
+      <path d="M0 858 Q 450 806 900 858 L900 1780 L0 1780 Z" fill="url(#grassG)" />
+      <path d="M0 1256 Q 450 1214 900 1256 L900 1780 L0 1780 Z" fill="url(#earthG)" />
+      <path d="M0 1256 Q 450 1214 900 1256" fill="none" stroke="#2f8a52" stroke-width="14" opacity="0.5" />
+      <g fill="#ffffff" opacity="0.5">
+        <ellipse cx="150" cy="1130" rx="92" ry="20" />
+        <ellipse cx="726" cy="900" rx="74" ry="16" />
+        <ellipse cx="520" cy="1206" rx="64" ry="14" />
+        <ellipse cx="300" cy="960" rx="56" ry="12" />
+      </g>
+      <!-- травинки -->
+      <g stroke="#246b42" stroke-width="6" stroke-linecap="round" fill="none" opacity="0.75">
+        <path d="M92 1000 q 6 -26 20 -36" /><path d="M108 1002 q 10 -20 26 -26" />
+        <path d="M760 986 q 6 -26 20 -36" /><path d="M776 990 q 10 -20 26 -26" />
+        <path d="M612 1170 q 6 -22 18 -30" /><path d="M196 1160 q 4 -22 16 -30" />
+      </g>
+
+      <!-- ═══ бак с нефтью (слева, под устьем) ═══ -->
+      <g filter="url(#softDrop)">
+        <rect x="86" y="1002" width="148" height="110" rx="13" fill="url(#steelDkG)" stroke="#0b1520" stroke-width="6" />
+        <rect x="86" y="1002" width="148" height="22" rx="11" fill="url(#steelG)" opacity="0.85" />
+        <g clip-path="url(#tankClip)">
+          <rect id="oilLevel" x="88" y="1054" width="144" height="56" fill="url(#oilG)" />
+          <ellipse id="oilTop" cx="160" cy="1054" rx="72" ry="7" fill="#46454f" />
+        </g>
+        <rect x="86" y="1002" width="148" height="110" rx="13" fill="none" stroke="#0b1520" stroke-width="6" />
+        <rect x="100" y="1032" width="120" height="5" rx="2.5" fill="#0b1520" opacity="0.35" />
+        <text x="160" y="986" text-anchor="middle" font-size="16" font-weight="900"
+              fill="#f6dd8e" letter-spacing="3">ASGARD</text>
+        <g stroke="#0b1520" stroke-width="4" opacity="0.5">
+          <path d="M86 1082 h 148" />
+        </g>
+      </g>
+
+      <!-- ═══ устье скважины ═══ -->
+      <g>
+        <rect x="146" y="918" width="54" height="62" rx="8" fill="url(#steelDkG)" stroke="#0b1520" stroke-width="6" />
+        <rect x="137" y="902" width="72" height="22" rx="8" fill="url(#steelG)" stroke="#0b1520" stroke-width="5" />
+        <ellipse cx="173" cy="902" rx="27" ry="8" fill="#15171d" />
+        <path d="M152 944 h 42" stroke="#0b1520" stroke-width="4" opacity="0.5" />
+        <!-- короткая труба в бак -->
+        <path d="M162 978 v 22" stroke="#0b1520" stroke-width="18" stroke-linecap="round" />
+        <path d="M162 978 v 22" stroke="url(#steelDkG)" stroke-width="11" stroke-linecap="round" />
+        <path id="flowDash" d="M162 974 v 28" stroke="#8bf0b8" stroke-width="5"
+              stroke-linecap="round" stroke-dasharray="7 13" opacity="0.6" />
+      </g>
+
+      <!-- ═══ рама качалки ═══ -->
+      <g filter="url(#softDrop)">
+        <rect x="398" y="1046" width="192" height="28" rx="10" fill="url(#woodDkG)" stroke="#1c0f06" stroke-width="6" />
+        <rect x="406" y="1050" width="176" height="9" rx="4" fill="#c08148" opacity="0.35" />
+        <line x1="440" y1="1050" x2="470" y2="632" stroke="#1c0f06" stroke-width="26" stroke-linecap="round" />
+        <line x1="440" y1="1050" x2="470" y2="632" stroke="url(#woodG)" stroke-width="16" stroke-linecap="round" />
+        <line x1="546" y1="1050" x2="470" y2="632" stroke="#1c0f06" stroke-width="26" stroke-linecap="round" />
+        <line x1="546" y1="1050" x2="470" y2="632" stroke="url(#woodG)" stroke-width="16" stroke-linecap="round" />
+        <line x1="448" y1="908" x2="536" y2="908" stroke="#1c0f06" stroke-width="16" stroke-linecap="round" />
+        <line x1="448" y1="908" x2="536" y2="908" stroke="url(#woodG)" stroke-width="9" stroke-linecap="round" />
+        <line x1="454" y1="792" x2="530" y2="792" stroke="#1c0f06" stroke-width="14" stroke-linecap="round" />
+        <line x1="454" y1="792" x2="530" y2="792" stroke="url(#woodG)" stroke-width="8" stroke-linecap="round" />
+        <!-- болты -->
+        <g fill="url(#goldG)" stroke="#3d2c08" stroke-width="2">
+          <circle cx="436" cy="1048" r="6" /><circle cx="552" cy="1048" r="6" />
+          <circle cx="470" cy="700" r="5" /><circle cx="470" cy="640" r="5" />
+        </g>
+      </g>
+
+      <!-- ═══ редуктор ═══ -->
+      <g filter="url(#softDrop)">
+        <rect x="528" y="864" width="116" height="106" rx="14" fill="url(#steelDkG)" stroke="#0b1520" stroke-width="6" />
+        <rect x="520" y="1044" width="132" height="22" rx="8" fill="#25384b" stroke="#0b1520" stroke-width="5" />
+        <rect x="542" y="878" width="88" height="12" rx="6" fill="#a8bccd" opacity="0.45" />
+        <g fill="url(#goldG)" stroke="#3d2c08" stroke-width="2">
+          <circle cx="540" cy="880" r="4.5" /><circle cx="632" cy="880" r="4.5" />
+          <circle cx="540" cy="954" r="4.5" /><circle cx="632" cy="954" r="4.5" />
+        </g>
+      </g>
+
+      <!-- ═══ маховик ═══ -->
+      <g id="flywheel">
+        <circle cx="560" cy="940" r="56" fill="#243242" stroke="#0b1520" stroke-width="7" />
+        <circle cx="560" cy="940" r="56" fill="none" stroke="url(#steelG)" stroke-width="9" opacity="0.9" />
+        <circle cx="560" cy="940" r="39" fill="none" stroke="#5b6e82" stroke-width="5" opacity="0.75" />
+        <g stroke="#5b6e82" stroke-width="5" opacity="0.6">
+          <path d="M560 884 v 112 M504 940 h 112" />
+        </g>
+        <circle cx="560" cy="940" r="13" fill="url(#goldG)" stroke="#3d2c08" stroke-width="3.5" />
+        <path d="M560 884 A 56 56 0 0 1 616 940" fill="none" stroke="#ffffff" stroke-width="5" opacity="0.25" />
+        <g id="crankPin">
+          <circle cx="588" cy="940" r="16" fill="#2c3c4d" stroke="#0b1520" stroke-width="4" />
+          <circle cx="588" cy="940" r="8" fill="url(#steelG)" />
+        </g>
+      </g>
+
+      <!-- ═══ шатун ═══ -->
+      <g id="pitman">
+        <line id="pitmanRod" x1="610" y1="620" x2="588" y2="940" stroke="#0b1520" stroke-width="21" stroke-linecap="round" />
+        <line id="pitmanRodIn" x1="610" y1="620" x2="588" y2="940" stroke="url(#steelG)" stroke-width="13" stroke-linecap="round" />
+        <circle id="pitmanTop" cx="610" cy="620" r="15" fill="url(#steelDkG)" stroke="#0b1520" stroke-width="4" />
+      </g>
+
+      <!-- ═══ балансир ═══ -->
+      <g id="beam">
+        <rect x="168" y="604" width="440" height="30" rx="15" fill="#1c0f06" />
+        <rect x="173" y="609" width="430" height="20" rx="10" fill="url(#woodG)" />
+        <rect x="173" y="609" width="430" height="8" rx="4" fill="#f0bc80" opacity="0.5" />
+        <text x="352" y="628" font-size="16" font-weight="900" fill="#f6dd8e" opacity="0.92">ᚨᛊᚷᚨᚱᛞ</text>
+
+        <!-- голова-конь -->
+        <path d="M208 620 C 186 626, 162 614, 150 592 C 142 577, 147 560, 164 556 C 179 552, 192 563, 198 576 L 214 600 Z"
+              fill="url(#woodG)" stroke="#1c0f06" stroke-width="6" stroke-linejoin="round" />
+        <path d="M162 558 L 154 534 L 175 549 Z" fill="url(#woodG)" stroke="#1c0f06" stroke-width="5" stroke-linejoin="round" />
+        <path d="M158 566 q 18 -10 34 2" fill="none" stroke="#1c0f06" stroke-width="4" opacity="0.5" />
+        <circle cx="174" cy="574" r="6" fill="#1c0f06" />
+        <circle cx="172" cy="572" r="2" fill="#ffffff" />
+        <path d="M170 589 q 21 10 38 6" fill="none" stroke="#1c0f06" stroke-width="4" opacity="0.7" />
+        <!-- серьга -->
+        <circle cx="173" cy="613" r="15" fill="url(#goldG)" stroke="#3d2c08" stroke-width="4.5" />
+        <circle cx="173" cy="613" r="5.5" fill="#3d2c08" />
+        <!-- противовес -->
+        <circle cx="610" cy="620" r="44" fill="url(#steelDkG)" stroke="#0b1520" stroke-width="6" />
+        <circle cx="610" cy="620" r="44" fill="none" stroke="url(#steelG)" stroke-width="6" opacity="0.6" />
+        <path d="M610 576 A 44 44 0 0 1 610 664 Z" fill="#16202b" opacity="0.85" />
+        <path d="M594 598 q 16 -9 32 0" fill="none" stroke="#f6dd8e" stroke-width="4" opacity="0.55" />
+        <circle cx="610" cy="620" r="7" fill="#0b1520" opacity="0.7" />
+        <!-- пивот -->
+        <circle cx="470" cy="620" r="22" fill="url(#goldG)" stroke="#3d2c08" stroke-width="5" />
+        <circle cx="470" cy="620" r="8.5" fill="#2a1c06" />
+      </g>
+
+      <!-- ═══ шток ═══ -->
+      <g id="rodGroup">
+        <line id="rod" x1="173" y1="613" x2="173" y2="902" stroke="url(#steelG)" stroke-width="16" stroke-linecap="round" />
+        <line id="rodCore" x1="173" y1="613" x2="173" y2="902" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" opacity="0.6" />
+        <circle id="rodClamp" cx="173" cy="642" r="14" fill="url(#goldG)" stroke="#3d2c08" stroke-width="4" />
+      </g>
+
+      <!-- ═══ всплеск нефти ═══ -->
+      <g id="splash" opacity="0">
+        <ellipse cx="173" cy="898" rx="32" ry="10" fill="#1b1b22" />
+        <circle cx="146" cy="878" r="8" fill="#24242c" />
+        <circle cx="200" cy="882" r="7" fill="#24242c" />
+        <circle cx="173" cy="860" r="5.5" fill="#24242c" />
+        <circle cx="158" cy="866" r="4" fill="#24242c" />
+      </g>
+
+      <!-- ═══ фонарь на раме ═══ -->
+      <g>
+        <circle cx="546" cy="806" r="34" fill="url(#lampGlow)" class="lantern-glow" />
+        <path d="M546 790 v -12" stroke="#0b1520" stroke-width="4" />
+        <rect x="536" y="790" width="20" height="26" rx="5" fill="#ffcf72" stroke="#3d2c08" stroke-width="4" />
+        <path d="M536 800 h 20" stroke="#3d2c08" stroke-width="2.5" opacity="0.7" />
+      </g>
+
+      <!-- ═══════════ ВИКИНГ 1 — БЬОРН ═══════════ -->
+      <g class="vk" id="vkA" transform="translate(338 1236)">
+        <ellipse class="vk-shadow" cx="0" cy="6" rx="78" ry="16" fill="#12210f" />
+        <g class="vk-bob">
+          <!-- сапоги -->
+          <path d="M-62 4 q -10 -36 14 -42 h 38 q 16 8 14 42 z"
+                fill="#4a2c19" stroke="#1a0e05" stroke-width="7" stroke-linejoin="round" />
+          <path d="M6 4 q -8 -38 16 -44 h 38 q 16 8 14 44 z"
+                fill="#4a2c19" stroke="#1a0e05" stroke-width="7" stroke-linejoin="round" />
+          <path d="M-58 -16 h 56 M10 -18 h 56" stroke="#2a1608" stroke-width="6" opacity="0.65" stroke-linecap="round" />
+          <!-- меховая опушка сапог -->
+          <path d="M-60 -34 q 30 -10 60 0 q -6 10 -30 9 q -24 1 -30 -9 z"
+                fill="url(#furG)" stroke="#1a0e05" stroke-width="5" stroke-linejoin="round" />
+          <path d="M8 -36 q 30 -10 60 0 q -6 10 -30 9 q -24 1 -30 -9 z"
+                fill="url(#furG)" stroke="#1a0e05" stroke-width="5" stroke-linejoin="round" />
+          <!-- штаны -->
+          <path d="M-50 -30 q 2 -48 26 -58 h 44 q 22 12 22 58 z"
+                fill="#43566d" stroke="#1a0e05" stroke-width="7" stroke-linejoin="round" />
+          <path d="M-16 -34 v 6" stroke="#1a0e05" stroke-width="5" opacity="0.5" />
+          <!-- туника -->
+          <path d="M-84 -160 q 10 -46 52 -56 h 64 q 42 10 52 56 l 18 128 q -94 28 -188 0 z"
+                fill="url(#tunicA)" stroke="#1a0e05" stroke-width="7" stroke-linejoin="round" />
+          <path d="M-60 -186 q 24 -20 54 -20" fill="none" stroke="#b5dcff" stroke-width="8"
+                opacity="0.42" stroke-linecap="round" />
+          <path d="M-84 -160 q 14 52 16 126" fill="none" stroke="#1a0e05" stroke-width="4" opacity="0.35" />
+          <!-- орнамент на подоле -->
+          <path d="M-80 -34 q 80 22 160 0" fill="none" stroke="#f6dd8e" stroke-width="5" opacity="0.55" />
+          <path d="M-74 -22 l 8 -8 l 8 8 M-42 -18 l 8 -8 l 8 8 M-10 -16 l 8 -8 l 8 8 M22 -18 l 8 -8 l 8 8 M54 -22 l 8 -8 l 8 8"
+                fill="none" stroke="#f6dd8e" stroke-width="4" opacity="0.45" />
+          <!-- завязка ворота -->
+          <path d="M-30 -208 q 30 14 60 0" fill="none" stroke="#1a0e05" stroke-width="5" opacity="0.6" />
+          <!-- меховой ворот -->
+          <path d="M-66 -212 q 66 -38 132 0 q -18 30 -66 28 q -48 2 -66 -28 z"
+                fill="url(#furG)" stroke="#1a0e05" stroke-width="7" stroke-linejoin="round" />
+          <path d="M-46 -200 q 46 -20 92 0" fill="none" stroke="#b0a084" stroke-width="4.5" opacity="0.85" />
+          <!-- плечевые пластины -->
+          <path d="M-84 -166 q -6 -30 22 -38 q 20 6 22 26 q -22 16 -44 12 z"
+                fill="url(#steelDkG)" stroke="#0b1520" stroke-width="5" stroke-linejoin="round" />
+          <path d="M84 -166 q 6 -30 -22 -38 q -20 6 -22 26 q 22 16 44 12 z"
+                fill="url(#steelDkG)" stroke="#0b1520" stroke-width="5" stroke-linejoin="round" />
+          <circle cx="-74" cy="-180" r="5" fill="url(#goldG)" stroke="#3d2c08" stroke-width="2" />
+          <circle cx="74" cy="-180" r="5" fill="url(#goldG)" stroke="#3d2c08" stroke-width="2" />
+          <!-- ремень -->
+          <rect x="-80" y="-112" width="160" height="32" rx="12" fill="#5b3a1e" stroke="#1a0e05" stroke-width="6" />
+          <rect x="-24" y="-118" width="48" height="43" rx="10" fill="url(#goldG)" stroke="#3d2c08" stroke-width="4" />
+          <path d="M-10 -104 h 20 M-10 -96 h 20" stroke="#5b3a1e" stroke-width="3.5" stroke-linecap="round" />
+          <!-- задняя рука -->
+          <path d="M72 -170 q 36 18 32 66 q -13 22 -36 13 q -15 -36 -4 -70 z"
+                fill="url(#tunicA)" stroke="#1a0e05" stroke-width="6" stroke-linejoin="round" />
+          <path d="M80 -100 q 14 4 20 -2" fill="none" stroke="#f6dd8e" stroke-width="5" opacity="0.7" />
+          <circle cx="94" cy="-92" r="18" fill="url(#skinA)" stroke="#1a0e05" stroke-width="6" />
+          <path d="M84 -99 q 12 -6 20 0" fill="none" stroke="#c98a58" stroke-width="3" opacity="0.8" />
+          <!-- передняя рука + топор -->
+          <g class="vk-arm-front">
+            <path d="M-76 -170 q -40 18 -36 68 q 13 23 38 14 q 17 -38 6 -74 z"
+                  fill="url(#tunicA)" stroke="#1a0e05" stroke-width="6" stroke-linejoin="round" />
+            <path d="M-96 -110 q 18 6 30 -2" fill="none" stroke="#f6dd8e" stroke-width="5" opacity="0.7" />
+            <circle cx="-103" cy="-86" r="19" fill="url(#skinA)" stroke="#1a0e05" stroke-width="6" />
+            <path d="M-112 -92 q 12 -6 20 0" fill="none" stroke="#c98a58" stroke-width="3" opacity="0.8" />
+            <g transform="translate(-122 -92) rotate(-16)">
+              <rect x="-6" y="-118" width="12" height="158" rx="6" fill="#7d4c25" stroke="#1a0e05" stroke-width="5" />
+              <rect x="-6" y="-30" width="12" height="70" rx="6" fill="#94602f" opacity="0.5" />
+              <path d="M-7 -118 q -38 -14 -52 -52 q 34 -22 59 -7 z"
+                    fill="url(#steelG)" stroke="#0b1520" stroke-width="5.5" stroke-linejoin="round" />
+              <path d="M7 -118 q 38 -14 52 -52 q -34 -22 -59 -7 z"
+                    fill="url(#steelG)" stroke="#0b1520" stroke-width="5.5" stroke-linejoin="round" />
+              <path d="M-44 -160 q 16 -6 30 0" fill="none" stroke="#ffffff" stroke-width="4" opacity="0.55" />
+              <circle cx="0" cy="-118" r="8" fill="url(#goldG)" stroke="#3d2c08" stroke-width="3" />
+            </g>
+          </g>
+          <!-- голова -->
+          <g class="vk-head">
+            <!-- уши -->
+            <ellipse cx="-76" cy="-268" rx="14" ry="18" fill="url(#skinA)" stroke="#1a0e05" stroke-width="5" />
+            <ellipse cx="76" cy="-268" rx="14" ry="18" fill="url(#skinA)" stroke="#1a0e05" stroke-width="5" />
+            <!-- лицо -->
+            <ellipse cx="0" cy="-266" rx="78" ry="82" fill="url(#skinA)" stroke="#1a0e05" stroke-width="7" />
+            <!-- тень на половине лица -->
+            <path d="M0 -348 a 78 82 0 0 1 0 164 a 60 82 0 0 0 0 -164 z" fill="#c98a58" opacity="0.22" />
+            <!-- румянец -->
+            <ellipse cx="-46" cy="-240" rx="18" ry="11" fill="#f0806a" opacity="0.38" />
+            <ellipse cx="46" cy="-240" rx="18" ry="11" fill="#f0806a" opacity="0.38" />
+            <!-- глаза -->
+            <g class="vk-eyes">
+              <ellipse cx="-31" cy="-284" rx="18" ry="20" fill="#ffffff" stroke="#2a1a10" stroke-width="4" />
+              <ellipse cx="31" cy="-284" rx="18" ry="20" fill="#ffffff" stroke="#2a1a10" stroke-width="4" />
+              <circle cx="-28" cy="-282" r="9.5" fill="#334a63" />
+              <circle cx="34" cy="-282" r="9.5" fill="#334a63" />
+              <circle cx="-28" cy="-282" r="4.6" fill="#141c26" />
+              <circle cx="34" cy="-282" r="4.6" fill="#141c26" />
+              <circle cx="-24" cy="-287" r="3.6" fill="#ffffff" />
+              <circle cx="38" cy="-287" r="3.6" fill="#ffffff" />
+            </g>
+            <!-- брови -->
+            <path d="M-52 -310 q 20 -12 38 -3" fill="none" stroke="#6b3a18" stroke-width="10" stroke-linecap="round" />
+            <path d="M52 -310 q -20 -12 -38 -3" fill="none" stroke="#6b3a18" stroke-width="10" stroke-linecap="round" />
+            <!-- нос -->
+            <path d="M-10 -282 q 18 26 3 35 q -20 -6 -3 -35 z" fill="#e8a97c" stroke="#c2834f" stroke-width="3.5" stroke-linejoin="round" />
+            <!-- щёки-складки -->
+            <path d="M-58 -232 q 8 12 16 14" fill="none" stroke="#d99a6a" stroke-width="3.5" opacity="0.7" />
+            <path d="M58 -232 q -8 12 -16 14" fill="none" stroke="#d99a6a" stroke-width="3.5" opacity="0.7" />
+            <!-- борода -->
+            <path d="M-70 -256 q 4 82 70 100 q 66 -18 70 -100 q -16 36 -70 36 q -54 0 -70 -36 z"
+                  fill="url(#beardA)" stroke="#3f210e" stroke-width="7" stroke-linejoin="round" />
+            <path d="M-42 -228 q 18 44 42 48 M42 -228 q -18 44 -42 48" fill="none"
+                  stroke="#6b3f1c" stroke-width="4.5" opacity="0.6" />
+            <!-- улыбка -->
+            <path d="M-22 -228 q 22 18 44 0" fill="none" stroke="#8b4a24" stroke-width="6" stroke-linecap="round" />
+            <!-- усы -->
+            <path d="M-36 -240 q 36 -14 72 0 q -36 14 -72 0 z"
+                  fill="url(#beardA)" stroke="#3f210e" stroke-width="4.5" stroke-linejoin="round" />
+            <!-- шлем -->
+            <path d="M-76 -304 q 6 -68 76 -68 q 70 0 76 68 q -15 17 -35 12 q -41 -13 -82 0 q -20 5 -35 -12 z"
+                  fill="url(#steelG)" stroke="#0b1520" stroke-width="7" stroke-linejoin="round" />
+            <path d="M0 -372 q -23 42 -21 68 h 42 q 2 -26 -21 -68 z"
+                  fill="url(#steelDkG)" stroke="#0b1520" stroke-width="5.5" />
+            <path d="M-52 -348 q 26 -18 52 -18" fill="none" stroke="#ffffff" stroke-width="7" opacity="0.4" stroke-linecap="round" />
+            <rect x="-82" y="-310" width="164" height="19" rx="9.5" fill="url(#goldG)" stroke="#3d2c08" stroke-width="4.5" />
+            <g fill="#3d2c08" opacity="0.55">
+              <circle cx="-56" cy="-300" r="3" /><circle cx="-28" cy="-300" r="3" />
+              <circle cx="0" cy="-300" r="3" /><circle cx="28" cy="-300" r="3" />
+              <circle cx="56" cy="-300" r="3" />
+            </g>
+            <!-- рога -->
+            <path d="M-74 -336 q -46 -22 -56 -70 q 36 24 66 42 z"
+                  fill="url(#furG)" stroke="#0b1520" stroke-width="6" stroke-linejoin="round" />
+            <path d="M74 -336 q 46 -22 56 -70 q -36 24 -66 42 z"
+                  fill="url(#furG)" stroke="#0b1520" stroke-width="6" stroke-linejoin="round" />
+            <path d="M-96 -380 q 14 12 22 26" fill="none" stroke="#a89a80" stroke-width="4" opacity="0.8" />
+            <path d="M96 -380 q -14 12 -22 26" fill="none" stroke="#a89a80" stroke-width="4" opacity="0.8" />
+          </g>
+        </g>
+      </g>
+
+      <!-- ═══════════ ВИКИНГ 2 — СИГРИД ═══════════ -->
+      <g class="vk" id="vkB" transform="translate(672 1244) scale(0.92)">
+        <ellipse class="vk-shadow" cx="0" cy="6" rx="74" ry="15" fill="#12210f" />
+        <g class="vk-bob">
+          <path d="M-58 4 q -9 -34 13 -40 h 36 q 16 8 14 40 z"
+                fill="#3d2a18" stroke="#1a0e05" stroke-width="7" stroke-linejoin="round" />
+          <path d="M6 4 q -8 -36 15 -42 h 36 q 16 8 14 42 z"
+                fill="#3d2a18" stroke="#1a0e05" stroke-width="7" stroke-linejoin="round" />
+          <path d="M-56 -16 h 54 M10 -18 h 54" stroke="#20120a" stroke-width="6" opacity="0.6" stroke-linecap="round" />
+          <path d="M-56 -32 q 28 -10 56 0 q -6 10 -28 9 q -22 1 -28 -9 z"
+                fill="url(#furG)" stroke="#1a0e05" stroke-width="5" stroke-linejoin="round" />
+          <path d="M8 -34 q 28 -10 56 0 q -6 10 -28 9 q -22 1 -28 -9 z"
+                fill="url(#furG)" stroke="#1a0e05" stroke-width="5" stroke-linejoin="round" />
+          <path d="M-48 -30 q 2 -48 25 -58 h 42 q 22 12 22 58 z"
+                fill="#4e4634" stroke="#1a0e05" stroke-width="7" stroke-linejoin="round" />
+
+          <!-- туника (платье) -->
+          <path d="M-82 -158 q 10 -46 52 -56 h 62 q 42 10 52 56 l 24 130 q -92 28 -184 0 z"
+                fill="url(#tunicB)" stroke="#1a0e05" stroke-width="7" stroke-linejoin="round" />
+          <path d="M-58 -184 q 24 -20 54 -20" fill="none" stroke="#ffc0a8" stroke-width="8"
+                opacity="0.38" stroke-linecap="round" />
+          <path d="M-82 -158 q 14 54 20 128" fill="none" stroke="#1a0e05" stroke-width="4" opacity="0.35" />
+          <path d="M-78 -30 q 78 22 156 0" fill="none" stroke="#f6dd8e" stroke-width="5" opacity="0.5" />
+          <path d="M-70 -18 l 8 -8 l 8 8 M-38 -14 l 8 -8 l 8 8 M-6 -12 l 8 -8 l 8 8 M26 -14 l 8 -8 l 8 8 M58 -18 l 8 -8 l 8 8"
+                fill="none" stroke="#f6dd8e" stroke-width="4" opacity="0.42" />
+          <!-- меховой ворот -->
+          <path d="M-64 -210 q 64 -38 128 0 q -18 30 -64 28 q -46 2 -64 -28 z"
+                fill="url(#furG)" stroke="#1a0e05" stroke-width="7" stroke-linejoin="round" />
+          <path d="M-44 -198 q 44 -20 88 0" fill="none" stroke="#b0a084" stroke-width="4.5" opacity="0.85" />
+          <!-- плечевые пластины -->
+          <path d="M-82 -164 q -6 -30 22 -38 q 20 6 22 26 q -22 16 -44 12 z"
+                fill="url(#steelDkG)" stroke="#0b1520" stroke-width="5" stroke-linejoin="round" />
+          <path d="M82 -164 q 6 -30 -22 -38 q -20 6 -22 26 q 22 16 44 12 z"
+                fill="url(#steelDkG)" stroke="#0b1520" stroke-width="5" stroke-linejoin="round" />
+          <circle cx="-72" cy="-178" r="5" fill="url(#goldG)" stroke="#3d2c08" stroke-width="2" />
+          <circle cx="72" cy="-178" r="5" fill="url(#goldG)" stroke="#3d2c08" stroke-width="2" />
+          <!-- ремень -->
+          <rect x="-78" y="-110" width="156" height="32" rx="12" fill="#6f431f" stroke="#1a0e05" stroke-width="6" />
+          <rect x="-22" y="-116" width="44" height="42" rx="10" fill="url(#goldG)" stroke="#3d2c08" stroke-width="4" />
+          <path d="M-8 -103 h 18 M-8 -95 h 18" stroke="#6f431f" stroke-width="3.5" stroke-linecap="round" />
+          <!-- задняя рука -->
+          <path d="M70 -168 q 36 18 32 66 q -13 22 -36 13 q -15 -36 -4 -70 z"
+                fill="url(#tunicB)" stroke="#1a0e05" stroke-width="6" stroke-linejoin="round" />
+          <circle cx="92" cy="-90" r="17" fill="url(#skinB)" stroke="#1a0e05" stroke-width="6" />
+          <!-- передняя рука + кирка -->
+          <g class="vk-arm-front">
+            <path d="M-74 -168 q -40 18 -36 68 q 13 23 38 14 q 17 -38 6 -74 z"
+                  fill="url(#tunicB)" stroke="#1a0e05" stroke-width="6" stroke-linejoin="round" />
+            <circle cx="-100" cy="-84" r="18" fill="url(#skinB)" stroke="#1a0e05" stroke-width="6" />
+            <g transform="translate(-116 -104) rotate(12)">
+              <rect x="-6" y="-108" width="12" height="150" rx="6" fill="#7d4c25" stroke="#1a0e05" stroke-width="5" />
+              <path d="M-7 -108 q -34 -28 -20 -62 q 30 6 27 46 z"
+                    fill="url(#steelG)" stroke="#0b1520" stroke-width="5.5" stroke-linejoin="round" />
+              <path d="M7 -108 q 34 -28 20 -62 q -30 6 -27 46 z"
+                    fill="url(#steelG)" stroke="#0b1520" stroke-width="5.5" stroke-linejoin="round" />
+              <path d="M-26 -152 q 12 -4 22 4" fill="none" stroke="#ffffff" stroke-width="4" opacity="0.55" />
+            </g>
+          </g>
+          <!-- голова -->
+          <g class="vk-head">
+            <ellipse cx="-72" cy="-264" rx="13" ry="17" fill="url(#skinB)" stroke="#1a0e05" stroke-width="5" />
+            <ellipse cx="72" cy="-264" rx="13" ry="17" fill="url(#skinB)" stroke="#1a0e05" stroke-width="5" />
+            <ellipse cx="0" cy="-262" rx="74" ry="78" fill="url(#skinB)" stroke="#1a0e05" stroke-width="7" />
+            <path d="M0 -340 a 74 78 0 0 1 0 156 a 56 78 0 0 0 0 -156 z" fill="#c1824f" opacity="0.2" />
+            <ellipse cx="-42" cy="-238" rx="17" ry="10" fill="#e8795f" opacity="0.4" />
+            <ellipse cx="42" cy="-238" rx="17" ry="10" fill="#e8795f" opacity="0.4" />
+            <g class="vk-eyes">
+              <ellipse cx="-29" cy="-280" rx="17" ry="19" fill="#ffffff" stroke="#2a1a10" stroke-width="4" />
+              <ellipse cx="29" cy="-280" rx="17" ry="19" fill="#ffffff" stroke="#2a1a10" stroke-width="4" />
+              <circle cx="-26" cy="-278" r="9" fill="#3f5a2e" />
+              <circle cx="32" cy="-278" r="9" fill="#3f5a2e" />
+              <circle cx="-26" cy="-278" r="4.4" fill="#16200e" />
+              <circle cx="32" cy="-278" r="4.4" fill="#16200e" />
+              <circle cx="-22" cy="-283" r="3.4" fill="#ffffff" />
+              <circle cx="36" cy="-283" r="3.4" fill="#ffffff" />
+            </g>
+            <path d="M-50 -306 q 19 -12 36 -3" fill="none" stroke="#8a6320" stroke-width="9" stroke-linecap="round" />
+            <path d="M50 -306 q -19 -12 -36 -3" fill="none" stroke="#8a6320" stroke-width="9" stroke-linecap="round" />
+            <path d="M-9 -278 q 16 24 2 32 q -18 -6 -2 -32 z" fill="#d38f5e" stroke="#b06f42" stroke-width="3.5" stroke-linejoin="round" />
+            <!-- косички -->
+            <path d="M-66 -238 q -22 56 -12 110" fill="none" stroke="url(#beardB)" stroke-width="22" stroke-linecap="round" />
+            <path d="M66 -238 q 22 56 12 110" fill="none" stroke="url(#beardB)" stroke-width="22" stroke-linecap="round" />
+            <path d="M-66 -238 q -20 54 -12 108" fill="none" stroke="#8d6925" stroke-width="4" opacity="0.35" />
+            <path d="M66 -238 q 20 54 12 108" fill="none" stroke="#8d6925" stroke-width="4" opacity="0.35" />
+            <circle cx="-77" cy="-126" r="10" fill="url(#goldG)" stroke="#3d2c08" stroke-width="3.5" />
+            <circle cx="77" cy="-126" r="10" fill="url(#goldG)" stroke="#3d2c08" stroke-width="3.5" />
+            <!-- бородка -->
+            <path d="M-62 -250 q 6 62 62 76 q 56 -14 62 -76 q -16 32 -62 32 q -46 0 -62 -32 z"
+                  fill="url(#beardB)" stroke="#6b4a12" stroke-width="6.5" stroke-linejoin="round" />
+            <path d="M-32 -228 q 32 16 64 0" fill="none" stroke="#7a5518" stroke-width="5.5" stroke-linecap="round" />
+            <path d="M-38 -242 q 38 -13 76 0 q -38 14 -76 0 z"
+                  fill="url(#beardB)" stroke="#6b4a12" stroke-width="4.5" stroke-linejoin="round" />
+            <!-- шлем -->
+            <path d="M-72 -298 q 6 -66 72 -66 q 66 0 72 66 q -15 16 -33 12 q -39 -13 -78 0 q -18 4 -33 -12 z"
+                  fill="url(#steelDkG)" stroke="#0b1520" stroke-width="7" stroke-linejoin="round" />
+            <path d="M0 -364 q -22 40 -20 66 h 40 q 2 -26 -20 -66 z"
+                  fill="url(#steelG)" stroke="#0b1520" stroke-width="5.5" />
+            <path d="M-50 -344 q 24 -16 50 -16" fill="none" stroke="#ffffff" stroke-width="6" opacity="0.4" stroke-linecap="round" />
+            <rect x="-78" y="-304" width="156" height="18" rx="9" fill="url(#goldG)" stroke="#3d2c08" stroke-width="4.5" />
+            <g fill="#3d2c08" opacity="0.55">
+              <circle cx="-54" cy="-295" r="3" /><circle cx="-27" cy="-295" r="3" />
+              <circle cx="0" cy="-295" r="3" /><circle cx="27" cy="-295" r="3" />
+              <circle cx="54" cy="-295" r="3" />
+            </g>
+            <path d="M-70 -330 q -42 -22 -50 -64 q 34 22 60 40 z"
+                  fill="url(#furG)" stroke="#0b1520" stroke-width="6" stroke-linejoin="round" />
+            <path d="M70 -330 q 42 -22 50 -64 q -34 22 -60 40 z"
+                  fill="url(#furG)" stroke="#0b1520" stroke-width="6" stroke-linejoin="round" />
+          </g>
+        </g>
+      </g>
+
+      <!-- ═══ бочка у Сигрид ═══ -->
+      <g transform="translate(806 1214)" filter="url(#softDrop)">
+        <path d="M-38 -84 q 38 -12 76 0 l 6 82 q -44 12 -88 0 z"
+              fill="#8a5528" stroke="#1a0e05" stroke-width="6" stroke-linejoin="round" />
+        <path d="M-40 -46 h 80 M-42 -14 h 84" stroke="#3d2110" stroke-width="7" />
+        <ellipse cx="0" cy="-84" rx="38" ry="10" fill="#5d3417" stroke="#1a0e05" stroke-width="5" />
+        <path d="M-18 -60 q 18 -6 36 0" fill="none" stroke="#f6dd8e" stroke-width="4" opacity="0.6" />
+      </g>
+
+      <!-- ═══ подписи механики ═══ -->
+      <g id="labels" class="labels" font-size="17" font-weight="900" fill="#f6dd8e">
+        <circle cx="560" cy="1006" r="16" fill="#e2be58" stroke="#3d2c08" stroke-width="3" />
+        <text x="560" y="1013" text-anchor="middle" fill="#241804" font-size="17">1</text>
+        <text x="560" y="1042" text-anchor="middle">кривошип</text>
+
+        <circle cx="628" cy="770" r="16" fill="#e2be58" stroke="#3d2c08" stroke-width="3" />
+        <text x="628" y="777" text-anchor="middle" fill="#241804" font-size="17">2</text>
+        <text x="656" y="777" text-anchor="start">шатун</text>
+
+        <circle cx="360" cy="552" r="16" fill="#e2be58" stroke="#3d2c08" stroke-width="3" />
+        <text x="360" y="559" text-anchor="middle" fill="#241804" font-size="17">3</text>
+        <text x="360" y="528" text-anchor="middle">балансир</text>
+
+        <circle cx="246" cy="796" r="16" fill="#e2be58" stroke="#3d2c08" stroke-width="3" />
+        <text x="246" y="803" text-anchor="middle" fill="#241804" font-size="17">4</text>
+        <text x="246" y="772" text-anchor="middle">шток</text>
+      </g>
+    </svg>
+
+    <div class="counters">
+      циклов <b id="cycles">0</b><br />
+      баррелей <b id="barrels">0</b>
+    </div>
+    <div class="stroke-badge" id="strokeBadge">
+      <span class="dot"></span><span id="strokeText">ХОД ВВЕРХ</span>
+    </div>
+    <div class="legend" id="legend">
+      <div><i>1</i>кривошип вращает палец</div>
+      <div><i>2</i>шатун толкает балансир</div>
+      <div><i>3</i>балансир качается</div>
+      <div><i>4</i>шток тянет нефть</div>
+    </div>
+    <div class="tap-hint" id="tapHint">👆</div>
+  </main>
+
+  <footer class="bottom">
+    <button class="level-up" id="levelUp" type="button">
+      УЛУЧШИТЬ <small>🛢️ <span id="upCost">15</span></small>
+    </button>
+    <div class="mini-row">
+      <button class="mini" id="btnPause" type="button">⏸</button>
+      <button class="mini" id="btnLabels" type="button">ⓘ</button>
+      <button class="mini frenzy" id="btnFrenzy" type="button">✊ ×3</button>
+      <label class="rpm">
+        <input id="rpm" type="range" min="3" max="30" step="1" value="11" />
+        <b id="rpmOut">11</b>
+      </label>
+    </div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ── кинематика (проверена численно: closure error = 0) ──
+  const PIVOT = { x: 470, y: 620 };
+  const DARM = 140;
+  const BEAM = 300;
+  const CRANK = { x: 560, y: 940 };
+  const R = 28;
+  const L = 343.6;
+  const WELL_Y = 902;
+  const TANK_BOTTOM = 1110;
+  const MAX_FILL = 100;
+  const HOLE_LOCAL = { x: -BEAM, y: -7 };
+
+  const $ = (id) => document.getElementById(id);
+  const scene = $('scene');
+
+  const el = {
+    beam: $('beam'),
+    flywheel: $('flywheel'),
+    pitmanRod: $('pitmanRod'),
+    pitmanRodIn: $('pitmanRodIn'),
+    pitmanTop: $('pitmanTop'),
+    rod: $('rod'),
+    rodCore: $('rodCore'),
+    rodClamp: $('rodClamp'),
+    oilLevel: $('oilLevel'),
+    oilTop: $('oilTop'),
+    splash: $('splash'),
+    flow: $('flowDash'),
+    cycles: $('cycles'),
+    barrels: $('barrels'),
+    strokeBadge: $('strokeBadge'),
+    strokeText: $('strokeText'),
+    labels: $('labels'),
+    legend: $('legend'),
+    rpm: $('rpm'),
+    rpmOut: $('rpmOut'),
+    btnPause: $('btnPause'),
+    btnLabels: $('btnLabels'),
+    btnFrenzy: $('btnFrenzy'),
+    oilVal: $('oilVal'),
+    rateVal: $('rateVal'),
+    gemVal: $('gemVal'),
+    xpFill: $('xpFill'),
+    xpLabel: $('xpLabel'),
+    upCost: $('upCost'),
+    levelUp: $('levelUp'),
+    tapHint: $('tapHint'),
+    vkA: $('vkA'),
+    vkB: $('vkB'),
+  };
+
+  const S = {
+    theta: 0, phi: 0, prevPhi: null,
+    cycles: 0, barrels: 0, oil: 0, gems: 0, level: 1, taps: 0,
+    running: true, frenzy: false, labelsOn: false,
+    splashT: 0, flowOffset: 0,
+  };
+
+  function fmt(n) {
+    n = Math.max(0, Number(n) || 0);
+    if (n < 1000) return n < 10 ? n.toFixed(1).replace(/\.0$/, '') : String(Math.floor(n));
+    const suf = ['', 'K', 'M', 'B', 'T', 'aa', 'bb', 'cc'];
+    let i = 0;
+    while (n >= 1000 && i < suf.length - 1) { n /= 1000; i += 1; }
+    const d = n >= 100 ? 0 : n >= 10 ? 1 : 2;
+    return `${n.toFixed(d).replace(/\.0+$/, '')}${suf[i]}`;
+  }
+
+  const upCost = () => Math.floor(15 * Math.pow(1.15, S.level - 1));
+  const idleRate = () => 0.4 * S.level * (S.frenzy ? 3 : 1);
+
+  /** Замыкание шатуна: |PIVOT + DARM·u(φ) − pin| = L */
+  function solveBeam(px, py) {
+    const vx = px - PIVOT.x;
+    const vy = py - PIVOT.y;
+    const vLen = Math.hypot(vx, vy);
+    const k = (DARM * DARM + vLen * vLen - L * L) / (2 * DARM);
+    const c = Math.max(-1, Math.min(1, k / vLen));
+    const alpha = Math.atan2(vy, vx);
+    const delta = Math.acos(c);
+    const a1 = alpha + delta;
+    const a2 = alpha - delta;
+    if (S.prevPhi == null) return Math.abs(a1) <= Math.abs(a2) ? a1 : a2;
+    return Math.abs(a1 - S.prevPhi) <= Math.abs(a2 - S.prevPhi) ? a1 : a2;
+  }
+
+  function draw(dTheta) {
+    const px = CRANK.x + R * Math.cos(S.theta);
+    const py = CRANK.y + R * Math.sin(S.theta);
+
+    S.phi = solveBeam(px, py);
+    const dPhi = S.prevPhi == null ? 0 : S.phi - S.prevPhi;
+    S.prevPhi = S.phi;
+
+    const deg = (S.phi * 180) / Math.PI;
+    el.beam.setAttribute('transform', `rotate(${deg.toFixed(3)} ${PIVOT.x} ${PIVOT.y})`);
+    el.flywheel.setAttribute('transform',
+      `rotate(${((S.theta * 180) / Math.PI).toFixed(2)} ${CRANK.x} ${CRANK.y})`);
+
+    const bx = PIVOT.x + DARM * Math.cos(S.phi);
+    const by = PIVOT.y + DARM * Math.sin(S.phi);
+    el.pitmanRod.setAttribute('x1', bx.toFixed(2));
+    el.pitmanRod.setAttribute('y1', by.toFixed(2));
+    el.pitmanRod.setAttribute('x2', px.toFixed(2));
+    el.pitmanRod.setAttribute('y2', py.toFixed(2));
+    el.pitmanRodIn.setAttribute('x1', bx.toFixed(2));
+    el.pitmanRodIn.setAttribute('y1', by.toFixed(2));
+    el.pitmanRodIn.setAttribute('x2', px.toFixed(2));
+    el.pitmanRodIn.setAttribute('y2', py.toFixed(2));
+    el.pitmanTop.setAttribute('cx', bx.toFixed(2));
+    el.pitmanTop.setAttribute('cy', by.toFixed(2));
+
+    const cosP = Math.cos(S.phi);
+    const sinP = Math.sin(S.phi);
+    const holeX = PIVOT.x + HOLE_LOCAL.x * cosP - HOLE_LOCAL.y * sinP;
+    const holeY = PIVOT.y + HOLE_LOCAL.x * sinP + HOLE_LOCAL.y * cosP;
+
+    el.rod.setAttribute('x1', holeX.toFixed(2));
+    el.rod.setAttribute('y1', holeY.toFixed(2));
+    el.rod.setAttribute('x2', '173');
+    el.rod.setAttribute('y2', WELL_Y);
+    el.rodCore.setAttribute('x1', holeX.toFixed(2));
+    el.rodCore.setAttribute('y1', holeY.toFixed(2));
+    el.rodCore.setAttribute('x2', '173');
+    el.rodCore.setAttribute('y2', WELL_Y);
+    el.rodClamp.setAttribute('cx', holeX.toFixed(2));
+    el.rodClamp.setAttribute('cy', (holeY + 20).toFixed(2));
+
+    const up = dPhi > 0;
+    el.strokeBadge.classList.toggle('down', !up);
+    el.strokeText.textContent = up ? 'ХОД ВВЕРХ' : 'ХОД ВНИЗ';
+
+    if (dTheta > 0) {
+      const turns = dTheta / (Math.PI * 2);
+      S.barrels += turns;
+      S.oil += turns * 2.2 * (S.frenzy ? 3 : 1);
+      if (up && S.splashT <= 0) S.splashT = 1;
+    }
+
+    const fill = Math.min(MAX_FILL, S.barrels * 0.8 + 3);
+    const top = TANK_BOTTOM - fill;
+    el.oilLevel.setAttribute('y', top.toFixed(1));
+    el.oilLevel.setAttribute('height', fill.toFixed(1));
+    el.oilTop.setAttribute('cy', top.toFixed(1));
+
+    S.flowOffset -= up ? 3.4 : 0.7;
+    el.flow.setAttribute('stroke-dashoffset', S.flowOffset.toFixed(1));
+
+    if (S.splashT > 0) {
+      S.splashT = Math.max(0, S.splashT - 0.045);
+      const k = 1.4 - S.splashT * 0.6;
+      el.splash.setAttribute('opacity', (S.splashT * 0.95).toFixed(3));
+      el.splash.setAttribute('transform',
+        `translate(173 898) scale(${k.toFixed(3)}) translate(-173 -898)`);
+    } else {
+      el.splash.setAttribute('opacity', '0');
+    }
+
+    el.cycles.textContent = String(Math.floor(S.cycles));
+    el.barrels.textContent = S.barrels.toFixed(1);
+    el.oilVal.textContent = fmt(S.oil);
+    el.rateVal.textContent = `${fmt(idleRate())}/сек`;
+    el.gemVal.textContent = String(S.gems);
+    el.xpFill.style.width = `${Math.min(100, ((S.oil % 100) / 100) * 100).toFixed(1)}%`;
+    el.xpLabel.textContent = `ЯРЛ ${S.level}`;
+    el.upCost.textContent = fmt(upCost());
+    el.levelUp.classList.toggle('ready', S.oil >= upCost());
+  }
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    let dTheta = 0;
+    if (S.running) {
+      const rpm = Number(el.rpm.value) * (S.frenzy ? 3 : 1);
+      dTheta = ((rpm / 60) * Math.PI * 2) * dt;
+      S.theta += dTheta;
+      S.cycles += dTheta / (Math.PI * 2);
+      S.oil += idleRate() * dt;
+    }
+    draw(dTheta);
+    requestAnimationFrame(loop);
+  }
+
+  function cheer() {
+    [el.vkA, el.vkB].forEach((vk) => {
+      vk.classList.remove('cheer');
+      void vk.getBoundingClientRect();
+      vk.classList.add('cheer');
+    });
+    clearTimeout(cheer._t);
+    cheer._t = setTimeout(() => {
+      el.vkA.classList.remove('cheer');
+      el.vkB.classList.remove('cheer');
+    }, 540);
+  }
+
+  function spawnFloat(x, y, text) {
+    const r = scene.getBoundingClientRect();
+    const node = document.createElement('div');
+    node.className = 'float';
+    node.textContent = text;
+    node.style.left = `${x - r.left}px`;
+    node.style.top = `${y - r.top}px`;
+    node.style.setProperty('--dx', `${(Math.random() * 46 - 23).toFixed(0)}px`);
+    scene.appendChild(node);
+    setTimeout(() => node.remove(), 1000);
+  }
+
+  function tap(x, y) {
+    const gain = 1.6 * S.level * (S.frenzy ? 3 : 1);
+    S.oil += gain;
+    S.taps += 1;
+    if (S.taps % 12 === 0) S.gems += 1;
+    const r = scene.getBoundingClientRect();
+    spawnFloat(x ?? r.left + r.width * 0.5, y ?? r.top + r.height * 0.42, `+${fmt(gain)}`);
+    cheer();
+    if (el.tapHint) el.tapHint.style.display = 'none';
+  }
+
+  scene.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.counters, .stroke-badge, .legend')) return;
+    e.preventDefault();
+    tap(e.clientX, e.clientY);
+  });
+
+  el.levelUp.addEventListener('click', () => {
+    const cost = upCost();
+    if (S.oil < cost) return;
+    S.oil -= cost;
+    S.level += 1;
+    S.gems += 1;
+    cheer();
+  });
+
+  el.btnPause.addEventListener('click', () => {
+    S.running = !S.running;
+    el.btnPause.textContent = S.running ? '⏸' : '▶';
+    el.btnPause.classList.toggle('on', !S.running);
+  });
+
+  el.btnLabels.addEventListener('click', () => {
+    S.labelsOn = !S.labelsOn;
+    el.labels.classList.toggle('show', S.labelsOn);
+    el.legend.classList.toggle('show', S.labelsOn);
+    el.btnLabels.classList.toggle('on', S.labelsOn);
+  });
+
+  el.btnFrenzy.addEventListener('click', () => {
+    S.frenzy = !S.frenzy;
+    el.btnFrenzy.classList.toggle('on', S.frenzy);
+  });
+
+  el.rpm.addEventListener('input', () => { el.rpmOut.textContent = el.rpm.value; });
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+{
+  "version": 3,
+  "generated_at": "2026-12-07T20:36:23.760Z",
+  "method": "image-to-image + cutout",
+  "mouths": [
+    "closed",
+    "tiny",
+    "small",
+    "mid",
+    "open",
+    "wide"
+  ],
+  "assets": [
+    {
+      "file": "olav-idle-closed.orig.webp"
+    },
+    {
+      "file": "olav-idle-closed.webp"
+    },
+    {
+      "file": "olav-idle-mid.orig.webp"
+    },
+    {
+      "file": "olav-idle-mid.webp"
+    },
+    {
+      "file": "olav-idle-open.orig.webp"
+    },
+    {
+      "file": "olav-idle-open.webp"
+    },
+    {
+      "file": "olav-idle-small.orig.webp"
+    },
+    {
+      "file": "olav-idle-small.webp"
+    },
+    {
+      "file": "olav-idle-tiny.orig.webp"
+    },
+    {
+      "file": "olav-idle-tiny.webp"
+    },
+    {
+      "file": "olav-idle-wide.orig.webp"
+    },
+    {
+      "file": "olav-idle-wide.webp"
+    },
+    {
+      "file": "olav-stern-closed.orig.webp"
+    },
+    {
+      "file": "olav-stern-closed.webp"
+    },
+    {
+      "file": "olav-think-closed.orig.webp"
+    },
+    {
+      "file": "olav-think-closed.webp"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "ASGARD Face — тестовый стенд",
+  "short_name": "ASGARD Face",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#E8EEF8",
+  "theme_color": "#0E1A2E",
+  "lang": "ru",
+  "icons": [
+    { "src": "logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

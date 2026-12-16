@@ -1,0 +1,783 @@
+/* ASGARD OIL — тема и HUD. Северная палитра, крупные тапабельные зоны. */
+
+:root {
+  --ao-navy: #1a1a2e;
+  --ao-steel: #2e3a59;
+  --ao-gold: #c8a84b;
+  --ao-gold-hi: #ffd873;
+  --ao-cream: #efe3c8;
+  --ao-wood: #b07a3c;
+  --ao-leather: #6b4a2b;
+  --ao-snow: #eef4fa;
+  --ao-ice: #bfd8ec;
+  --ao-hazard: #e8622b;
+  --ao-moss: #4b6b3a;
+  --ao-red: #c0392b;
+  --ao-black: #0d0d14;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #05080d;
+  color: var(--ao-cream);
+  font-family: "Nunito", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+#aoRoot {
+  position: relative;
+  width: min(430px, 100vw);
+  height: 100dvh;
+  margin: 0 auto;
+  overflow: hidden;
+  background: #0a1a2b;
+}
+
+#aoCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: manipulation;
+}
+
+/* Слой UI поверх canvas; сам контейнер клики пропускает к canvas */
+.ao-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+.ao-overlay > * { pointer-events: auto; }
+.ao-overlay .ao-hud,
+.ao-overlay .ao-bottom { pointer-events: none; }
+.ao-overlay .ao-hud .ao-chip,
+.ao-overlay .ao-bottom button { pointer-events: auto; }
+.ao-overlay .ao-floats,
+.ao-overlay .ao-hud { pointer-events: none; }
+
+/* ── HUD ── */
+.ao-hud {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 20;
+  padding: calc(8px + var(--safe-t)) 10px 12px;
+  background: linear-gradient(180deg, rgba(5, 12, 21, 0.86), rgba(5, 12, 21, 0));
+  pointer-events: none;
+}
+
+.ao-hud-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ao-chip {
+  background: rgba(10, 18, 30, 0.8);
+  border: 2px solid rgba(200, 168, 75, 0.75);
+  border-radius: 13px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.5);
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 900;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.ao-stage { color: var(--ao-gold-hi); letter-spacing: 0.06em; }
+.ao-runes { color: var(--ao-ice); display: flex; gap: 5px; align-items: center; }
+.ao-runes span:first-child { color: var(--ao-gold-hi); font-size: 13px; }
+
+.ao-oilwrap { text-align: center; flex: 1; min-width: 0; }
+.ao-brand {
+  font-size: 9px;
+  letter-spacing: 0.26em;
+  color: var(--ao-gold-hi);
+  font-weight: 900;
+  opacity: 0.92;
+}
+.ao-oilpill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(10, 18, 30, 0.82);
+  border: 2px solid rgba(200, 168, 75, 0.8);
+  border-radius: 14px;
+  padding: 4px 11px;
+  margin-top: 2px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.5);
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 2px 0 #000;
+}
+.ao-oilico {
+  width: 17px; height: 20px;
+  border-radius: 3px 3px 5px 5px;
+  background: linear-gradient(180deg, #7a4d2b, #2b1708);
+  border: 2px solid var(--ao-gold);
+  position: relative;
+  flex: 0 0 auto;
+}
+.ao-oilico::after {
+  content: "";
+  position: absolute;
+  left: 2px; right: 2px; top: 7px; bottom: 2px;
+  border-radius: 2px;
+  background: #101014;
+}
+.ao-oilico.big { width: 34px; height: 40px; }
+
+.ao-rate {
+  font-size: 10px;
+  font-weight: 800;
+  color: #9df0bc;
+  margin-top: 3px;
+  text-shadow: 0 1px 2px #000;
+}
+
+.ao-rage {
+  margin-top: 6px;
+  height: 13px;
+  border-radius: 999px;
+  border: 2px solid rgba(200, 168, 75, 0.55);
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  position: relative;
+}
+.ao-rage i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #e8622b, #ffd23f);
+  transition: width 0.2s ease-out;
+}
+.ao-rage b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  text-shadow: 0 1px 2px #000;
+}
+.ao-hud.shouting .ao-rage { border-color: var(--ao-gold-hi); }
+.ao-hud.shouting .ao-rage i { background: linear-gradient(90deg, #ffd23f, #fff3b0); }
+
+/* ── низ ── */
+.ao-bottom {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 20;
+  padding: 10px 10px calc(10px + var(--safe-b));
+  background: linear-gradient(0deg, rgba(5, 12, 21, 0.97) 45%, rgba(5, 12, 21, 0));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ao-tank { display: flex; align-items: center; gap: 6px; font-size: 9px; font-weight: 800; }
+.ao-tank-label { opacity: 0.8; flex: 0 0 auto; }
+.ao-tank-track {
+  flex: 1;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1.5px solid rgba(200, 168, 75, 0.4);
+  overflow: hidden;
+}
+.ao-tank-track i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #2e3a59, #6b8cae);
+  transition: width 0.2s;
+}
+.ao-tank-track i.full { background: linear-gradient(90deg, #e8622b, #ffd23f); }
+.ao-tank-num { flex: 0 0 auto; opacity: 0.85; }
+
+.ao-btn {
+  width: 100%;
+  border: 3px solid #7e6318;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #ffd873, #d8a934 55%, #a8801f);
+  color: #2a1c04;
+  font-family: inherit;
+  font-weight: 900;
+  font-size: 17px;
+  padding: 12px 10px;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 5px 0 #6b4f11, inset 0 2px 0 rgba(255, 255, 255, 0.4);
+  cursor: pointer;
+}
+.ao-btn small { font-size: 13px; opacity: 0.9; }
+.ao-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #6b4f11; }
+.ao-btn:disabled { filter: grayscale(0.4) brightness(0.8); cursor: not-allowed; }
+.ao-btn.ready { animation: aoReady 1.3s ease-in-out infinite; }
+@keyframes aoReady { 50% { filter: brightness(1.1); } }
+
+.ao-minirow { display: flex; gap: 6px; }
+.ao-mini {
+  flex: 1;
+  border: 2px solid rgba(200, 168, 75, 0.6);
+  background: rgba(10, 18, 30, 0.85);
+  color: var(--ao-cream);
+  border-radius: 11px;
+  font-family: inherit;
+  font-weight: 900;
+  font-size: 10.5px;
+  padding: 8px 4px;
+  cursor: pointer;
+  min-height: 38px;
+}
+.ao-mini.ready { border-color: var(--ao-gold-hi); color: var(--ao-gold-hi); }
+.ao-mini:active { transform: translateY(1px); }
+.ao-mini:disabled { opacity: 0.45; }
+
+/* цена отдельной строкой: «Ступень 3» сверху, «ᚱ 227» снизу —
+   иначе текст переносится посередине и кнопка читается плохо */
+.ao-mini > span { display: block; font-size: 9px; line-height: 1.15; }
+.ao-mini > b { display: block; font-size: 10.5px; line-height: 1.2; color: var(--ao-gold-hi); }
+
+.ao-minirow .ao-mini:last-child { flex: 1 1 auto; }
+
+/* ── модалки ── */
+.ao-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: rgba(4, 8, 14, 0.74);
+  display: none;
+  place-items: center;
+  padding: 18px;
+}
+.ao-modal.open { display: grid; }
+
+.ao-card {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  max-height: 82dvh;
+  overflow-y: auto;
+  background: linear-gradient(180deg, #253247, #131c2b);
+  border: 3px solid var(--ao-gold);
+  border-radius: 20px;
+  padding: 18px 16px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+}
+.ao-card h3 { margin: 0 0 4px; color: var(--ao-gold-hi); font-size: 18px; }
+.ao-sub { margin: 0 0 12px; font-size: 11.5px; opacity: 0.8; line-height: 1.45; }
+.ao-hint { margin: 10px 0 0; font-size: 10.5px; opacity: 0.62; line-height: 1.5; }
+
+.ao-x {
+  position: absolute;
+  top: 8px; right: 8px;
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  border: 2px solid rgba(200, 168, 75, 0.6);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--ao-cream);
+  font-size: 18px;
+  font-weight: 900;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.ao-tiers { display: flex; gap: 4px; margin-bottom: 12px; }
+.ao-tier {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  border-radius: 9px;
+  padding: 6px 2px;
+  font-size: 12px;
+  font-weight: 900;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1.5px solid rgba(200, 168, 75, 0.25);
+}
+.ao-tier i { font-size: 7.5px; font-style: normal; font-weight: 700; opacity: 0.65; text-align: center; line-height: 1.1; }
+.ao-tier.done { border-color: var(--ao-moss); color: #a8e6b8; }
+.ao-tier.cur { border-color: var(--ao-gold-hi); color: var(--ao-gold-hi); background: rgba(200, 168, 75, 0.14); }
+.ao-tier.next { opacity: 0.55; }
+
+.ao-up { margin-bottom: 12px; }
+
+.ao-mods { display: flex; flex-direction: column; gap: 6px; }
+.ao-mod {
+  text-align: left;
+  border: 2px solid rgba(200, 168, 75, 0.35);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--ao-cream);
+  border-radius: 11px;
+  padding: 8px 10px;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ao-mod b { font-size: 12.5px; }
+.ao-mod span { font-size: 10px; opacity: 0.7; }
+.ao-mod em { font-size: 10.5px; font-style: normal; color: var(--ao-gold-hi); font-weight: 800; }
+.ao-mod.maxed { opacity: 0.5; }
+
+/* карта */
+.ao-mapwrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid rgba(200, 168, 75, 0.4);
+  background: radial-gradient(circle at 50% 40%, #24405c, #0d1725);
+}
+.ao-mapwrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ao-mapgrid { position: absolute; inset: 0; }
+.ao-marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 34px;
+  height: 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--ao-gold);
+  background: rgba(10, 18, 30, 0.9);
+  color: var(--ao-cream);
+  border-radius: 50%;
+  padding: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+.ao-marker b { color: var(--ao-gold-hi); font-size: 13px; line-height: 1; }
+.ao-marker span { opacity: 0.7; font-size: 8px; line-height: 1; margin-top: 1px; }
+.ao-marker.cur { background: rgba(200, 168, 75, 0.28); border-color: var(--ao-gold-hi); }
+.ao-marker.locked { opacity: 0.72; filter: grayscale(0.35); }
+.ao-marker.focus {
+  transform: translate(-50%, -50%) scale(1.12);
+  box-shadow: 0 0 0 3px rgba(255, 210, 110, 0.35), 0 4px 14px rgba(0, 0, 0, 0.5);
+  z-index: 2;
+}
+.ao-map-preview {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(8, 16, 28, 0.88);
+  border: 1px solid rgba(200, 168, 75, 0.28);
+}
+.ao-map-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.ao-map-head b { display: block; font-size: 14px; }
+.ao-map-head span { display: block; font-size: 10px; opacity: 0.65; margin-top: 2px; }
+.ao-map-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 8px 0;
+}
+.ao-map-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 7px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.ao-map-stats b { font-size: 12.5px; color: var(--ao-gold-hi); }
+.ao-map-stats span { font-size: 9px; opacity: 0.6; }
+.ao-map-eco { margin: 0 0 8px; font-size: 10.5px; opacity: 0.7; line-height: 1.35; }
+.ao-map-actions { display: flex; gap: 8px; }
+.ao-hud.cooling .ao-rage i { opacity: 0.45; }
+
+/* офлайн */
+.ao-offline {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0 16px;
+}
+.ao-offline b { font-size: 28px; color: var(--ao-gold-hi); }
+.ao-offline small { font-size: 11px; opacity: 0.7; }
+
+/* тосты и флоаты */
+.ao-toast {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  transform: translate(-50%, -8px);
+  z-index: 60;
+  background: rgba(8, 14, 22, 0.95);
+  border: 2px solid var(--ao-gold);
+  border-radius: 13px;
+  padding: 9px 14px;
+  font-size: 12.5px;
+  font-weight: 800;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+  max-width: 86%;
+  text-align: center;
+}
+.ao-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+.ao-floats { position: absolute; inset: 0; z-index: 35; pointer-events: none; overflow: hidden; }
+.ao-float {
+  position: absolute;
+  font-weight: 900;
+  font-size: 18px;
+  color: #fff;
+  text-shadow: 0 2px 0 #000, 0 0 10px rgba(0, 0, 0, 0.8);
+  animation: aoFloat 0.92s ease-out forwards;
+}
+.ao-float--oil { color: #ffe9a8; }
+.ao-float--rune { color: #b8f0ff; }
+@keyframes aoFloat {
+  0% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -70px) scale(1.15); }
+}
+
+@media (max-height: 690px) {
+  .ao-brand { display: none; }
+  .ao-btn { font-size: 15px; padding: 10px 8px; }
+  .ao-mini { font-size: 9.5px; min-height: 34px; }
+}
+
+/* ── иконки ──────────────────────────────────────────────────────────────── */
+.ao-ico {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  vertical-align: -3px;
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+.ao-ico-lg { width: 30px; height: 30px; vertical-align: middle; }
+.ao-ico-loc { width: 20px; height: 20px; margin-right: 2px; }
+.ao-menu-stats .ao-ico { display: block; margin: 0 auto 2px; }
+
+/* ── меню игры ───────────────────────────────────────────────────────────── */
+.ao-menu { display: flex; flex-direction: column; gap: 12px; }
+.ao-menu-hero {
+  border-radius: 16px;
+  padding: 18px 16px;
+  background:
+    radial-gradient(120% 90% at 20% 0%, rgba(200, 168, 75, 0.35), transparent 70%),
+    linear-gradient(160deg, #1b3a52, #0d1e2c 60%, #081420);
+  border: 1px solid rgba(200, 168, 75, 0.35);
+  text-align: center;
+  background-size: cover;
+  background-position: center 20%;
+}
+.ao-menu-hero-directors {
+  min-height: 168px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-bottom: 14px;
+  background-position: center 35%;
+}
+.ao-menu-brand {
+  display: block;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  color: var(--ao-gold-hi, #ffd873);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6);
+}
+.ao-menu-sub { display: block; margin-top: 4px; font-size: 11.5px; opacity: 0.8; }
+.ao-menu-tag {
+  display: inline-block;
+  margin: 8px auto 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #1a1206;
+  background: linear-gradient(180deg, #ffe29a, #d4a84a);
+}
+.ao-jarl-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.ao-jarl-chip {
+  border: 1px solid rgba(200, 168, 75, 0.35);
+  border-radius: 12px;
+  background: rgba(10, 20, 32, 0.9);
+  color: var(--ao-cream, #f4ead6);
+  padding: 6px 4px 8px;
+  cursor: pointer;
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.ao-jarl-chip img,
+.ao-jarl-ph {
+  width: 54px;
+  height: 70px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.ao-jarl-chip b { font-size: 10px; font-weight: 800; }
+.ao-jarls { display: flex; flex-direction: column; gap: 10px; max-height: 62vh; overflow-y: auto; }
+.ao-jarl-card {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(200, 168, 75, 0.28);
+  background: rgba(8, 16, 28, 0.9);
+}
+.ao-jarl-card.focus { border-color: rgba(255, 216, 115, 0.7); box-shadow: 0 0 0 1px rgba(255, 216, 115, 0.25) inset; }
+.ao-jarl-art {
+  border-radius: 10px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, #2a4a62, #0b1622);
+  min-height: 118px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.ao-jarl-art img { width: 100%; height: 118px; object-fit: contain; display: block; }
+.ao-jarl-body b { display: block; font-size: 13.5px; }
+.ao-jarl-role { display: block; font-size: 10.5px; color: var(--ao-gold-hi, #ffd873); margin-top: 2px; }
+.ao-jarl-body em { display: block; font-style: normal; font-size: 10px; opacity: 0.65; margin: 2px 0 6px; }
+.ao-jarl-body p { margin: 0 0 6px; font-size: 11px; line-height: 1.35; opacity: 0.85; }
+.ao-jarl-body small { font-size: 9.5px; opacity: 0.55; }
+.ao-jarl-bonus {
+  display: block;
+  margin-top: 6px;
+  padding: 3px 7px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--ao-gold-hi, #ffd873);
+  background: rgba(200, 168, 75, 0.16);
+  border: 1px solid rgba(200, 168, 75, 0.35);
+}
+.ao-jarl-card.active { border-color: rgba(120, 220, 150, 0.65); }
+.ao-jarl-active {
+  display: block;
+  margin-top: 8px;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  color: #8fe3a8;
+}
+.ao-jarl-pick { width: 100%; margin-top: 8px; padding: 7px 10px; font-size: 11.5px; }
+.ao-menu-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ao-menu-stats > div {
+  background: rgba(10, 22, 34, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 12px;
+  padding: 9px 6px;
+  text-align: center;
+}
+.ao-menu-stats b { display: block; font-size: 15px; color: #ffe9a8; }
+.ao-menu-stats span { font-size: 9.5px; opacity: 0.7; text-transform: uppercase; letter-spacing: 0.4px; }
+.ao-menu-play {
+  background: linear-gradient(180deg, #ffd873, #d8a934 55%, #a8801f);
+  color: #2b1708;
+  font-size: 16px;
+}
+.ao-menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ao-menu-item {
+  border: 1px solid rgba(200, 168, 75, 0.35);
+  border-radius: 12px;
+  background: rgba(16, 30, 44, 0.85);
+  color: #e8eef4;
+  font-weight: 800;
+  font-size: 13px;
+  padding: 14px 8px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.ao-menu-item:active { transform: scale(0.97); }
+.ao-menu-foot { display: flex; gap: 6px; }
+.ao-menu-foot .ao-mini { flex: 1; }
+
+/* ── настройки ───────────────────────────────────────────────────────────── */
+.ao-sets { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
+.ao-set {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  align-items: center;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(12, 24, 36, 0.8);
+  color: #dbe6ef;
+  font: inherit;
+  font-weight: 700;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.ao-set i { font-style: normal; font-size: 10.5px; opacity: 0.65; text-transform: uppercase; }
+.ao-set em { grid-column: 1 / -1; font-style: normal; font-size: 10px; opacity: 0.55; }
+.ao-set.on { border-color: rgba(122, 214, 140, 0.55); background: rgba(30, 62, 40, 0.7); }
+.ao-set.on i { color: #8ee6a3; opacity: 1; }
+.ao-danger {
+  background: linear-gradient(180deg, #8f2f2f, #5e1a1a);
+  color: #ffdede;
+}
+
+/* ── правила ─────────────────────────────────────────────────────────────── */
+.ao-rules { display: flex; flex-direction: column; gap: 9px; font-size: 12px; line-height: 1.45; }
+.ao-rules p { margin: 0; opacity: 0.9; }
+.ao-rules b { color: #ffe9a8; }
+
+/* ── бусты ───────────────────────────────────────────────────────────────── */
+.ao-boosts { display: flex; flex-direction: column; gap: 8px; }
+.ao-boost {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  text-align: left;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(200, 168, 75, 0.35);
+  background: rgba(16, 30, 44, 0.85);
+  color: #e8eef4;
+  font: inherit;
+  cursor: pointer;
+}
+.ao-boost b { font-size: 13px; }
+.ao-boost span { grid-column: 1; font-size: 10.5px; opacity: 0.7; }
+.ao-boost em { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-style: normal; color: #ffe9a8; font-weight: 800; }
+.ao-boost:disabled { opacity: 0.5; }
+
+/* ── рейтинг ─────────────────────────────────────────────────────────────── */
+.ao-rates { display: flex; flex-direction: column; gap: 4px; max-height: 46vh; overflow-y: auto; }
+.ao-rate-row {
+  display: grid;
+  grid-template-columns: 26px 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: rgba(12, 24, 36, 0.7);
+  font-size: 11.5px;
+}
+.ao-rate-row.me { background: rgba(200, 168, 75, 0.18); border: 1px solid rgba(200, 168, 75, 0.45); }
+.ao-rate-self {
+  margin-top: 8px;
+  border: 1px solid rgba(200, 168, 75, 0.55);
+  background: rgba(200, 168, 75, 0.14);
+  position: sticky;
+  bottom: 0;
+}
+
+/* ── руны и обменник ─────────────────────────────────────────────────────── */
+.ao-rate-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.ao-rate-card {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 11px;
+  padding: 9px 10px;
+  background: rgba(12, 24, 36, 0.75);
+}
+.ao-rate-card b { display: block; font-size: 12px; }
+.ao-rate-card span { font-size: 10px; opacity: 0.7; }
+.ao-exchange { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.ao-exchange[inert] { opacity: 0.55; }
+.ao-rate-place { font-weight: 900; opacity: 0.75; }
+.ao-rate-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.ao-rate-rank { font-size: 10px; opacity: 0.65; }
+.ao-rate-power { font-weight: 800; color: #ffe9a8; }
+
+/* ── локации на карте ────────────────────────────────────────────────────── */
+.ao-locs { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto; }
+.ao-loc {
+  border-radius: 13px;
+  padding: 11px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(150deg, rgba(20, 38, 54, 0.92), rgba(10, 20, 30, 0.92));
+}
+.ao-loc.cur { border-color: rgba(200, 168, 75, 0.6); box-shadow: 0 0 0 1px rgba(200, 168, 75, 0.25) inset; }
+.ao-loc.locked { opacity: 0.75; }
+.ao-loc-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ao-loc-top b { font-size: 13.5px; }
+.ao-loc-top span { font-size: 10px; opacity: 0.65; }
+.ao-loc-blurb { margin: 5px 0 7px; font-size: 10.5px; opacity: 0.7; line-height: 1.35; }
+.ao-loc-progress { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+.ao-loc-progress span {
+  font-size: 9.5px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  opacity: 0.75;
+}
+.ao-loc-progress span.done { background: rgba(94, 190, 120, 0.22); color: #a8e6b8; opacity: 1; }
+.ao-loc-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ao-loc-foot > span { font-size: 9.5px; opacity: 0.6; }
+
+/* ── карточка поля и резервуар ───────────────────────────────────────────── */
+.ao-res {
+  border-radius: 13px;
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid rgba(200, 168, 75, 0.3);
+  background: linear-gradient(160deg, rgba(26, 46, 62, 0.9), rgba(10, 22, 32, 0.9));
+}
+.ao-res-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; margin-bottom: 7px; }
+.ao-res-head span { font-size: 10.5px; opacity: 0.7; }
+.ao-res-bar {
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.ao-res-bar i { display: block; height: 100%; background: linear-gradient(90deg, #4f9ad6, #7fd6c1); }
+.ao-flist { display: flex; flex-direction: column; gap: 4px; max-height: 34vh; overflow-y: auto; }
+.ao-frow {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(12, 24, 36, 0.7);
+  color: #dbe6ef;
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.ao-frow.cur { border-color: rgba(200, 168, 75, 0.55); }
+.ao-fnum { font-weight: 900; opacity: 0.7; }
+.ao-ftier { text-align: left; }
+.ao-fcost { color: #ffe9a8; font-weight: 700; }

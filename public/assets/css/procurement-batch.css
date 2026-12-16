@@ -1,0 +1,527 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   ASGARD CRM — согласование счетов (D-316)
+   Только токены темы. Никакого «золота ради золота»: акцент — системный
+   синий (--blue/--blue-h, как .btn.primary во всём CRM) ОДНОЙ точкой на
+   экран: главная кнопка и активная вкладка. Остальное — нейтральные
+   поверхности, тонкие границы, спокойная типографика.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.pbm {
+  --pbm-r: 14px;
+  --pbm-r-sm: 10px;
+  --pbm-gap: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--pbm-gap);
+  color: var(--t1);
+  font-size: 13px;
+}
+/* D-316b: ни один ребёнок не должен растягиваться по высоте — иначе зона
+   загрузки съедала экран (замер: 1180px вместо 56px). */
+.pbm > * { flex: 0 0 auto; }
+.pbm > .pbm__layout { flex: 1 1 auto; min-height: 0; }
+
+/* ── Шапка ─────────────────────────────────────────────────────────────────── */
+.pbm__hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; flex-wrap: wrap; }
+.pbm__eyebrow { font-size: 10.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--t3); }
+.pbm__title { margin: 5px 0 0; font-size: 21px; font-weight: 700; letter-spacing: -.02em; color: var(--t1); }
+.pbm__sub { margin: 7px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--t2); max-width: 62ch; }
+.pbm__sub b { color: var(--t1); font-weight: 650; }
+.pbm__hero-side { display: flex; align-items: center; gap: 10px; }
+.pbm__badge {
+  min-width: 34px; height: 34px; padding: 0 10px; border-radius: var(--pbm-r-sm);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
+  background: var(--bg2); color: var(--t2); border: 1px solid var(--brd);
+}
+/* Пусто и открывать нечего — кнопка не должна манить акцентом. */
+.pbm-btn.is-quiet-empty { color: var(--t3); border-color: transparent; background: transparent; }
+.pbm-btn.is-quiet-empty:hover:not(:disabled) { background: var(--bg2); color: var(--t2); }
+
+/* ── Кнопки (единый вид) ───────────────────────────────────────────────────── */
+.pbm-btn {
+  appearance: none; cursor: pointer; font: inherit; font-weight: 600; font-size: 12.5px;
+  padding: 9px 16px; border-radius: var(--pbm-r-sm); border: 1px solid var(--brd);
+  background: var(--bg2); color: var(--t1);
+  transition: background .15s ease, border-color .15s ease, transform .06s ease, box-shadow .15s ease;
+  white-space: nowrap;
+}
+.pbm-btn:hover:not(:disabled) { background: var(--bg3); border-color: color-mix(in srgb, var(--brd) 70%, var(--t2)); }
+.pbm-btn:active:not(:disabled) { transform: translateY(1px); }
+.pbm-btn:disabled { cursor: not-allowed; opacity: .42; }
+.pbm-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.pbm-btn--sm { padding: 6px 12px; font-size: 12px; border-radius: 9px; }
+.pbm-btn--quiet { background: transparent; border-color: transparent; color: var(--t2); }
+.pbm-btn--quiet:hover:not(:disabled) { background: var(--bg2); color: var(--t1); border-color: transparent; }
+.pbm-btn--ghost { background: transparent; }
+.pbm-btn--primary {
+  /* Единственный акцент экрана. */
+  background: var(--blue);
+  border-color: transparent;
+  color: #10161f;
+  font-weight: 700;
+  box-shadow: 0 1px 0 rgba(255,255,255,.14) inset, 0 6px 18px -10px color-mix(in srgb, var(--blue) 80%, transparent);
+}
+.pbm-btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--blue) 88%, var(--t1));
+  border-color: transparent;
+}
+.pbm-ico {
+  width: 30px; height: 30px; padding: 0; border-radius: 8px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border: 1px solid transparent; color: var(--t2);
+  font-size: 13px; font-weight: 700; text-decoration: none; line-height: 1;
+  transition: .14s;
+}
+.pbm-ico:hover { background: var(--bg3); color: var(--t1); border-color: var(--brd); }
+.pbm-ico:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* ── Зона загрузки: КОМПАКТНАЯ строка, а не пол-экрана ─────────────────────
+   Заказчик 21.10.2026: «зачем такое гигантское поле для перетаскивания? оно
+   перекрывает рабочую полость». Держим высоту ~56px.
+
+   ВАЖНО (найдено 03.12.2026 по скриншоту заказчика). В app.css есть глобальное
+   `label { display:block; margin-bottom:6px; text-transform:uppercase; ... }`.
+   app.css подключается ПОСЛЕ этого файла, поэтому при равной специфичности
+   (0,2,0) его `display:block` перебивал наш `flex`: иконка и текст вставали
+   друг под друга, а uppercase превращал «Добавить счета» в КАПС.
+   Лечим специфичностью `label.pbm-drop` (0,2,1) + явным сбросом чужих свойств. */
+label.pbm-drop,
+.pbm label.pbm-drop {
+  position: relative; display: flex !important; flex-direction: row; align-items: center; gap: 12px;
+  padding: 12px 16px; min-height: 0; height: auto; max-height: 64px;
+  margin: 0 !important; text-transform: none !important; letter-spacing: normal !important;
+  font-weight: 400; font-size: 13px; color: inherit;
+  border-radius: var(--pbm-r); cursor: pointer; overflow: hidden;
+  border: 1.5px dashed color-mix(in srgb, var(--brd) 60%, var(--t3));
+  background: color-mix(in srgb, var(--bg2) 55%, transparent);
+  transition: border-color .16s ease, background .16s ease;
+}
+.pbm .pbm-drop:hover, .pbm .pbm-drop.is-over,
+label.pbm-drop:hover, label.pbm-drop.is-over {
+  border-color: color-mix(in srgb, var(--blue) 55%, var(--brd));
+  background: color-mix(in srgb, var(--bg2) 85%, transparent);
+}
+.pbm .pbm-drop input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.pbm .pbm-drop__ico { width: 22px; height: 22px; flex: 0 0 auto; color: var(--t2); }
+.pbm .pbm-drop__ico svg { width: 22px; height: 22px; display: block; }
+.pbm .pbm-drop__txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+/* Текст зоны загрузки тоже не должен наследовать «label-стиль» из app.css. */
+.pbm .pbm-drop__t {
+  font-size: 13px; font-weight: 650; color: var(--t1); line-height: 1.25;
+  text-transform: none !important; letter-spacing: normal !important; margin: 0;
+}
+.pbm .pbm-drop__s { font-size: 11px; color: var(--t3); text-transform: none !important; letter-spacing: normal !important; }
+
+/* ── Раскладка: список / работа ────────────────────────────────────────────── */
+/* ВАЖНО (найдено 03.12.2026 по скриншоту): `display: grid` ниже перебивал
+   атрибут `hidden` — пустая полоса «Счета в работе · 0» висела над надписью
+   «Пока нет ни одного счёта». Это правило возвращает `hidden` его смысл. */
+.pbm [hidden] { display: none !important; }
+.pbm__layout { display: grid; grid-template-columns: minmax(232px, 296px) minmax(0, 1fr); gap: var(--pbm-gap); align-items: start; }
+@media (max-width: 900px) { .pbm__layout { grid-template-columns: 1fr; } }
+
+.pbm__side { border: 1px solid var(--brd); border-radius: var(--pbm-r); background: var(--bg1); overflow: hidden; }
+.pbm__side-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 11px 13px; border-bottom: 1px solid var(--brd);
+  font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--t3);
+}
+.pbm__side-n { font-variant-numeric: tabular-nums; color: var(--t2); }
+.pbm__list { display: flex; flex-direction: column; gap: 6px; padding: 8px; max-height: min(50vh, 430px); overflow: auto; }
+
+.pbm-item {
+  display: flex; flex-direction: column; gap: 5px; width: 100%; text-align: left; cursor: pointer;
+  padding: 10px 11px; border-radius: var(--pbm-r-sm); font: inherit;
+  border: 1px solid transparent; background: transparent; color: var(--t1);
+  transition: background .14s ease, border-color .14s ease;
+}
+.pbm-item:hover { background: var(--bg2); }
+.pbm-item.is-active { background: var(--bg2); border-color: color-mix(in srgb, var(--blue) 55%, var(--brd)); }
+.pbm-item:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.pbm-item--error { border-color: color-mix(in srgb, var(--err) 45%, var(--brd)); }
+.pbm-item__top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.pbm-item__n { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--t3); }
+.pbm-item__st { font-size: 10px; font-weight: 650; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.pbm-item__st--upload, .pbm-item__st--ocr { color: var(--info-t); background: color-mix(in srgb, var(--info) 16%, transparent); }
+.pbm-item__st--ready, .pbm-item__st--saved { color: var(--ok-t); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+.pbm-item__st--error { color: var(--err-t); background: color-mix(in srgb, var(--err) 16%, transparent); }
+.pbm-item__sup { font-size: 12.5px; font-weight: 600; color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pbm-item__row { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--t2); }
+.pbm-item__row b { color: var(--t1); font-variant-numeric: tabular-nums; font-weight: 650; }
+.pbm-item__err { font-size: 10.5px; color: var(--err-t); }
+.pbm-item__bar { display: block; height: 3px; border-radius: 999px; overflow: hidden; background: var(--bg3); }
+.pbm-item__bar i { display: block; height: 100%; background: var(--info); transition: width .3s ease; }
+
+/* ── Пустое состояние ──────────────────────────────────────────────────────── */
+.pbm__empty {
+  display: flex; flex-direction: column; align-items: center;
+  padding: 34px 20px; text-align: center; border: 1px dashed var(--brd);
+  border-radius: var(--pbm-r); background: color-mix(in srgb, var(--bg1) 70%, transparent);
+}
+/* Иконка-«документ»: снимает ощущение пустого прямоугольника. */
+.pbm__empty-ico { width: 40px; height: 40px; margin-bottom: 12px; opacity: .55; color: var(--t2); }
+.pbm__empty-ico svg { width: 40px; height: 40px; display: block; }
+.pbm__empty-t { font-size: 14px; font-weight: 650; color: var(--t1); }
+.pbm__empty-s { margin: 6px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--t3); max-width: 46ch; }
+/* Ссылка-действие внутри текста: выглядит ссылкой, но остаётся кнопкой. */
+.pbm__empty-link {
+  appearance: none; background: none; border: 0; padding: 0; margin: 0;
+  font: inherit; color: var(--blue); cursor: pointer;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.pbm__empty-link:hover { color: var(--t1); }
+.pbm__empty-link:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 3px; }
+
+/* ── Рабочая панель ────────────────────────────────────────────────────────── */
+.pbm__work { min-width: 0; }
+.pbm-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: var(--pbm-gap); align-items: start; }
+@media (max-width: 1080px) { .pbm-split { grid-template-columns: 1fr; } }
+
+/* Превью */
+.pbm-prev { border: 1px solid var(--brd); border-radius: var(--pbm-r); background: var(--bg1); overflow: hidden; }
+.pbm-prev.is-full { position: fixed; inset: 3vh 4vw; z-index: 40000; display: flex; flex-direction: column;
+  box-shadow: 0 30px 80px -20px rgba(0,0,0,.65); }
+.pbm-prev__head { display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 9px 11px; border-bottom: 1px solid var(--brd); }
+.pbm-prev__t { font-size: 11.5px; font-weight: 600; color: var(--t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pbm-prev__tools { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.pbm-prev__z { font-size: 10.5px; font-variant-numeric: tabular-nums; color: var(--t3); min-width: 38px; text-align: center; }
+.pbm-prev__stage {
+  background: var(--bg0); display: flex; align-items: flex-start; justify-content: center;
+  padding: 10px; overflow: auto; max-height: min(56vh, 520px); min-height: 220px;
+}
+.pbm-prev.is-full .pbm-prev__stage { max-height: none; flex: 1; }
+.pbm-prev__img { max-width: 100%; height: auto; border-radius: 6px; transform-origin: top center; transition: transform .16s ease; display: block; }
+.pbm-prev__err { color: var(--t3); font-size: 12px; text-align: center; padding: 30px 10px; }
+.pbm-prev__err a { color: var(--blue); }
+.pbm-prev__nav { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 8px 11px; border-top: 1px solid var(--brd); }
+.pbm-prev__count { font-size: 11px; color: var(--t3); font-variant-numeric: tabular-nums; }
+
+/* Форма */
+.pbm-form { border: 1px solid var(--brd); border-radius: var(--pbm-r); background: var(--bg1); overflow: hidden; }
+.pbm-tabs { display: flex; gap: 2px; padding: 4px; border-bottom: 1px solid var(--brd); background: var(--bg0); }
+.pbm-tab {
+  appearance: none; cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 600;
+  padding: 8px 14px; border-radius: 8px; border: 0; background: transparent; color: var(--t3);
+  transition: background .14s ease, color .14s ease;
+}
+.pbm-tab:hover { color: var(--t1); background: var(--bg2); }
+.pbm-tab.is-on { color: var(--t1); background: var(--bg2); box-shadow: 0 1px 0 var(--brd) inset; }
+.pbm-tab:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.pbm-form__body { padding: 14px; display: flex; flex-direction: column; gap: 16px; max-height: min(56vh, 520px); overflow: auto; }
+
+.pbm-sec { display: flex; flex-direction: column; gap: 10px; }
+.pbm-sec__h { display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--t3); }
+.pbm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 620px) { .pbm-grid { grid-template-columns: 1fr; } }
+.pbm-f { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.pbm-f--wide { grid-column: 1 / -1; }
+.pbm-f__l { font-size: 11px; font-weight: 600; color: var(--t2); }
+.pbm-f__req { color: var(--err-t); font-style: normal; }
+.pbm-f__h { font-size: 10.5px; color: var(--t3); }
+
+/* Инпуты: сброс глобальных app.css-правил, чтобы не «распухали» */
+.pbm-in,
+.pbm .pbm-in:not([type="checkbox"]):not([type="radio"]) {
+  width: 100%; height: 36px; min-height: 0; padding: 8px 11px;
+  border-radius: 9px; border: 1px solid var(--brd); background: var(--bg0); color: var(--t1);
+  font: inherit; font-size: 12.5px; line-height: 1.2;
+  transition: border-color .14s ease, box-shadow .14s ease;
+  box-shadow: none;
+}
+.pbm-in:hover { border-color: color-mix(in srgb, var(--brd) 60%, var(--t3)); }
+.pbm-in:focus { outline: none; border-color: color-mix(in srgb, var(--blue) 65%, var(--brd));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 18%, transparent); }
+.pbm-in::placeholder { color: var(--t3); opacity: .8; }
+/* V544-fix: многострочный комментарий. У .pbm-in жёсткая высота 36px —
+   для textarea её надо снять, иначе видна одна строка из трёх. */
+.pbm-in--area,
+.pbm .pbm-in--area {
+  height: auto; min-height: 68px; padding: 9px 11px;
+  line-height: 1.45; resize: vertical;
+}
+select.pbm-in {
+  appearance: none; cursor: pointer; padding-right: 30px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--t3) 50%), linear-gradient(135deg, var(--t3) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 15px, calc(100% - 10px) 15px;
+  background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
+}
+
+/* Суммы */
+.pbm-money { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center;
+  padding: 12px; border-radius: var(--pbm-r-sm); background: var(--bg2); border: 1px solid var(--brd); }
+.pbm-money__main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pbm-money__main > span { font-size: 10.5px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--t3); }
+.pbm-money__in,
+.pbm .pbm-money__in:not([type="checkbox"]) {
+  width: 100%; height: auto; padding: 0; border: 0; background: transparent; box-shadow: none;
+  font-size: 26px; font-weight: 700; letter-spacing: -.02em; color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+.pbm-money__in:focus { outline: none; }
+.pbm-money__side { display: flex; flex-direction: column; gap: 4px; text-align: right; min-width: 120px; }
+.pbm-money__row { display: flex; justify-content: space-between; gap: 12px; font-size: 11.5px; color: var(--t3); }
+.pbm-money__row b { color: var(--t2); font-variant-numeric: tabular-nums; font-weight: 650; }
+
+/* Чипы НДС */
+.pbm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pbm-chip {
+  appearance: none; cursor: pointer; font: inherit; font-size: 12px; font-weight: 600;
+  padding: 6px 12px; border-radius: 999px; border: 1px solid var(--brd);
+  background: transparent; color: var(--t2); transition: .14s;
+}
+.pbm-chip:hover { border-color: color-mix(in srgb, var(--brd) 60%, var(--t2)); color: var(--t1); }
+.pbm-chip.is-on { background: color-mix(in srgb, var(--blue) 16%, transparent);
+  border-color: color-mix(in srgb, var(--blue) 60%, var(--brd)); color: var(--t1); }
+.pbm-chip:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* V544: чекбоксы назначения расхода и «оплатить через ОБС».
+   Раньше этих полей в модалке не было — их заполняли уже в реестре. */
+.pbm-checks-inline { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.pbm-check-box {
+  display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+  font-size: 12.5px; color: var(--t1);
+}
+.pbm-check-box input { width: 15px; height: 15px; accent-color: var(--blue); cursor: pointer; }
+
+/* V544-fix3: таблица позиций счёта. Правка по скану — без неё гейт
+   «позиции ≠ сумма» блокировал отправку без возможности исправить. */
+.pbm-items { display: flex; flex-direction: column; gap: 6px; }
+.pbm-items__head,
+.pbm-items__row { display: grid; grid-template-columns: minmax(0,1fr) 74px 52px 96px 96px 30px; gap: 6px; align-items: center; }
+.pbm-items__head { font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--t3); padding: 0 2px; }
+.pbm-items__row .pbm-in { height: 32px; font-size: 12px; }
+.pbm-in--unit { text-align: center; }
+.pbm-items__sum { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--t2); text-align: right; }
+.pbm-items__total {
+  display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 8px; align-items: baseline;
+  margin-top: 10px; padding: 9px 11px; border-radius: 9px;
+  border: 1px solid var(--brd); background: var(--bg2);
+  font-size: 11.5px; color: var(--t3);
+}
+.pbm-items__total b { color: var(--t1); font-variant-numeric: tabular-nums; }
+.pbm-items__total.is-bad { border-color: color-mix(in srgb, var(--warn, #b8860b) 55%, var(--brd));
+  background: color-mix(in srgb, var(--warn, #b8860b) 8%, var(--bg2)); }
+.pbm-items__hint { margin-top: 6px; font-size: 11.5px; color: var(--warn, #b8860b); line-height: 1.4; }
+.pbm-items__acts { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Файл */
+.pbm-file { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 12px; border-radius: var(--pbm-r-sm); border: 1px solid var(--brd); background: var(--bg2); }
+.pbm-file__info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pbm-file__info b { font-size: 12.5px; color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pbm-file__info span { font-size: 10.5px; color: var(--t3); }
+
+/* Конф-бейдж распознавания */
+.pbm-conf { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px; letter-spacing: 0; text-transform: none; }
+.pbm-conf.is-ok { color: var(--ok-t); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+.pbm-conf.is-warn { color: var(--warn-t); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+
+/* Поиск поставщика */
+.pbm-cp { position: relative; }
+.pbm-cp__drop { position: absolute; z-index: 30000; left: 0; right: 0; top: calc(100% + 4px);
+  max-height: 250px; overflow: auto; border-radius: var(--pbm-r-sm); padding: 4px;
+  background: var(--bg2); border: 1px solid var(--brd); box-shadow: 0 18px 40px -12px rgba(0,0,0,.55); }
+.pbm-cp__item { display: flex; flex-direction: column; gap: 1px; width: 100%; text-align: left;
+  padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; cursor: pointer; font: inherit; }
+.pbm-cp__item:hover { background: var(--bg3); }
+.pbm-cp__name { font-size: 12.5px; font-weight: 600; color: var(--t1); }
+.pbm-cp__sub { font-size: 10.5px; color: var(--t3); }
+
+/* ─── 06.12.2026: договоры контрагента прямо в модалке ─────────────────────
+   Заказчик: «модалка должна показывать, какие договоры есть у контрагента, и
+   если в счёте указано основание по договору — подсвечивать это».
+   Раньше договоры жили только в отдельном окне поиска, и человек должен был
+   сам догадаться его открыть. Только токены темы, без хардкод-цветов. */
+.pbm-cp-contracts {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: var(--pbm-r-sm);
+  background: color-mix(in srgb, var(--gold) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 26%, var(--brd, transparent));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pbm-cp-contracts__h {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  font-size: 11px; font-weight: 700; color: var(--t2); margin-bottom: 2px;
+}
+.pbm-cp-contracts__item {
+  display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left;
+  padding: 5px 8px; border: 0; border-radius: 6px; background: transparent;
+  cursor: pointer; font: inherit; color: var(--t2);
+}
+.pbm-cp-contracts__item:hover { background: color-mix(in srgb, var(--gold) 12%, transparent); }
+/* Совпало с основанием из счёта — выделяем, чтобы человек видел: система узнала договор. */
+.pbm-cp-contracts__item.is-hit {
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  box-shadow: inset 2px 0 0 var(--ok);
+}
+.pbm-cp-contracts__n { font-size: 12px; font-weight: 700; color: var(--t1); white-space: nowrap; }
+.pbm-cp-contracts__item.is-hit .pbm-cp-contracts__n { color: var(--ok-t); }
+.pbm-cp-contracts__s {
+  font-size: 10.5px; color: var(--t3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+
+/* Проверка */
+.pbm-review { margin: 0; display: flex; flex-direction: column; gap: 0; }
+.pbm-review__row { display: flex; justify-content: space-between; gap: 14px; padding: 8px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--brd) 55%, transparent); font-size: 12.5px; }
+.pbm-review__row:last-child { border-bottom: 0; }
+.pbm-review__row dt { color: var(--t3); }
+.pbm-review__row dd { margin: 0; color: var(--t1); font-weight: 600; text-align: right; }
+.pbm-checks { display: flex; flex-direction: column; gap: 7px; }
+.pbm-check { display: flex; align-items: center; gap: 9px; padding: 9px 11px; border-radius: var(--pbm-r-sm);
+  border: 1px solid var(--brd); background: var(--bg2); font-size: 12px; color: var(--t2); }
+.pbm-check.is-ok { border-color: color-mix(in srgb, var(--ok) 38%, var(--brd)); }
+.pbm-check.is-bad { border-color: color-mix(in srgb, var(--err) 42%, var(--brd)); color: var(--t1); }
+.pbm-check__i { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center;
+  justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+.pbm-check.is-ok .pbm-check__i { background: color-mix(in srgb, var(--ok) 22%, transparent); color: var(--ok-t); }
+.pbm-check.is-bad .pbm-check__i { background: color-mix(in srgb, var(--err) 22%, transparent); color: var(--err-t); }
+
+/* Загрузка / ошибка */
+.pbm-load { display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 46px 20px; border: 1px solid var(--brd); border-radius: var(--pbm-r); background: var(--bg1); }
+.pbm-load__spin { width: 26px; height: 26px; border-radius: 50%;
+  border: 2.5px solid var(--bg3); border-top-color: var(--t2); animation: pbm-spin .85s linear infinite; }
+@keyframes pbm-spin { to { transform: rotate(360deg); } }
+.pbm-load__t { font-size: 13px; font-weight: 650; color: var(--t1); }
+.pbm-load__bar { width: min(280px, 70%); height: 4px; border-radius: 999px; background: var(--bg3); overflow: hidden; }
+.pbm-load__bar i { display: block; height: 100%; background: var(--info); transition: width .3s ease; }
+.pbm-load__s { font-size: 11px; color: var(--t3); }
+.pbm-err { padding: 34px 20px; text-align: center; border: 1px solid color-mix(in srgb, var(--err) 40%, var(--brd));
+  border-radius: var(--pbm-r); background: var(--bg1); }
+.pbm-err__t { font-size: 13.5px; font-weight: 650; color: var(--t1); }
+.pbm-err__s { margin-top: 5px; font-size: 12px; color: var(--err-t); }
+.pbm-err__acts { margin-top: 14px; display: flex; gap: 8px; justify-content: center; }
+
+/* Черновики */
+.pbm-drafts { border: 1px solid var(--brd); border-radius: var(--pbm-r); background: var(--bg1); overflow: hidden; }
+.pbm-drafts__h { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 13px; border-bottom: 1px solid var(--brd);
+  font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--t3); }
+/* V544: «Удалить все» — не даём кнопке наследовать uppercase и разрядку заголовка. */
+.pbm-drafts__h [data-del-all] { letter-spacing: 0; text-transform: none; font-weight: 600; margin-left: auto; }
+.pbm-drafts__row { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto auto; gap: 10px;
+  align-items: center; padding: 10px 13px; border-bottom: 1px solid color-mix(in srgb, var(--brd) 55%, transparent); }
+.pbm-drafts__row:last-child { border-bottom: 0; }
+.pbm-drafts__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pbm-drafts__main b { font-size: 12.5px; color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pbm-drafts__main span { font-size: 10.5px; color: var(--t3); }
+.pbm-drafts__sum { font-size: 12.5px; font-weight: 650; color: var(--t1); text-align: right; font-variant-numeric: tabular-nums; }
+.pbm-icon-btn { width: 30px; height: 30px; border-radius: 8px; border: 1px solid transparent; cursor: pointer;
+  background: transparent; color: var(--t3); font-size: 13px; transition: .14s; }
+.pbm-icon-btn:hover { background: color-mix(in srgb, var(--err) 14%, transparent); color: var(--err-t); }
+@media (max-width: 620px) {
+  .pbm-drafts__row { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .pbm-drafts__sum { display: none; }
+}
+
+/* ── Карточка контрагента: «сколько счетов / договоров», как в реестре ──────── */
+.pbm-card {
+  border: 1px solid var(--brd); border-radius: var(--pbm-r-sm);
+  background: var(--bg2); padding: 11px 12px; display: flex; flex-direction: column; gap: 7px;
+}
+.pbm-card--warn { border-color: color-mix(in srgb, var(--warn) 42%, var(--brd)); }
+.pbm-card__top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.pbm-card__name { font-size: 13px; font-weight: 650; color: var(--t1); }
+.pbm-card__inn { font-size: 11px; color: var(--t3); font-variant-numeric: tabular-nums; }
+.pbm-card__stats { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--t3); }
+.pbm-card__contacts { font-size: 11px; color: var(--t3); }
+.pbm-stat b { color: var(--t2); font-variant-numeric: tabular-nums; font-weight: 700; }
+.pbm-stat.is-on b { color: var(--t1); }
+.pbm-badge-ok, .pbm-badge-warn {
+  font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+}
+.pbm-badge-ok { color: var(--ok-t); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+.pbm-badge-warn { color: var(--warn-t); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+
+/* Выбранный объект */
+.pbm-picked {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 12px; border-radius: var(--pbm-r-sm);
+  border: 1px solid color-mix(in srgb, var(--ok) 35%, var(--brd)); background: var(--bg2);
+}
+.pbm-picked__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pbm-picked__main b { font-size: 12.5px; color: var(--t1); }
+.pbm-picked__main span { font-size: 11px; color: var(--t3); }
+
+.pbm-ok-line, .pbm-warn-line { font-size: 11px; line-height: 1.4; }
+.pbm-ok-line { color: var(--ok-t); }
+.pbm-warn-line { color: var(--warn-t); }
+
+/* Модалка выбора договора */
+.pbm-pick { display: flex; flex-direction: column; gap: 10px; }
+.pbm-pick__list { display: flex; flex-direction: column; gap: 5px; max-height: min(52vh, 440px); overflow: auto; }
+.pbm-pick__item {
+  display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left;
+  padding: 9px 11px; border-radius: 9px; border: 1px solid var(--brd);
+  background: var(--bg1); color: var(--t1); cursor: pointer; font: inherit; transition: .14s;
+}
+.pbm-pick__item:hover { border-color: color-mix(in srgb, var(--blue) 45%, var(--brd)); background: var(--bg2); }
+.pbm-pick__n { font-size: 12.5px; font-weight: 650; }
+.pbm-pick__s { font-size: 11px; color: var(--t3); }
+.pbm-cp__empty { padding: 14px 10px; font-size: 12px; color: var(--t3); text-align: center; }
+
+/* ── Подвал ────────────────────────────────────────────────────────────────── */
+.pbm__foot {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 20px; flex-wrap: wrap;
+  padding-top: 14px; border-top: 1px solid var(--brd);
+}
+.pbm__total { display: flex; flex-direction: column; gap: 2px; min-width: 132px; }
+.pbm__total-k { font-size: 10.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--t3); }
+/* «0,00 ₽» больше не главный элемент экрана: когда платить нечего — приглушаем. */
+.pbm__total-v { font-size: 20px; font-weight: 700; letter-spacing: -.02em; color: var(--t1); font-variant-numeric: tabular-nums; line-height: 1.15; }
+.pbm__total-v.is-zero { color: var(--t3); font-weight: 650; }
+.pbm__foot-hint { font-size: 11.5px; line-height: 1.45; color: var(--t3); flex: 1 1 200px; min-width: 180px; max-width: 42ch; }
+.pbm__acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-left: auto; }
+@media (max-width: 720px) {
+  .pbm__foot { align-items: stretch; }
+  .pbm__acts { width: 100%; margin-left: 0; }
+  .pbm__acts .pbm-btn { flex: 1 1 auto; }
+}
+
+/* ═══ Подтверждение отправки ═════════════════════════════════════════════════ */
+.pbm-confirm { display: flex; flex-direction: column; gap: 14px; font-size: 13px; color: var(--t1); }
+.pbm-confirm__head { display: flex; gap: 12px; align-items: flex-start; }
+.pbm-confirm__ico { width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px;
+  background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn-t); }
+.pbm-confirm__head h4 { margin: 0; font-size: 15px; font-weight: 700; color: var(--t1); }
+.pbm-confirm__head p { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--t2); }
+.pbm-confirm__list { list-style: none; margin: 0; padding: 0;
+  border: 1px solid var(--brd); border-radius: var(--pbm-r-sm); overflow: hidden; }
+.pbm-confirm__row { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto; gap: 10px;
+  align-items: center; padding: 9px 12px; font-size: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--brd) 55%, transparent); }
+.pbm-confirm__row:last-child { border-bottom: 0; }
+.pbm-confirm__row.is-bad { background: color-mix(in srgb, var(--err) 8%, transparent); }
+.pbm-confirm__n { color: var(--t3); font-variant-numeric: tabular-nums; }
+.pbm-confirm__s { color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pbm-confirm__v { color: var(--t1); font-variant-numeric: tabular-nums; text-align: right; }
+.pbm-confirm__total { display: flex; justify-content: space-between; align-items: baseline;
+  padding: 11px 12px; border-radius: var(--pbm-r-sm); background: var(--bg2); border: 1px solid var(--brd); }
+.pbm-confirm__total span { font-size: 11px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--t3); }
+.pbm-confirm__total b { font-size: 19px; font-weight: 700; color: var(--t1); font-variant-numeric: tabular-nums; }
+.pbm-confirm__warn { padding: 10px 12px; border-radius: var(--pbm-r-sm); font-size: 12px; line-height: 1.5;
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--brd)); color: var(--warn-t); }
+.pbm-confirm__acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; padding-top: 4px; }
+@media (max-width: 620px) { .pbm-confirm__acts .pbm-btn { flex: 1; } }
+
+/* Светлая тема: акцентная кнопка читается, поверхности не «стеклянные» */
+:root[data-theme="light"] .pbm-btn--primary,
+html[data-theme="light"] .pbm-btn--primary,
+body[data-theme="light"] .pbm-btn--primary { color: #fff; }
+:root[data-theme="light"] .pbm-prev__stage,
+html[data-theme="light"] .pbm-prev__stage { background: var(--bg3); }
+
+/* Уважение «уменьшить движение» */
+@media (prefers-reduced-motion: reduce) {
+  .pbm *, .pbm-confirm * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}

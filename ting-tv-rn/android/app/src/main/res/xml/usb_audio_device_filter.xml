@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Любой USB Audio Class (спикерфон Generalplus и совместимые). -->
+    <usb-device class="1" subclass="1" protocol="0" />
+    <usb-device class="1" subclass="2" protocol="0" />
+    <!-- Generalplus Usb Audio Device (vid=6975=0x1B3F, pid=8200=0x2008). -->
+    <usb-device vendor-id="6975" product-id="8200" />
+</resources>

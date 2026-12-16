@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>ASGARD OIL — кадр</title>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../styles.css" />
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; background: #05080d; }
+    #aoRoot { width: 100vw; height: 100dvh; }
+  </style>
+</head>
+<body>
+  <div id="aoRoot">
+    <canvas id="aoCanvas"></canvas>
+  </div>
+  <script type="module">
+    import { Game } from '../js/game.js';
+    import { Ui } from '../js/ui.js';
+    import { freshState, SAVE_KEY } from '../js/core/state.js';
+
+    const params = new URLSearchParams(location.search);
+    const rigs = Math.max(1, Math.min(12, Number(params.get('rigs') || 1)));
+    const tier = Math.max(1, Math.min(6, Number(params.get('tier') || 1)));
+    const theta = Number(params.get('theta') || 0.35);
+    const shout = params.get('shout') === '1';
+    const modal = params.get('modal') || '';
+    const oilParam = Number(params.get('oil') || 0);
+    const runesParam = Number(params.get('runes') || 0);
+
+    // детерминированное состояние под кадр
+    const store = {
+      _v: null,
+      getItem() { return this._v; },
+      setItem(k, v) { this._v = v; },
+      removeItem() { this._v = null; },
+    };
+    const st = freshState(Date.now());
+    st.savedAt = Date.now();
+    st.rigs = Array.from({ length: rigs }, (_, i) => ({
+      id: `rig-${i + 1}`, index: i + 1,
+      tier: i === 0 ? tier : Math.max(1, tier - i),
+      stored: i === 0 ? oilParam : 0,
+      mods: { motor: 0, drill: 0, tank: 0 }, phase: 0,
+    }));
+    st.runes = runesParam;
+    st.rage = shout ? 0 : 62;
+    st.shoutUntil = shout ? Date.now() + 8000 : 0;
+    st.activeRig = Math.max(0, Math.min(rigs - 1, Number(params.get('active') || 0)));
+    // в демо поле может быть больше одной локации-предела: снимаем ограничение экономики
+    store.setItem(SAVE_KEY, JSON.stringify(st));
+
+    const game = new Game({
+      canvas: document.getElementById('aoCanvas'),
+      overlays: null,
+      store,
+    });
+    const ui = new Ui({ root: document.getElementById('aoRoot'), game });
+    game.ui = ui;
+    game.start();
+    window.__game = game;
+
+    // фиксируем фазу механизма и рисуем кадр
+    window.__shoot = (th = theta) => {
+      game.theta = th;
+      game.prevPhiRig = [];
+      game.camera.zoom = game.camera.targetZoom;
+      game.camera.x = game.camera.targetX;
+      game.drawScene();
+      return true;
+    };
+
+    window.__state = () => ({
+      rigs: game.state.rigs.map((r) => ({ tier: r.tier, stored: r.stored })),
+      runes: game.state.runes,
+      view: game.view,
+      zoom: game.camera.zoom,
+    });
+
+    window.__ready = false;
+    const imgs = ['world/field-mid.webp', 'world/field-ground.webp',
+      'people/brigadier-idle.webp', 'people/brigadier-pull.webp', 'people/brigadier-shout.webp',
+      'people/driller-a-idle.webp', 'people/driller-b-idle.webp', 'people/driller-c-idle.webp',
+      'world/map.webp'];
+    let done = 0;
+    imgs.forEach((rel) => {
+      const i = game.image(rel);
+      if (!i) { done += 1; return; }
+      if (i.complete) { done += 1; return; }
+      i.addEventListener('load', () => { done += 1; });
+      i.addEventListener('error', () => { done += 1; });
+    });
+    const tick = setInterval(() => {
+      if (done >= imgs.length) {
+        clearInterval(tick);
+        setTimeout(() => {
+          window.__shoot(theta);
+          if (modal === 'rig') ui.openRig();
+          if (modal === 'map') ui.openMap();
+          if (modal === 'offline') ui.offline({ seconds: 5400, eff: 0.62, barrels: 1840, cappedBy: 'tank', perRig: [] }, () => {});
+          window.__ready = true;
+        }, 260);
+      }
+    }, 60);
+  </script>
+</body>
+</html>

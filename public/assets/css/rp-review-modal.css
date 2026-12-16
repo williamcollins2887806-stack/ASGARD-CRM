@@ -1,0 +1,3335 @@
+﻿/* ДВ в карточке анализа: позиции карточками, а не сжатой таблицей */
+.rp-review-dv-block {
+  margin: 14px 0;
+  padding: 16px 18px;
+  border: 1px solid var(--brd);
+  border-radius: 14px;
+  background: var(--bg2);
+}
+.rp-review-dv-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.rp-review-dv-head strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--t1);
+  letter-spacing: 0.01em;
+}
+.rp-review-dv-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--t3);
+}
+.rp-review-dv-metrics {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rp-review-dv-metrics span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--t2);
+  background: var(--bg4);
+  border: 1px solid var(--brd-m);
+}
+.rp-review-dv-metrics b {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+.rp-review-dv-metrics .is-dim { opacity: 0.62; }
+.rp-review-dv-metrics .is-warn { background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn) 42%, transparent); }
+.rp-review-dv-metrics .is-warn b, .rp-review-dv-metrics .is-warn { color: var(--warn-t); }
+
+.rp-review-dv-list { display: grid; gap: 10px; }
+
+.rp-dv-card {
+  padding: 13px 15px;
+  border-radius: 11px;
+  background: var(--bg3);
+  border: 1px solid var(--brd-m);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.rp-dv-card:hover { border-color: var(--brd); }
+.rp-dv-card.is-approved {
+  border-color: color-mix(in srgb, var(--ok) 34%, transparent);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--ok) 6%, var(--bg3)) 0%, var(--bg3) 60%);
+}
+.rp-dv-card__top { display: flex; align-items: flex-start; gap: 10px; }
+.rp-dv-card__num {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+  background: var(--gold-bg);
+  border: 1px solid color-mix(in srgb, var(--gold) 26%, transparent);
+}
+.rp-dv-card__title { flex: 1; min-width: 0; }
+.rp-dv-card__title h4 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--t1);
+}
+.rp-dv-card__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+}
+.rp-dv-vol {
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--t1);
+  white-space: nowrap;
+}
+.rp-dv-vol i { font-style: normal; font-weight: 500; color: var(--t3); font-size: 11px; }
+.rp-dv-tags { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.rp-dv-tags b {
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--t2);
+  background: var(--bg4);
+  border: 1px solid var(--brd-m);
+  white-space: nowrap;
+}
+.rp-dv-card__side { flex: 0 0 auto; }
+.rp-dv-st {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--bg4);
+  border: 1px solid var(--brd-m);
+  color: var(--t2);
+}
+.rp-dv-st--ok { background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 40%, transparent); color: var(--ok-t); }
+.rp-dv-st--bad { background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn) 42%, transparent); color: var(--warn-t); }
+
+.rp-dv-card__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 16px;
+  margin: 10px 0 0;
+  padding-top: 9px;
+  border-top: 1px dashed var(--brd-m);
+}
+.rp-dv-card__grid > div { min-width: 0; }
+.rp-dv-card__grid dt {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--t3);
+}
+.rp-dv-card__grid dd {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--t1);
+}
+.rp-dv-foul { font-weight: 600; }
+.rp-dv-foul.is-light { color: var(--ok-t); }
+.rp-dv-foul.is-medium { color: var(--warn-t); }
+.rp-dv-foul.is-heavy { color: var(--red); font-weight: 700; }
+
+.rp-dv-card__tech {
+  margin-top: 9px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg2);
+  border-left: 2px solid color-mix(in srgb, var(--gold) 44%, transparent);
+}
+.rp-dv-card__tech span {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.rp-dv-card__tech p {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--t2);
+}
+.rp-dv-card__tech.is-empty { border-left-color: var(--brd); }
+.rp-dv-card__tech.is-empty span { color: var(--t3); }
+.rp-dv-card__tech.is-empty p { color: var(--t3); font-style: italic; }
+
+.rp-dv-card__src {
+  margin-top: 7px;
+  font-size: 10.5px;
+  color: var(--t3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-dv-card__src span { color: var(--t3); opacity: 0.75; margin-right: 4px; }
+
+@media (max-width: 640px) {
+  .rp-dv-card__grid { grid-template-columns: 1fr; }
+  .rp-review-dv-metrics { width: 100%; }
+}
+
+/* Блок «позвоните клиенту» в карточке анализа */
+.rp-review-call-block {
+  margin: 12px 0;
+  padding: 13px 15px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
+  background:
+    radial-gradient(120% 130% at 0% 0%, color-mix(in srgb, var(--gold) 12%, transparent) 0%, transparent 62%),
+    var(--bg2);
+}
+.rp-review-call-head { display: flex; align-items: flex-start; gap: 10px; }
+.rp-review-call-ic {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  color: var(--gold);
+  background: var(--gold-bg);
+  border: 1px solid color-mix(in srgb, var(--gold) 34%, transparent);
+  font-size: 13px;
+}
+.rp-review-call-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rp-review-call-text strong { font-size: 12.5px; color: var(--t1); }
+.rp-review-call-text .muted { font-size: 11.5px; color: var(--t2); line-height: 1.45; }
+.rp-review-call-list {
+  margin: 10px 0 0;
+  padding-left: 20px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--t2);
+}
+.rp-review-call-list li { margin-bottom: 4px; }
+.rp-review-call-list li::marker { color: var(--gold); font-weight: 700; }
+@media (max-width: 560px) {
+  .rp-review-dv-table th:nth-child(n + 6),
+  .rp-review-dv-table td:nth-child(n + 6) { display: none; }
+}
+
+/* RP Review modal — structured report UI */
+.rp-review-modal {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--t1, #e6edf3);
+}
+
+.rp-review-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  background: var(--bg2, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--brd, rgba(255, 255, 255, 0.08));
+  border-radius: 8px;
+  font-size: 12px;
+}
+.rp-review-meta span {
+  white-space: nowrap;
+}
+.rp-review-meta strong {
+  color: var(--gold, #c8a84e);
+  font-weight: 600;
+}
+
+.rp-review-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--brd, rgba(255, 255, 255, 0.08));
+  padding-bottom: 8px;
+}
+/* ── Вкладки на узком экране (21.11.2026) ────────────────────────────────
+   На 390 px вкладки переносились и обрезались по правому краю — выглядело
+   как баг. Теперь горизонтальный скролл с растворяющимся краем: видно, что
+   список продолжается, и не ломается сетка. */
+@media (max-width: 700px) {
+  .rp-review-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    padding-right: 24px;
+    -webkit-mask-image: linear-gradient(to right, #000 88%, transparent);
+    mask-image: linear-gradient(to right, #000 88%, transparent);
+  }
+  .rp-review-tab {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+    white-space: nowrap;
+  }
+  /* ── Шапка на телефоне (21.11.2026) ────────────────────────────────────
+     На 390 px шапка сжималась в три яруса, бейдж «Черновик» вставал вплотную
+     к кнопкам «Сохранить / Скачать PDF / Отправить». Оставляем в шапке только
+     название и статус одной строкой, а действия уводим вниз — под большой
+     палец, где их и ищут. */
+  .rp-review-head {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+  .rp-review-head__row,
+  .rp-review-head__actions {
+    flex-wrap: nowrap;
+    gap: 6px;
+    width: 100%;
+  }
+  .rp-review-head__actions .btn,
+  .rp-review-head__actions button {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    font-size: 11.5px;
+    padding: 8px 6px;
+  }
+  .rp-review-badge,
+  .rp-review-status {
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+  /* Нижняя панель действий — липкая, всегда под рукой. */
+  .rp-review-footer {
+    position: sticky;
+    bottom: 0;
+    background: var(--bg1, #0b0e15);
+    border-top: 1px solid var(--brd, rgba(255,255,255,.10));
+    padding: 10px;
+    z-index: 5;
+  }
+  .rp-review-footer .btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+
+  /* ── Строка ведомости на телефоне (21.11.2026) ──────────────────────────
+     На 390 px строка была 606 px при контейнере 318 px и НЕ скроллилась:
+     8 полей из 9 физически недостижимы, РП не может заполнить ни объём,
+     ни единицу, ни срок. Причина — шапка подписей `.rp-dv-captions`
+     сохраняла десктопный шаблон из 7 треков, её min-content распирал блок.
+
+     Раскладка: название — на всю ширину, ниже Объём+Ед. и Загрязнение,
+     ниже Период и Технология. */
+  /* Шапка подписей на телефоне не нужна: она держит десктопный шаблон из
+     7 треков и распирает блок до 584 px. !important — потому что базовое
+     правило `.rp-dv-captions { display: grid }` объявлено позже в файле. */
+  .rp-review-modal .rp-dv-captions,
+  .rp-review-dv-list .rp-dv-captions,
+  .rp-dv-captions { display: none !important; }
+
+  .rp-review-modal .rp-dv-row,
+  .rp-review-dv-list .rp-dv-row {
+    grid-template-columns: 24px minmax(0, 1fr) 24px;
+    row-gap: 8px;
+    align-items: start;
+    /* Без этого средняя колонка растягивается по min-content самого
+       широкого поля — замер дал 496 px при экране 390. */
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+  }
+  /* Все ячейки строки — тоже сжимаемые. */
+  .rp-review-modal .rp-dv-row > * { min-width: 0; max-width: 100%; }
+  .rp-review-modal .rp-dv-row .rp-dv-field { min-width: 0; max-width: 100%; }
+  .rp-review-modal .rp-dv-row__num { grid-column: 1; grid-row: 1; }
+  .rp-review-modal .rp-dv-row__name { grid-column: 2; grid-row: 1; min-width: 0; }
+  .rp-review-modal .rp-dv-row__del { grid-column: 3; grid-row: 1; opacity: 1; }
+  .rp-review-modal .rp-dv-row__qty {
+    grid-column: 2 / 4; grid-row: 2;
+    display: flex; gap: 8px; align-items: center;
+  }
+  .rp-review-modal .rp-dv-row__qty .rp-dv-field--vol { flex: 1 1 auto; min-width: 0; width: auto !important; }
+  .rp-review-modal .rp-dv-row__qty .rp-dv-field--unit { flex: 0 0 72px; width: 72px; }
+  /* ── Вид работ и способ на телефоне (21.11.2026) ───────────────────────
+     `.rp-dv-row__cls` не был описан в мобильной раскладке и стоял в
+     авто-колонке: селекты вылезали за экран на 162px (замерено). Кладём
+     их в среднюю колонку двумя строками, привязку к заезду — на всю ширину. */
+  .rp-review-modal .rp-dv-row__cls {
+    grid-column: 2 / 4;
+    grid-row: 2;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    margin-top: 0;
+  }
+  .rp-review-modal .rp-dv-row__cls > .rp-dv-field { width: 100%; }
+  /* Часы — в средней колонке своей строкой. */
+  .rp-review-modal .rp-dv-row__labor {
+    grid-column: 2 / 4;
+    grid-row: 3;
+  }
+  .rp-review-modal .rp-dv-row__labor .rp-dv-hours-out { justify-content: flex-start; }
+  .rp-review-modal .rp-dv-row__labor .rp-dv-norm-hint { text-align: left; }
+  .rp-review-modal .rp-dv-row__foul { grid-column: 2; grid-row: 4; }
+  .rp-review-modal .rp-dv-row__warranty { grid-column: 3; grid-row: 4; }
+  .rp-review-modal .rp-dv-row__period { grid-column: 2 / 4; grid-row: 5; }
+  .rp-review-modal .rp-dv-row__period .rp-dv-field--period { min-width: 0; width: 100%; }
+  .rp-review-modal .rp-dv-period__fields { width: 100%; }
+  /* Технология теперь ВНУТРИ колонки названия (23.11.2026) — отдельной
+     ячейки в мобильной сетке больше нет. */
+  .rp-review-modal .rp-dv-row__src { grid-column: 1 / -1; }
+
+  /* ── Таблица бригады и материалов на телефоне ──────────────────────────
+     `.rp-tech-edit` имел `overflow: visible`: колонки «Часов» и
+     «Примечание» уходили за край экрана без возможности прокрутить.
+     `min-width: 520px` оставляем (таблица не сжимается в кашу), но скролл
+     должен быть у ВНЕШНЕГО контейнера, иначе 520px вылезают за экран на
+     162px (замерено 21.11.2026). */
+  .rp-review-modal .rp-tech-edit,
+  .rp-review-modal .rp-tech-card,
+  #rpReviewTechHost {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .rp-tech-table--edit { min-width: 520px; }
+  /* Подпись «крутите вбок» — иначе непонятно, что таблица шире экрана. */
+  .rp-review-modal .rp-tech-card::after {
+    content: '→ таблица прокручивается вбок';
+    display: block;
+    padding: 4px 0 0;
+    font-size: 10px;
+    color: var(--t3);
+    text-align: right;
+  }
+}
+.rp-review-tab {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--t2, #8b949e);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rp-review-tab:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--t1);
+}
+.rp-review-tab.active {
+  background: rgba(200, 168, 78, 0.15);
+  color: var(--gold, #c8a84e);
+}
+
+.rp-review-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+.rp-review-badge.draft { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+.rp-review-badge.final { background: rgba(34, 197, 94, 0.2); color: #4ade80; }
+.rp-review-badge.reject { background: rgba(239, 68, 68, 0.18); color: #f87171; }
+.rp-review-badge.need-calc {
+  background: color-mix(in srgb, var(--gold, #c8a84e) 22%, #422006);
+  color: #fde68a;
+}
+.rp-review-badge.analysis-done {
+  background: color-mix(in srgb, var(--gold, #c8a84e) 12%, rgba(255, 255, 255, 0.04));
+  color: var(--gold-l, #e8d5a3);
+  border: 1px solid color-mix(in srgb, var(--gold, #c8a84e) 35%, transparent);
+}
+.rp-review-badge.director-pending {
+  background: rgba(234, 88, 12, 0.18);
+  color: #fdba74;
+}
+.rp-review-badge.director-approved {
+  background: var(--ok-bg, rgba(34, 197, 94, 0.15));
+  color: var(--ok-t, #4ade80);
+}
+.rp-review-badge.mode-analysis {
+  background: color-mix(in srgb, var(--gold, #c8a84e) 10%, rgba(255, 255, 255, 0.04));
+  color: var(--gold-l, #e8d5a3);
+  border: 1px solid color-mix(in srgb, var(--gold, #c8a84e) 28%, transparent);
+}
+.rp-review-badge.mode-calc {
+  background: color-mix(in srgb, var(--gold, #c8a84e) 18%, rgba(255, 255, 255, 0.04));
+  color: var(--gold, #c8a84e);
+  border: 1px solid color-mix(in srgb, var(--gold, #c8a84e) 40%, transparent);
+}
+.rp-review-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.rp-review-decision-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+@media (max-width: 520px) {
+  .rp-review-decision-row { grid-template-columns: 1fr; }
+}
+.rp-review-decision-card {
+  padding: 14px 16px;
+  border: 2px solid var(--brd, rgba(255, 255, 255, 0.12));
+  border-radius: 10px;
+  background: var(--bg2, rgba(255, 255, 255, 0.03));
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s;
+}
+.rp-review-decision-card:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+}
+.rp-review-decision-card.selected.submit {
+  border-color: #22c55e;
+  background: rgba(34, 197, 94, 0.1);
+}
+.rp-review-decision-card.selected.reject {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.1);
+}
+.rp-review-decision-card:disabled {
+  cursor: default;
+  opacity: 0.85;
+}
+.rp-review-decision-card .rp-dec-icon {
+  font-size: 18px;
+  margin-bottom: 4px;
+}
+.rp-review-decision-card .rp-dec-title {
+  font-weight: 700;
+  font-size: 14px;
+}
+.rp-review-decision-card .rp-dec-hint {
+  font-size: 11px;
+  color: var(--t3, #8b949e);
+  margin-top: 4px;
+}
+
+.rp-review-section {
+  margin-bottom: 14px;
+  border: 1px solid var(--brd, rgba(255, 255, 255, 0.08));
+  border-radius: 8px;
+  overflow: hidden;
+}
+.rp-review-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--bg2, rgba(255, 255, 255, 0.04));
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+.rp-review-section-head .rp-section-chevron {
+  opacity: 0.6;
+  font-size: 10px;
+}
+.rp-review-section-body {
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.rp-review-section.collapsed .rp-review-section-body {
+  display: none;
+}
+
+.rp-review-field label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--t3);
+  margin-bottom: 4px;
+}
+.rp-review-field label .req {
+  color: #f87171;
+}
+.rp-review-field .inp,
+.rp-review-field textarea.inp {
+  width: 100%;
+  font-size: 13px;
+}
+.rp-review-field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+@media (max-width: 520px) {
+  .rp-review-field-row { grid-template-columns: 1fr; }
+}
+
+.rp-review-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rp-review-chip {
+  padding: 5px 10px;
+  border-radius: 16px;
+  border: 1px solid var(--brd, rgba(255, 255, 255, 0.15));
+  background: transparent;
+  color: var(--t2);
+  font-size: 11px;
+  cursor: pointer;
+  transition: background-color var(--dur-menu, 180ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), color var(--dur-menu, 180ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), border-color var(--dur-menu, 180ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), box-shadow var(--dur-menu, 180ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), opacity var(--dur-menu, 180ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), transform var(--dur-menu, 180ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.rp-review-chip:hover:not(:disabled) {
+  border-color: var(--gold, #c8a84e);
+  color: var(--t1);
+}
+.rp-review-chip.on {
+  border-color: var(--gold, #c8a84e);
+  background: rgba(200, 168, 78, 0.15);
+  color: var(--gold-l, #e8d5a3);
+}
+.rp-review-chip:disabled {
+  cursor: default;
+}
+
+.rp-review-seg {
+  display: inline-flex;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--brd, rgba(255, 255, 255, 0.12));
+}
+.rp-review-seg button {
+  padding: 5px 10px;
+  border: none;
+  background: transparent;
+  color: var(--t2);
+  font-size: 11px;
+  cursor: pointer;
+}
+.rp-review-seg button.on {
+  background: rgba(200, 168, 78, 0.2);
+  color: var(--gold, #c8a84e);
+  font-weight: 600;
+}
+.rp-review-seg button:disabled {
+  cursor: default;
+}
+
+.rp-review-progress {
+  font-size: 11px;
+  color: var(--t3);
+  margin-bottom: 12px;
+}
+.rp-review-progress bar {
+  display: block;
+  height: 4px;
+  background: var(--bg3);
+  border-radius: 2px;
+  margin-top: 4px;
+  overflow: hidden;
+}
+.rp-review-progress bar i {
+  display: block;
+  height: 100%;
+  background: var(--gold, #c8a84e);
+  border-radius: 2px;
+}
+
+.rp-review-estimate {
+  padding: 16px;
+  border: 2px dashed var(--brd, rgba(255, 255, 255, 0.15));
+  border-radius: 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--t3);
+}
+.rp-review-estimate.has-file {
+  border-style: solid;
+  text-align: left;
+}
+
+/* ── Кнопка Мимира в шапке ────────────────────────────────────────────────
+   Это главный вход в разбор, а не второстепенное действие: поэтому не
+   «btn mini», а карточка-действие с заголовком и пояснением. Раньше здесь
+   стояла мелкая кнопка с ракетой — в шапке она читалась как реклама. */
+.rp-mimir-cta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 0 14px;
+  padding: 11px 14px;
+  border-radius: 11px;
+  cursor: pointer;
+  text-align: left;
+  border: 1px solid color-mix(in srgb, var(--primary) 38%, var(--brd));
+  background:
+    linear-gradient(135deg,
+      color-mix(in srgb, var(--primary) 12%, transparent),
+      color-mix(in srgb, var(--primary) 4%, transparent));
+  color: var(--t1);
+  font: inherit;
+  transition: border-color .15s ease, background .15s ease, transform .1s ease;
+}
+.rp-mimir-cta:hover {
+  border-color: color-mix(in srgb, var(--primary) 70%, var(--brd));
+  background:
+    linear-gradient(135deg,
+      color-mix(in srgb, var(--primary) 19%, transparent),
+      color-mix(in srgb, var(--primary) 7%, transparent));
+}
+.rp-mimir-cta:active { transform: translateY(1px); }
+.rp-mimir-cta:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.rp-mimir-cta__icon {
+  flex: 0 0 34px; height: 34px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 9px;
+  font-size: 17px; line-height: 1;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+}
+.rp-mimir-cta__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.rp-mimir-cta__title { font-size: 13.5px; font-weight: 700; color: var(--t1); }
+.rp-mimir-cta__sub { font-size: 11.5px; color: var(--t3); line-height: 1.4; }
+.rp-mimir-cta__go {
+  flex: 0 0 auto; font-size: 15px;
+  color: color-mix(in srgb, var(--primary) 80%, var(--t2));
+  transition: transform .15s ease;
+}
+.rp-mimir-cta:hover .rp-mimir-cta__go { transform: translateX(2px); }
+/* Идёт прогон — кнопка не мигает, но показывает занятость. */
+.rp-mimir-cta.is-running { opacity: .65; pointer-events: none; }
+
+/* ── Пояснение про ручной ввод (20.11.2026) ──────────────────────────────
+   Заменяет кнопку «Заполнить вручную»: все блоки теперь в самой карточке,
+   и человеку нужно один раз сказать, что вводить можно прямо здесь. */
+.rp-manual-note {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--t2);
+  background: var(--bg3);
+  border: 1px dashed var(--brd-m);
+  border-radius: 10px;
+}
+.rp-manual-note b { color: var(--t1); font-weight: 600; }
+
+/* ── «Добавить заезд» в карточке (21.11.2026) ──────────────────────────── */
+.rp-visit-plan__gap { color: var(--warn-t, var(--warn)); }
+.rp-visit-plan__gap b { color: var(--warn-t, var(--warn)); font-weight: 700; }
+.rp-visit-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin: 10px 0 0;
+  padding: 10px 14px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--t2);
+  background: transparent;
+  border: 1px dashed var(--brd, rgba(255,255,255,.20));
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, color .15s ease;
+}
+.rp-visit-add:hover {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 7%, transparent);
+  color: var(--t1);
+}
+.rp-visit-add span { font-size: 15px; line-height: 1; }
+
+.rp-visit-plan__hint {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--t3);
+}
+
+/* ── Баннер «нужен просчёт» с действием (21.11.2026) ───────────────────── */
+.rp-review-calc-banner__acts { margin-top: 10px; }
+.rp-review-open-calc { min-width: 200px; }
+
+/* ── Индикатор автосохранения блоков (21.11.2026) ──────────────────────── */
+.rp-block-save {
+  font-size: 11px;
+  color: var(--t3);
+  margin-left: 8px;
+}
+.rp-block-save.is-ok { color: var(--ok-t, var(--ok)); }
+.rp-block-save.is-bad { color: var(--err-t, var(--err)); }
+
+/* Год над осью месяцев — отдельной строкой, а не поверх «янв». */
+.rp-visit-grid__yearline {
+  grid-column: 2 / -1;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--t3);
+  letter-spacing: .04em;
+  margin-bottom: 2px;
+}
+
+/* ── Комментарий ТО при возврате на доработку (21.11.2026) ─────────────── */
+.rp-review-rework-note {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+}
+.rp-review-rework-note__head {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--warn-t, var(--warn));
+  margin-bottom: 6px;
+}
+.rp-review-rework-note p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--t1);
+  white-space: pre-wrap;
+}
+
+/* ── «Заполнить вручную» (19.11.2026) ────────────────────────────────────
+   Второй вход в ту же карточку, но без ИИ. Намеренно спокойнее Мимира:
+   нейтральная рамка вместо акцентной заливки. Это не «хуже», а другой
+   режим — но если бы кнопка кричала так же, РП терялся бы, какую нажать. */
+.rp-manual-cta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 520px;
+  margin-top: 8px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px dashed var(--brd-m);
+  background: transparent;
+  color: var(--t1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, transform .1s ease;
+}
+.rp-manual-cta:hover {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+}
+.rp-manual-cta:active { transform: translateY(1px); }
+.rp-manual-cta:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.rp-manual-cta__icon {
+  flex: 0 0 30px; height: 30px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 8px;
+  font-size: 15px; line-height: 1;
+  color: var(--t2);
+  background: var(--bg3);
+  border: 1px solid var(--brd-m);
+}
+.rp-manual-cta__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.rp-manual-cta__title { font-size: 13px; font-weight: 600; color: var(--t1); }
+.rp-manual-cta__sub { font-size: 11.5px; color: var(--t3); line-height: 1.4; }
+.rp-manual-cta__go {
+  flex: 0 0 auto; font-size: 15px; color: var(--t3);
+  transition: transform .15s ease;
+}
+.rp-manual-cta:hover .rp-manual-cta__go { transform: translateX(2px); color: var(--primary); }
+
+.rp-review-questions {
+  display: grid;
+  gap: 6px;
+}
+.rp-review-q-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.rp-review-q-row .inp { flex: 1; }
+
+.rp-review-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 20px;
+  border-left: 2px solid var(--brd, rgba(255, 255, 255, 0.1));
+  max-height: 320px;
+  overflow-y: auto;
+}
+.rp-review-timeline li {
+  position: relative;
+  padding: 0 0 14px 14px;
+  font-size: 12px;
+}
+.rp-review-timeline li::before {
+  content: '';
+  position: absolute;
+  left: -25px;
+  top: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gold, #c8a84e);
+}
+.rp-review-timeline .tl-time {
+  color: var(--t3);
+  font-size: 11px;
+}
+.rp-review-timeline .tl-action {
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.rp-review-to-bar {
+  margin-top: 16px;
+  padding: 14px;
+  background: rgba(59, 130, 246, 0.08);
+  border: 1px solid rgba(59, 130, 246, 0.25);
+  border-radius: 10px;
+}
+.rp-review-to-bar h4 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: #60a5fa;
+}
+.rp-review-to-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rp-review-summary-card {
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  background: var(--bg2);
+  border-left: 4px solid var(--gold, #c8a84e);
+}
+.rp-review-summary-card.submit { border-left-color: #22c55e; }
+.rp-review-summary-card.reject { border-left-color: #ef4444; }
+.rp-review-summary-card.need-info { border-left-color: var(--warn, #e6a23c); }
+.rp-review-mimir-decision,
+.rp-review-ref-decision {
+  margin: 0 0 10px;
+}
+.rp-review-ref-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+.rp-review-report-body {
+  display: flex;
+  flex-direction: column;
+}
+.rp-review-q-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  line-height: 1.45;
+}
+.rp-review-q-list li + li { margin-top: 4px; }
+.rp-review-calc-banner {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  border: 1px solid color-mix(in srgb, var(--gold, #c8a84e) 35%, var(--brd, rgba(255, 255, 255, 0.12)));
+  background: color-mix(in srgb, var(--gold, #c8a84e) 8%, var(--bg2, rgba(255, 255, 255, 0.04)));
+  color: var(--t1, #e6edf3);
+}
+.rp-review-calc-banner.is-urgent {
+  border-color: color-mix(in srgb, var(--warn, #e6a23c) 55%, var(--brd));
+  background: color-mix(in srgb, var(--warn, #e6a23c) 12%, #422006);
+  color: #fde68a;
+}
+.rp-review-calc-banner.is-urgent strong { color: #fef3c7; }
+
+/* Director briefing — first screen of decision */
+.rp-dir-brief {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(200, 168, 78, 0.35);
+  background: linear-gradient(180deg, rgba(200, 168, 78, 0.10), rgba(255, 255, 255, 0.02));
+}
+.rp-dir-brief-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.rp-dir-brief-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--t1, #e6edf3);
+}
+.rp-dir-brief-pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--t2, #8b949e);
+}
+.rp-dir-brief-pill.ok { background: rgba(34, 197, 94, 0.18); color: #4ade80; }
+.rp-dir-brief-pill.bad { background: rgba(239, 68, 68, 0.18); color: #f87171; }
+.rp-dir-brief-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+@media (min-width: 720px) {
+  .rp-dir-brief-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.rp-dir-kv {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  min-width: 0;
+}
+.rp-dir-kv .k {
+  font-size: 11px;
+  color: var(--t2, #8b949e);
+  margin-bottom: 3px;
+}
+.rp-dir-kv .v {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--t1, #e6edf3);
+  word-break: break-word;
+}
+.rp-dir-kv.highlight {
+  border-color: rgba(200, 168, 78, 0.45);
+  background: rgba(200, 168, 78, 0.12);
+}
+.rp-dir-kv.highlight .v { color: var(--gold, #c8a84e); font-size: 15px; }
+.rp-dir-subject { font-weight: 600; font-size: 12px !important; line-height: 1.35; }
+.rp-dir-rec {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.rp-dir-rec .k {
+  display: block;
+  font-size: 11px;
+  color: var(--t2, #8b949e);
+  margin-bottom: 2px;
+  font-weight: 600;
+}
+.rp-dir-docs-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  align-items: center;
+}
+.rp-dir-docs-panel {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--brd, rgba(255, 255, 255, 0.08));
+  background: rgba(0, 0, 0, 0.2);
+}
+.rp-dir-doc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  flex-wrap: wrap;
+}
+.rp-dir-doc-row:last-child { border-bottom: none; }
+.rp-dir-doc-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.rp-dir-details-label {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--t2, #8b949e);
+}
+
+.rp-review-analysis-ref {
+  border: 1px solid rgba(201, 169, 110, 0.35);
+  background: rgba(201, 169, 110, 0.06);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+.rp-review-analysis-ref-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 14px;
+}
+.rp-review-analysis-ref-head .muted { font-size: 12px; }
+/* Кнопка «Очистить отчёт» — справа в шапке карточки Мимира (03.12.2026). */
+.rp-review-analysis-ref-head .rp-clear-analysis {
+  margin-left: auto;
+  color: var(--t3);
+  border-color: var(--brd-m, rgba(255,255,255,.14));
+}
+.rp-review-analysis-ref-head .rp-clear-analysis:hover {
+  color: var(--danger, #e07070);
+  border-color: color-mix(in srgb, var(--danger, #e07070) 45%, transparent);
+}
+.rp-review-smeta-block {
+  border: 1px solid rgba(201, 169, 110, 0.35);
+  background: rgba(201, 169, 110, 0.06);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+.rp-review-smeta-kpi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.rp-review-smeta-kpi .kpi {
+  flex: 1 1 130px;
+  min-width: 120px;
+  background: rgba(0, 0, 0, 0.18);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.rp-review-smeta-kpi .kpi span {
+  display: block;
+  font-size: 11px;
+  color: var(--t3);
+  margin-bottom: 3px;
+}
+.rp-review-smeta-kpi .kpi b { font-size: 14px; }
+.rp-review-smeta-kpi .kpi.is-gold b { color: var(--gold, #c9a227); }
+.rp-review-smeta-kpi .kpi.is-profit b { color: #4ade80; }
+.rp-review-ro {
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 13px;
+}
+.rp-review-ro:last-child { border-bottom: none; }
+.rp-review-ro .lbl {
+  font-size: 11px;
+  color: var(--t3);
+  margin-bottom: 2px;
+}
+
+.rp-review-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--brd, rgba(255, 255, 255, 0.08));
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: var(--bg2, var(--card-bg, #141820));
+  padding-bottom: 4px;
+}
+.rp-review-footer .spacer { flex: 1; }
+
+/* ── Sticky KPI подвала (редизайн 21.11.2026) ──────────────────────────
+   Три числа, которые нужны в момент правки объёмов: позиций, трудоёмкость,
+   люди. Пилюля решения — справа, чтобы «Подаём / Не подаём» было видно
+   всегда, а не только прокрутив до низа. */
+.rp-review-sticky-kpi {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  width: 100%;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--brd, rgba(255, 255, 255, 0.06));
+  font-size: 12px;
+  color: var(--t3, rgba(255, 255, 255, 0.48));
+}
+.rp-review-sticky-kpi > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+.rp-review-sticky-kpi b {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--t1, rgba(255, 255, 255, 0.95));
+  font-variant-numeric: tabular-nums;
+}
+.rp-review-sticky-kpi b.is-gold { color: var(--gold, #e8c35a); }
+.rp-review-sticky-dec {
+  margin-left: auto;
+  padding: 3px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--brd, rgba(255, 255, 255, 0.1));
+  font-weight: 600;
+  color: var(--t2, rgba(255, 255, 255, 0.72));
+}
+.rp-review-sticky-dec.submit {
+  border-color: rgba(74, 222, 128, 0.4);
+  background: rgba(45, 134, 89, 0.13);
+  color: #4ade80;
+}
+.rp-review-sticky-dec.reject {
+  border-color: rgba(224, 85, 85, 0.4);
+  background: rgba(224, 85, 85, 0.12);
+  color: #e05555;
+}
+@media (max-width: 640px) {
+  .rp-review-sticky-kpi { gap: 10px; font-size: 11px; }
+  .rp-review-sticky-dec { margin-left: 0; }
+}
+.rp-review-footer #rpFinal,
+.rp-review-footer .btn.primary {
+  min-width: 140px;
+}
+
+.rp-review-lead {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--t2, #8b949e);
+  line-height: 1.4;
+}
+.rp-review-to-comment {
+  margin-bottom: 10px;
+}
+.rp-review-to-comment textarea.inp {
+  width: 100%;
+  font-size: 13px;
+  min-height: 56px;
+}
+.rp-review-estimate-drop {
+  padding: 20px 16px;
+  text-align: center;
+}
+.rp-review-estimate-drop strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--t1);
+}
+
+/* Fullscreen shell = edge-to-edge; readable column centered inside body (not a left-shifted wide card). */
+.cr-m--fullscreen .rp-review-modal {
+  /* 1600px — канон редизайна (handoff: «в fullscreen контент не расползается
+     на весь 35"»). Прежние 1100px на широких мониторах давали узкую колонку
+     с пустыми полями, а таблица ДВ требовала горизонтального скролла. */
+  max-width: 1600px;
+  margin: 0 auto;
+  width: 100%;
+}
+.cr-m--wide:not(.cr-m--fullscreen) .rp-review-modal {
+  max-width: 1240px;
+  margin: 0 auto;
+}
+
+.rp-review-tab-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #3b82f6;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.rp-review-thread { display: flex; flex-direction: column; min-height: 280px; }
+.rp-review-thread-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.rp-review-thread-feed {
+  flex: 1;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 8px 4px 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--brd, rgba(255,255,255,0.08));
+}
+.rp-thread-msg { margin-bottom: 14px; max-width: 88%; }
+.rp-thread-msg.mine { margin-left: auto; text-align: right; }
+.rp-thread-msg-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+.rp-thread-msg.mine .rp-thread-msg-meta { justify-content: flex-end; }
+.rp-thread-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  background: rgba(30, 77, 140, 0.35);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+}
+.rp-thread-author { font-weight: 600; }
+.rp-thread-bubble {
+  display: inline-block;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg2, rgba(255,255,255,0.04));
+  border: 1px solid var(--brd, rgba(255,255,255,0.1));
+  font-size: 13px;
+  line-height: 1.45;
+}
+.rp-thread-msg.mine .rp-thread-bubble {
+  background: rgba(200, 168, 78, 0.14);
+  border-color: rgba(212, 168, 67, 0.35);
+}
+.rp-thread-files { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.rp-thread-file-wrap { display: flex; flex-direction: column; gap: 6px; }
+.rp-thread-file-card,
+.rp-thread-pending-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--brd);
+  background: var(--bg3, rgba(255,255,255,0.03));
+}
+.rp-thread-file-icon { font-size: 18px; flex-shrink: 0; }
+.rp-thread-file-meta { flex: 1; min-width: 0; }
+.rp-thread-file-name {
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-thread-file-size { font-size: 10px; margin-top: 2px; }
+.rp-thread-thumb {
+  display: block;
+  padding: 0;
+  border: 1px solid var(--brd);
+  border-radius: 8px;
+  overflow: hidden;
+  background: transparent;
+  cursor: pointer;
+  max-width: 220px;
+}
+.rp-thread-thumb img {
+  display: block;
+  max-width: 220px;
+  max-height: 140px;
+  object-fit: cover;
+}
+.rp-thread-pending-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  flex-basis: 100%;
+}
+.rp-thread-pending-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.rp-thread-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--brd);
+  background: var(--bg3, rgba(255,255,255,0.03));
+  color: var(--info-t, #60a5fa);
+  font-size: 11px;
+  text-decoration: none;
+}
+.rp-review-thread-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+.rp-review-thread-form > div { flex: 1; min-width: 200px; }
+
+/* ── Чек-лист: шаги 1–4 карточками (21.11.2026) ──────────────────────────
+   Раньше это были четыре строки текста без оформления — «отстаёт от
+   остальных модалок». Теперь полоса карточек с номером в круге. */
+.rp-cl-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 18px;
+}
+.rp-cl-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 11px;
+  border-radius: 9px;
+  background: var(--bg3);
+  border: 1px solid var(--brd-s);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--t2);
+}
+.rp-cl-step-n {
+  flex: 0 0 auto;
+  width: 20px; height: 20px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  background: rgba(212,168,67,0.14);
+  border: 1px solid rgba(212,168,67,0.32);
+  color: var(--gold);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+/* Заголовок чек-листа */
+.rp-cl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--brd-s);
+}
+.rp-cl-head strong { font-size: 13.5px; font-weight: 600; }
+
+/* Группа: заголовок + счётчик с прогрессом */
+.rp-cl-group-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--brd-s);
+  font-size: 10px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--t3);
+  font-weight: 500;
+}
+.rp-cl-group-head strong { color: var(--t1); font-weight: 600; letter-spacing: 0.04em; }
+.rp-cl-group-head .muted {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  letter-spacing: 0;
+}
+/* Мини-прогресс рядом со счётчиком */
+.rp-cl-progress {
+  flex: 0 0 64px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--brd-m);
+  overflow: hidden;
+}
+.rp-cl-progress > i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+  border-radius: 2px;
+  transition: width .2s ease;
+}
+
+/* Вопрос */
+.rp-cl-item {
+  position: relative;
+  padding: 10px 12px 10px 14px;
+  border-radius: 8px;
+  margin-bottom: 6px;
+  transition: background .14s;
+}
+.rp-cl-item:hover { background: rgba(255,255,255,0.02); }
+
+/* Отвеченный вопрос — тонкая зелёная полоса слева, а не раскраска текста.
+   Раньше `.is-done` красил подпись целиком, и список пестрел. */
+.rp-cl-item.is-done::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 10px; bottom: 10px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--ok-t);
+  opacity: .7;
+}
+.rp-cl-item.is-done .rp-cl-label { color: var(--t1); }
+.rp-cl-item.is-done textarea { border-color: rgba(74,222,128,0.22); }
+
+.rp-cl-label {
+  display: block;
+  margin: 0 0 5px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--t2);
+  font-weight: 500;
+}
+.rp-cl-label .req { color: var(--gold); }
+
+.rp-cl-answer {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  background: var(--bg3);
+  border: 1px solid var(--brd-m);
+  border-radius: 7px;
+  color: var(--t1);
+  font-size: 12.5px;
+  font-family: inherit;
+  line-height: 1.5;
+  resize: vertical;
+  transition: border-color .14s, box-shadow .14s;
+}
+.rp-cl-answer:focus {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(212,168,67,0.10);
+}
+
+/* Свои вопросы — компактные строки в две колонки */
+.rp-cl-free-head {
+  margin: 16px 0 8px;
+  font-size: 10px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--t3);
+  font-weight: 500;
+}
+.rp-cl-free-head .muted { text-transform: none; letter-spacing: 0; font-size: 10.5px; }
+.rp-cl-free-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1.4fr);
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+/* Пустое состояние — плашка, а не серый текст */
+.rp-cl-empty {
+  padding: 28px 20px;
+  text-align: center;
+  border: 1px dashed var(--brd-m);
+  border-radius: 10px;
+  background: rgba(255,255,255,0.015);
+}
+.rp-cl-empty p { margin: 0 0 10px; font-size: 12.5px; color: var(--t2); }
+
+@media (max-width: 860px) {
+  .rp-cl-steps { grid-template-columns: 1fr 1fr; }
+  .rp-cl-free-row { grid-template-columns: 1fr; }
+}
+
+/* ── Чек-лист: подсказка-пример под вопросом (21.11.2026) ────────────────
+   РП не понимал, что писать в ответ. Полупрозрачный пример показывает
+   уровень детализации: не «да», а «плановая, встаёт в график капремонта». */
+.rp-cl-hint {
+  margin: 2px 0 5px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--t3);
+  font-style: normal;
+}
+
+/* ── Чек-лист: источник ответа и причина ручной отметки (22.11.2026) ─────
+   Руководству нужно видеть, что закрыл Мимир, а что человек отметил сам.
+   Причина обязательна только для обязательных пунктов — иначе чек-лист
+   станет жёстким и его начнут обходить. */
+.rp-cl-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rp-cl-top .rp-cl-label { flex: 1 1 auto; }
+.rp-cl-src {
+  flex: 0 0 auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid var(--brd-m);
+  color: var(--t3);
+}
+.rp-cl-src.is-mimir {
+  border-color: color-mix(in srgb, #5b8def 45%, transparent);
+  background: rgba(91, 141, 239, .12);
+  color: #8fb3f5;
+}
+.rp-cl-src.is-manual {
+  border-color: color-mix(in srgb, var(--gold) 50%, transparent);
+  background: rgba(212, 168, 67, .12);
+  color: var(--gold);
+}
+.rp-cl-src.is-rp {
+  border-color: var(--brd-m);
+  color: var(--t2);
+}
+.rp-cl-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 6px 0 10px;
+  font-size: 10.5px;
+  color: var(--t3);
+}
+.rp-cl-legend__note { color: var(--t3); }
+.rp-cl-reason-wrap {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--gold);
+  border-radius: 0 8px 8px 0;
+  background: rgba(212, 168, 67, .06);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.rp-cl-reason-wrap[hidden] { display: none; }
+.rp-cl-reason-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--t2);
+}
+.rp-cl-reason-label .req { color: #e05555; }
+.rp-cl-reason-sel,
+.rp-cl-reason {
+  font-size: 12px;
+  padding: 5px 8px;
+}/* Ответ пишется в textarea — пример из placeholder не нужен, если есть hint. */
+.rp-cl-answer::placeholder { color: var(--t3); opacity: .7; }
+
+/* ── Закрытие пункта без ответа (30.11.2026) ──────────────────────────────
+   Кнопка нужна для вопросов, которые нельзя закрыть ответом: «не наше»,
+   «уточняется у заказчика». Раньше люди писали это в поле ответа, и форма
+   требовала ещё и обоснование — анализ не закрывался. */
+.rp-cl-noreason-btn,
+.rp-cl-noreason-cancel {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  padding: 1px 8px;
+  height: auto;
+  line-height: 1.6;
+  opacity: .75;
+}
+.rp-cl-noreason-btn:hover,
+.rp-cl-noreason-cancel:hover { opacity: 1; }
+.rp-cl-noreason-btn[hidden] { display: none; }
+.rp-cl-item.is-no-answer .rp-cl-answer {
+  border-style: dashed;
+  opacity: .55;
+}
+/* Причина в режиме просмотра: текст, а не поля ввода (30.11.2026). */
+.rp-cl-reason-wrap.is-ro { gap: 2px; }
+.rp-cl-reason-text {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--t2);
+}
+.rp-cl-reason-text.is-missing { color: #e05555; font-style: italic; }
+/* Снятие без причины — незавершённое действие, а не «закрыто». */
+.rp-cl-src.is-manual.is-pending {
+  border-color: color-mix(in srgb, #e05555 55%, transparent);
+  background: rgba(224, 85, 85, .12);
+  color: #e05555;
+}
+/* Пояснение выполнимости под сегментами */
+.rp-feasibility-note {
+  margin: 6px 0 0;
+  padding: 6px 9px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--t2);
+  background: var(--bg4);
+  border-left: 2px solid color-mix(in srgb, var(--gold) 42%, transparent);
+}
+
+
+/* ══ Ведомость объёмов: редактируемые строки ═══════════════════════════════
+   Ведомость читают построчно, поэтому правка — это строка таблицы, а не
+   карточка-анкета. Поля выглядят как текст, пока в них не встал фокус:
+   так таблица остаётся таблицей, но всё правится на месте. */
+.rp-dv-row {
+  display: grid;
+  /* ── Колонки под реальные данные (23.11.2026) ───────────────────────────
+     Было 7 треков, и «Чем работаем» (132 px) не вмещало свой текст НИ НА
+     ОДНОЙ ширине: замер на 1600 px дал 482 px текста за границей поля.
+     Технология переехала под название (там ей хватает места), а её 142 px
+     отданы названию работ — на 1042 px оно сжималось до 114 px, и человек
+     видел «Разборная очист…» без возможности прочитать строку.
+
+     Итог: номер · название (гибкое) · часы · сколько+ед. · загрязнение ·
+     когда · удаление. */
+  /* 10.12.2026: калькулятор часов убран — колонку labor сузили, а «единица»
+     и две даты расширили: иначе «компл» → «к…», даты → «09.12» без года.
+     + колонка «Гарант» (пометка, на цену не влияет). */
+  grid-template-columns: 28px minmax(0, 1fr) 100px 176px 76px 92px 216px 28px;
+  align-items: start;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  transition: background .15s ease;
+}
+
+/* ── Колонка часов (21.11.2026) ──────────────────────────────────────────
+   Часы — результат, а не третье поле подряд. Сверху выбор режима, под ним
+   крупная цифра, ниже — источник и возможная альтернативная норма. */
+.rp-dv-row__labor {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  align-content: start;
+}
+.rp-dv-row__labor .rp-dv-field--mode {
+  width: 100%;
+  height: 26px;
+  padding: 0 20px 0 7px;
+  font-size: 10.5px;
+  color: var(--t2);
+  background: transparent;
+  border-color: transparent;
+}
+.rp-dv-row__labor .rp-dv-field--mode:hover {
+  background: var(--bg3);
+  border-color: var(--brd-m);
+}
+.rp-dv-row__labor .rp-dv-labor {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+/* Часы — главное число строки: крупно, золотом, по правому краю. */
+.rp-dv-row__labor .rp-dv-hours-out {
+  width: 100%;
+  justify-content: flex-end;
+  height: 32px;
+  font-size: 13px;
+}
+
+/* ── Заголовки колонок ведомости (21.11.2026) ────────────────────────────
+   Раньше их не было: РП видел семь полей и не понимал, что в какое писать.
+   Теперь над строкой — подписи в той же сетке, поэтому ничего не съезжает. */
+.rp-dv-captions {
+  display: grid;
+  /* Та же сетка, что у строк ведомости. Раньше здесь оставался шаблон из
+     7 треков (без колонки часов), и подписи не совпадали с полями —
+     «Часы» стояли над объёмом (21.11.2026). Технология ушла под название
+     — треков стало 6 (23.11.2026). Ширины синхронизированы с .rp-dv-row
+     (10.12.2026: единица + даты + гарант). */
+  grid-template-columns: 28px minmax(0, 1fr) 100px 176px 76px 92px 216px 28px;
+  gap: 10px;
+  padding: 0 10px 6px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--t3);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.rp-dv-captions > span { overflow: hidden; text-overflow: ellipsis; }
+.rp-dv-captions > span.num { text-align: right; }
+
+/* Итоги в подвале ведомости: четыре крупных числа вместо строчки мелким. */
+.rp-dv-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--brd-s);
+  flex-wrap: wrap;
+}
+.rp-dv-foot__nums { display: flex; gap: 24px; flex-wrap: wrap; }
+.rp-dv-foot__num { display: grid; gap: 2px; }
+.rp-dv-foot__num span {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--t3);
+}
+.rp-dv-foot__num b {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.rp-dv-foot__num b.is-gold { color: var(--gold); }
+/* Пояснение «только исполнители» — мелким под заголовком (22.11.2026).
+   Трудоёмкость в чел·ч считается по исполнителям; мастер и ИТР идут
+   отдельными строками сметы. РП видел одну цифру и складывал её с
+   бригадой, получая расхождение. */
+.rp-dv-foot__sub {
+  display: block;
+  margin-top: 1px;
+  font-size: 9px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--t3);
+  opacity: 0.75;
+}
+.rp-review-sticky-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  margin-left: 3px;
+  border: 1px solid var(--brd-s);
+  border-radius: 50%;
+  font-size: 9px;
+  font-style: normal;
+  color: var(--t3);
+  cursor: help;
+}
+/* Значок-пояснение в вердикте по срокам: та же причина — трудоёмкость
+   считается по исполнителям, а «бригада за срок» включает мастеров и ИТР. */
+.rp-tech-fit__hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  margin-left: 4px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 8px;
+  font-style: normal;
+  opacity: 0.6;
+  cursor: help;
+  vertical-align: middle;
+}
+
+@media (max-width: 700px) {
+  /* На узком экране подписи колонок не помещаются — убираем, поля идут
+     столбиком с плейсхолдерами. */
+  .rp-dv-captions { display: none; }
+}
+.rp-dv-row + .rp-dv-row { border-top: 1px solid var(--brd-m, rgba(255,255,255,.06)); }
+.rp-dv-row:hover { background: var(--bg3, rgba(255,255,255,.03)); }
+.rp-dv-row.is-warn { box-shadow: inset 3px 0 0 var(--warn); }
+.rp-dv-row.is-ok { box-shadow: inset 3px 0 0 var(--ok); }
+
+.rp-dv-row__num {
+  font-size: 11.5px; font-weight: 700; color: var(--t3);
+  font-variant-numeric: tabular-nums; text-align: right;
+}
+.rp-dv-row__name { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rp-dv-row__qty { display: flex; align-items: center; gap: 6px; }
+.rp-dv-row__warranty { min-width: 0; }
+.rp-review-modal .rp-dv-row .rp-dv-row__warranty select.rp-dv-field--warranty {
+  width: 100%;
+  min-width: 0;
+  padding: 4px 16px 4px 5px !important;
+  font-size: 11px !important;
+  line-height: 1.3;
+  background-position: right 3px center;
+}
+.rp-dv-warranty-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  vertical-align: middle;
+}
+.rp-dv-warranty-badge.is-yes {
+  color: var(--ok-t, #86efac);
+  background: color-mix(in srgb, var(--ok, #22c55e) 18%, transparent);
+}
+.rp-dv-warranty-badge.is-no {
+  color: var(--t2);
+  background: var(--bg3, rgba(255,255,255,.06));
+}
+
+/* ── Числовые поля: спиннеры съедали место под цифры (22.11.2026) ─────────
+   `<input type="number">` рисует стрелки шириной ~18 px поверх поля. В
+   колонке объёма это оставляло под текст меньше 20 px, и «3300» читалось
+   как «33» — объём правили вслепую. Спиннеры не нужны: набирают с клавиатуры. */
+.rp-review-modal .rp-dv-field::-webkit-outer-spin-button,
+.rp-review-modal .rp-dv-field::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+.rp-review-modal .rp-dv-field[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+/* ── Объём и единица (21.11.2026) ──────────────────────────────────────────
+   Единица обрезалась до одного символа («v» вместо «шт» / «м³»): колонка
+   122px, объём забирал всё место, а селекту оставалось 10px. Теперь объём
+   гибкий, но с полом, а единица — фиксированной ширины, чтобы «компл» и
+   «Гкал» читались. */
+.rp-dv-row__qty .rp-dv-field--vol {
+  flex: 1 1 auto;
+  /* Пол 44px не давал даже «3300»: вместе со спиннерами (18px) и паддингами
+     под текст оставалось ~14px. Теперь 68px минимум — четыре цифры с запасом,
+     а спиннеры скрыты правилом выше. */
+  min-width: 68px;
+  font-variant-numeric: tabular-nums;
+}
+/* ── Единица измерения: виновник был найден машинно (21.11.2026) ─────────
+   `.cr-m__body select { padding: 10px 12px !important }` в cr-modal.css имеет
+   специфичность 0,1,1 — выше любого `.rp-dv-field--unit { … !important }`
+   (0,1,0). Поэтому padding оставался 12px, а в колонке 68px от текста
+   оставалось 2px: «шт» читалось как «v», «компл» — как «ко».
+   Здесь 0,4,1 — правило выигрывает у cr-modal и app.css. */
+.rp-review-modal .rp-dv-row .rp-dv-row__qty select.rp-dv-field--unit {
+  /* «компл» / «Гкал» / «п.м» — 62px давало «к…» (10.12.2026). */
+  flex: 0 0 78px;
+  width: 78px;
+  min-width: 78px;
+  padding: 4px 18px 4px 6px !important;
+  font-size: 11px !important;
+  line-height: 1.3;
+  text-overflow: clip;
+  background-position: right 4px center;
+}
+/* Вид работ и способ: тот же конфликт, колонка 132px. */
+.rp-review-modal .rp-dv-row .rp-dv-row__cls select.rp-dv-field {
+  padding: 5px 16px 5px 6px !important;
+  font-size: 10.5px !important;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  background-position: right 3px center;
+}
+
+/* Поле в состоянии покоя выглядит как текст: рамка появляется по фокусу. */
+/* ── Поле должно читаться как поле (21.11.2026) ───────────────────────────
+   Раньше фон был почти равен фону панели, а рамка давала ≈1.1:1 — человек
+   смотрел на строку и не понимал, что в неё можно писать. Приглушённо-светлый
+   фон + заметная рамка решают это, не выбиваясь из тёмной темы.
+
+   Специфичность: общий `input, select, textarea` в app.css задаёт свой фон и
+   рамку и грузится позже. Поэтому селектор идёт от корня карточки — так наши
+   правила выигрывают независимо от порядка файлов. */
+/* Специфичность выше `.modal input:not([type]):not([type])` из app.css
+   (там 0,3,1). Здесь 0,3,2 — наши правила выигрывают независимо от порядка
+   файлов. Без этого поле возвращало фон панели: контраст 1.1:1. */
+.rp-review-modal input.rp-dv-field,
+.rp-review-modal select.rp-dv-field,
+.rp-review-modal textarea.rp-dv-field,
+.rp-dv-row input.rp-dv-field,
+.rp-dv-row select.rp-dv-field,
+.rp-dv-row textarea.rp-dv-field {
+  width: 100%;
+  padding: 4px 6px;
+  /* ── Почему !important (21.11.2026) ─────────────────────────────────────
+     В app.css есть `.modal-content input:not([type="checkbox"]):not([type="radio"])`
+     — по специфичности он сильнее любого нашего селектора и возвращал полю
+     фон панели (контраст 1.1:1): поле читалось как обычный текст, и человек
+     не понимал, что в него можно писать. Здесь !important оправдан: это
+     точечное переопределение чужого глобального правила для одного класса. */
+  border: 1px solid color-mix(in srgb, var(--t1) 45%, transparent) !important;
+  border-radius: 6px;
+  /* Заливка заметно светлее панели: на тёмной теме `--bg1` почти чёрный,
+     и прежний микс давал rgb(28,33,48) — всего 1.1:1 к панели. Здесь
+     ~#2A3245, это ≈1.7:1 — поле видно как поле, не крича. */
+  background: #2a3245 !important;
+  color: var(--t1);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.35;
+  transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+.rp-review-modal .rp-dv-field:hover,
+.rp-dv-row .rp-dv-field:hover {
+  border-color: color-mix(in srgb, var(--t1) 45%, transparent);
+  background: color-mix(in srgb, var(--bg1, #0b0e15) 48%, #ffffff 16%);
+}
+.rp-dv-field:focus {
+  outline: none;
+  border-color: var(--accent, #3B82F6);
+  background: var(--bg1, rgba(0,0,0,.18));
+  box-shadow: 0 0 0 3px rgba(59,130,246,.15);
+}
+.rp-dv-field::placeholder { color: var(--t2); opacity: .85; }
+.rp-dv-field--name {
+  font-weight: 600;
+  font-size: 13.5px;
+  /* ── Многострочное название вместо обрезанного (23.11.2026) ────────────
+     `<input>` не переносит текст: в колонке 220 px (окно 1042 px) от
+     «Разборная очистка пластинчатых теплообменников маслостанции» оставалось
+     «Разборная очист…». `textarea` с автовысотой показывает весь текст;
+     при переносе строка таблицы растёт по содержимому, а не режет смысл. */
+  resize: none;
+  overflow: hidden;
+  line-height: 1.35;
+  min-height: 30px;
+  height: auto;
+  /* Поле растёт под текст: запас на два-три переноса виден сразу. */
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+/* ── Название работы в две-три строки, а не обрезанное (23.11.2026) ──────
+   Одна строка в 220 px на окне 1042 px превращала «Разборная очистка
+   пластинчатых теплообменников маслостанции…» в «Разборная очист…».
+   Ведомость читают построчно, поэтому название важнее компактности:
+   разрешаем перенос и даём минимум две строки высоты. */
+.rp-dv-row input.rp-dv-field--name,
+.rp-dv-row textarea.rp-dv-field--name {
+  white-space: normal;
+  word-break: break-word;
+}
+/* Строка ведомости растёт по содержимому: высокое название не должно
+   наезжать на поля ниже (на 1042 px высота 72 px не вмещала 108 px текста). */
+.rp-dv-row__name { align-self: start; }
+.rp-dv-field--method { font-size: 11.5px; color: var(--t2); }
+/* ── Категория · метод · чел·ч — одной строкой под названием (19.11.2026) ──
+   Раньше здесь был свободный текст «метод», который никуда не уходил, и
+   НЕ было выбора категории: позицию нельзя было классифицировать руками,
+   а без категории этап не закрывался. Поля собраны в строку, чтобы ведомость
+   читалась как таблица, а не как анкета. */
+.rp-dv-row__cls {
+  display: grid;
+  /* Категория и метод — двумя равными долями: раньше flex-wrap складывал
+     их в зависимости от длины текста, и «Пескоструйная очистка» влезала
+     целиком, а сосед справа обрезался в «Ремонт и свар…». */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  min-width: 0;
+}
+/* Третий элемент (привязка к заезду) занимает всю ширину под ними. */
+.rp-dv-row__cls > .rp-dv-field--visit { grid-column: 1 / -1; }
+/* Перебиваем `.rp-dv-row select.rp-dv-field` (0,3,1): там padding 4px 6px
+   и font-size 13px, из-за чего названия видов работ обрезались. */
+.rp-dv-row .rp-dv-row__cls > .rp-dv-field {
+  min-width: 0;
+  width: 100%;
+}
+.rp-dv-row .rp-dv-row__cls > .rp-dv-field--visit {
+  grid-column: 1 / -1;
+}
+
+/* ── Доп. поля, которых требует норма (23.11.2026) ────────────────────────
+   Ду трубы, число стыков, циклы, объём контура, число пластин. Раньше их
+   не было нигде: норма отвечала «Укажите Ду, мм», а вписать было некуда,
+   и 13 услуг из 42 оставались недостижимы из ведомости.
+   Рисуются из `input_schema_json` категории — новый метод в справочнике
+   покажет своё поле без правки фронта. */
+.rp-dv-xfields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  min-width: 0;
+}
+.rp-dv-xfield {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.rp-dv-xfield__inp {
+  width: 92px;
+  min-width: 0;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.rp-dv-xfield__unit {
+  font-style: normal;
+  font-size: 10px;
+  color: var(--t3);
+  white-space: nowrap;
+}
+/* Чекбокс (ОЗП, кислотная промывка, выемка пучка) — с подписью рядом. */
+.rp-dv-xfield--check {
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--t2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rp-dv-xfield--check input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--gold, #d4a843);
+  cursor: pointer;
+}
+
+/* ── Кнопка «вписать часы» (23.11.2026) ───────────────────────────────────
+   Ручной ввод был спрятан в прозрачном селекте «по норме» (10.5 px, без
+   рамки) — человек читал «впишите часы сами» и не находил, куда.
+   Теперь рядом с цифрой стоит подписанная кнопка. */
+.rp-dv-manual {
+  width: 100%;
+  margin-top: 2px;
+  padding: 2px 6px;
+  border: 1px dashed color-mix(in srgb, var(--gold) 38%, transparent);
+  border-radius: 5px;
+  background: transparent;
+  color: color-mix(in srgb, var(--gold) 82%, var(--t2));
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+.rp-dv-manual:hover {
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+  border-color: color-mix(in srgb, var(--gold) 60%, transparent);
+}
+.rp-dv-manual:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+
+/* ── Легенда и подписи колонок (20.11.2026) ────────────────────────────────
+   Поля выглядели как обычный текст: непонятно, что сюда можно печатать.
+   Подписи объясняют таблицу один раз — сверху, а не в каждом поле. */
+.rp-dv-legend {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--t2);
+}
+.rp-dv-legend b { color: var(--t1); font-weight: 600; }
+
+.rp-tech-help {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--t2);
+}
+.rp-tech-help b { color: var(--t1); font-weight: 600; }
+
+/* Подпись «по нормам из объёмов» рядом с часами: объясняет, откуда цифра,
+   пока бригада не задана (21.11.2026). */
+.rp-tech-note-inline {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--t3);
+}
+
+/* Период работ, выведенный из «Даты начала» и «Рабочих дней»:
+   заезды не заданы, но срок уже известен — не молчим об этом. */
+.rp-visit-plan__auto {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--line, rgba(255, 255, 255, 0.14));
+  background: var(--surface-2, rgba(255, 255, 255, 0.03));
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--t2);
+}
+.rp-visit-plan__auto b { color: var(--t1); font-weight: 600; }
+
+/* Подсказка о причине, почему норма не дала часы. */
+.rp-dv-norm-hint.is-bad { color: var(--warn-t, var(--warn)); }
+
+/* ── Период двумя датами (21.11.2026) ──────────────────────────────────────
+   Свободный текст не давал графику ни одной даты. Поля узкие: две даты в
+   колонке 132px встают только мелким шрифтом, поэтому уменьшаем padding и
+   прячем встроенный календарь-иконку, но оставляем клик по всему полю. */
+.rp-dv-period__fields {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+.rp-dv-field--date {
+  /* Две даты в колонке 236px: ~110px на поле — видно дд.мм.гггг + иконка. */
+  flex: 1 1 0;
+  min-width: 108px;
+  width: auto;
+  max-width: 100%;
+  padding: 2px 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+.rp-dv-field--date::-webkit-calendar-picker-indicator {
+  opacity: .55;
+  width: 12px;
+  margin: 0 0 0 2px;
+  padding: 0;
+  cursor: pointer;
+}
+.rp-dv-period__dash { color: var(--t3); font-size: 10px; flex: 0 0 auto; }
+.rp-dv-period__legacy {
+  display: block;
+  margin-top: 3px;
+  font-size: 9.5px;
+  line-height: 1.2;
+  color: var(--t3);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Единица измерения: не уже 78px, иначе «компл» превращается в «к…». */
+.rp-dv-field--unit { min-width: 78px; }
+
+/* Подпись источника часов (21.11.2026) ─────────────────────────────────────
+   Стоит под часами мелким текстом в одну строку с обрезкой: полный текст
+   виден в title. Раньше она переносилась на три строки и раздувала строку
+   в высоту, из-за чего таблица выглядела неопрятно. */
+.rp-dv-row__labor .rp-dv-norm-hint {
+  font-size: 9.5px;
+  line-height: 1.2;
+  color: var(--t3);
+  text-align: right;
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.rp-dv-row__labor .rp-dv-norm-alt {
+  font-size: 9.5px;
+  text-align: right;
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rp-dv-captions {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 100px 176px 76px 92px 216px 28px;
+  gap: 10px;
+  padding: 0 10px 6px;
+  align-items: end;
+}
+.rp-dv-cap {
+  /* 10 px при контрасте 3.66:1 не читались: норма для мелкого текста 4.5:1.
+     Подняли размер и цвет (21.11.2026). */
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  color: color-mix(in srgb, var(--t1) 78%, transparent);
+  text-transform: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-dv-cap--cls,
+.rp-dv-cap--qty { white-space: normal; line-height: 1.25; }
+/* «Часы» — по правому краю, как сами числа в колонке. */
+.rp-dv-cap--labor { text-align: right; }
+
+/* Подписи не скрываем и на ноутбуке: без них таблица превращается в набор
+   непонятных полей. На узком экране подписи переносятся в две строки. */
+@media (max-width: 1180px) {
+  .rp-dv-cap { font-size: 9.5px; white-space: normal; line-height: 1.2; }
+}
+
+/* Источник нормы рядом с часами. Не режем многоточием: подсказка «норма
+   vessel_days_per_100m3» обрезалась до «норма vessel_days…» и выглядела
+   как мусор (21.11.2026). */
+.rp-dv-norm-hint {
+  font-size: 10.5px;
+  color: var(--t3);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  flex: 1 1 100%;
+  min-width: 0;
+  margin-top: 2px;
+}
+/* ── Технология под названием (23.11.2026) ────────────────────────────────
+   Отдельная колонка 132 px не вмещала текст ни на одной ширине — замер на
+   1600 px показал 482 px за границей поля. Теперь поле идёт полной шириной
+   под наименованием, где ему хватает места, и не отнимает место у названия. */
+.rp-dv-row__tech {
+  min-width: 0;
+  margin-top: 4px;
+}
+.rp-dv-field--tech {
+  width: 100%;
+  min-width: 0;
+  font-size: 11.5px;
+  /* Технология тоже переносится: «разборка пакета пластин, механическая
+     чистка скребками, гидроструй, сборка» иначе не влезала ни на одной
+     ширине (замер: +482 px текста за границей поля). */
+  resize: none;
+  overflow: hidden;
+  line-height: 1.35;
+  min-height: 26px;
+}
+.rp-dv-field--cat { font-size: 11.5px; color: var(--t2); cursor: pointer; min-width: 0; max-width: 190px; flex: 1 1 150px; }
+.rp-dv-field--method { font-size: 11.5px; color: var(--t2); cursor: pointer; min-width: 0; max-width: 210px; flex: 1 1 160px; }
+.rp-dv-field--mh {
+  /* Чел·ч — единственное поле трудоёмкости (10.12.2026): шире и заметнее,
+     золотом, на всю колонку часов. */
+  width: 100%;
+  flex: 1 1 100%;
+  min-width: 72px;
+  height: 32px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold, #e8b84a);
+}
+
+/* ── «Сколько человек» и «за сколько дней» (21.11.2026) ──────────────────
+   Требование РП: в строке ДВ должно быть видно, что работу делает бригада
+   из N человек за M дней, и отсюда считаются часы. Поля компактные и стоят
+   сразу за часами — связь трёх чисел читается глазом, без похода в блок
+   бригады под таблицей. */
+.rp-dv-field--crew,
+.rp-dv-field--days {
+  width: 58px; flex: 0 0 58px;
+  font-size: 11.5px; text-align: right; font-variant-numeric: tabular-nums;
+}
+.rp-dv-field--crew::placeholder,
+.rp-dv-field--days::placeholder {
+  text-align: right;
+  color: var(--t3);
+  font-size: 10.5px;
+}
+
+/* ── Режим расчёта часов (21.11.2026) ────────────────────────────────────
+   РП явно выбирает: норма из справочника, люди × дни или часы напрямую.
+   Раньше три поля стояли рядом без выбора, и было непонятно, что главнее. */
+.rp-dv-field--mode {
+  width: 104px; flex: 0 0 104px;
+  font-size: 11px;
+  color: var(--t2);
+}
+
+/* Выбор заезда — только когда заездов больше одного. */
+.rp-dv-field--visit {
+  width: 132px; flex: 0 0 132px;
+  font-size: 11px;
+  color: var(--t2);
+}
+
+/* Геометрия трубки — только для категории «трубные пучки»: Ø и длина
+   нужны норме «мин/трубку» (21.11.2026). */
+.rp-dv-field--dn,
+.rp-dv-field--len {
+  width: 62px; flex: 0 0 62px;
+  font-size: 11px; text-align: right; font-variant-numeric: tabular-nums;
+}
+.rp-dv-field--dn::placeholder,
+.rp-dv-field--len::placeholder {
+  text-align: right; color: var(--t3); font-size: 10px;
+}
+.rp-dv-labor {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+/* Часы как результат расчёта — не поле ввода, а цифра с рамкой. */
+.rp-dv-hours-out {
+  min-width: 74px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 9px;
+  border-radius: var(--r-s, 6px);
+  background: rgba(212,168,67,0.08);
+  border: 1px solid rgba(212,168,67,0.22);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+/* Другая норма даёт другой результат — показываем и ДАЁМ ВЫБРАТЬ.
+   По зачистке ёмкостей разница между 0,23 чел·ч/м³ и «2,5 сут/100 м³»
+   доходит до трети, а это ФОТ. Раньше это была справка в `title`,
+   выбрать было нельзя (23.11.2026). */
+.rp-dv-norm-alt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--warn-t, #D4A843) 34%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--warn-t, #D4A843) 8%, transparent);
+  font: inherit;
+  font-size: 10.5px;
+  color: var(--warn-t, #D4A843);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .15s ease, border-color .15s ease;
+}
+.rp-dv-norm-alt:hover {
+  background: color-mix(in srgb, var(--warn-t, #D4A843) 18%, transparent);
+  border-color: color-mix(in srgb, var(--warn-t, #D4A843) 60%, transparent);
+}
+.rp-dv-norm-alt__go {
+  font-style: normal;
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  opacity: .8;
+  border-left: 1px solid currentColor;
+  padding-left: 5px;
+}
+
+/* ── Вердикт по срокам (21.11.2026) ──────────────────────────────────────
+   «Не успеваем / людей завышено / сходятся» прямо под сроками. РП не должен
+   сам сверять часы с составом — система говорит, что менять. */
+.rp-tech-fit {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  border: 1px solid transparent;
+}
+
+/* ── Что входит в трудоёмкость (21.11.2026) ──────────────────────────────
+   РП спрашивал, включать ли мастера и наблюдающего в человеко-часы.
+   Отвечаем прямо под итогом, а не в инструкции. */
+.rp-tech-scope-hint {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: rgba(255,255,255,0.025);
+  border: 1px dashed var(--brd-m, rgba(255,255,255,0.10));
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--t3);
+}
+.rp-tech-scope-hint b { color: var(--t2); font-weight: 600; }
+.rp-tech-fit b { font-weight: 600; }
+.rp-tech-fit.is-ok {
+  background: rgba(72, 187, 120, 0.10);
+  border-color: rgba(72, 187, 120, 0.28);
+  color: #7ed3a3;
+}
+.rp-tech-fit.is-warn {
+  background: rgba(232, 195, 90, 0.10);
+  border-color: rgba(232, 195, 90, 0.30);
+  color: #e8c35a;
+}
+.rp-tech-fit.is-bad {
+  background: rgba(232, 96, 96, 0.10);
+  border-color: rgba(232, 96, 96, 0.32);
+  color: #f08a8a;
+}
+.rp-dv-field--vol {
+  /* `flex-basis: 0` обязателен: у input[type=number] своя внутренняя ширина,
+     и с `flex: 1 1 auto` она перебивает распределение — поле ужималось до
+     31 px при доступных 112 (замерено 21.11.2026). */
+  flex: 1 1 0; min-width: 0; width: auto !important;
+  text-align: right; font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.rp-dv-field--unit { font-size: 12px; color: var(--t2); cursor: pointer; }
+.rp-dv-field--foul { font-size: 11.5px; color: var(--t2); cursor: pointer; }
+.rp-dv-field--unit option, .rp-dv-field--foul option { color: #111; background: #fff; }
+
+/* Удаление — тихое, проявляется по наведению на строку. */
+.rp-dv-row__del {
+  border: 0; background: transparent; cursor: pointer;
+  color: var(--t3); padding: 5px; border-radius: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  /* Кнопка видна всегда: при opacity 0 справа висел пустой квадрат,
+     который читался как артефакт вёрстки (20.11.2026). */
+  opacity: .45; transition: opacity .15s ease, background .15s ease, color .15s ease;
+}
+.rp-dv-row:hover .rp-dv-row__del, .rp-dv-row__del:focus-visible { opacity: 1; }
+.rp-dv-row__del:hover { background: var(--err-bg); color: var(--err-t); }
+
+.rp-dv-row__src {
+  grid-column: 2 / -1;
+  font-size: 10.5px; color: var(--t3); line-height: 1.4;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rp-dv-row__src span { opacity: .75; }
+
+/* Пагинация ведомости: на 603 позициях строки рисуем порциями по 150. */
+.rp-dv-more {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-top: 10px; padding: 10px 12px;
+  border: 1px dashed var(--brd-m, rgba(255,255,255,.08));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bg3, rgba(255,255,255,.03)) 60%, transparent);
+}
+.rp-dv-more__btn {
+  padding: 7px 13px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--brd, rgba(255,255,255,.16));
+  background: transparent; color: var(--t1);
+  font-size: 12.5px; font-weight: 600;
+  transition: border-color .15s ease, background .15s ease;
+}
+.rp-dv-more__btn:hover { border-color: var(--accent, #3B82F6); background: rgba(59,130,246,.08); }
+.rp-dv-more__hint { font-size: 11.5px; color: var(--t3); }
+
+/* Кнопка добавления — мягкая, пунктирная: это действие, а не основное. */
+.rp-dv-actions {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-top: 12px; padding-top: 12px;
+  border-top: 1px dashed var(--brd-m, rgba(255,255,255,.08));
+}
+.rp-dv-add {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 13px; border-radius: 8px;
+  border: 1px dashed var(--brd, rgba(255,255,255,.16));
+  background: transparent; color: var(--t2);
+  font-size: 12.5px; font-weight: 600; cursor: pointer;
+  transition: border-color .15s ease, color .15s ease, background .15s ease;
+}
+.rp-dv-add:hover {
+  border-color: var(--accent, #3B82F6);
+  color: var(--t1);
+  background: rgba(59,130,246,.08);
+}
+.rp-dv-actions__hint { font-size: 11.5px; color: var(--t3); line-height: 1.45; }
+
+/* Пустая ведомость: не ошибка, а приглашение заполнить. */
+.rp-dv-empty-manual {
+  margin: 0 0 12px; padding: 14px 16px; border-radius: 10px;
+  background: var(--warn-bg); border-left: 2px solid var(--warn);
+  font-size: 12.5px; line-height: 1.55; color: var(--warn-t);
+}
+
+/* Узкие экраны: две колонки вместо пяти, номер и удаление — в шапке строки. */
+@media (max-width: 720px) {
+  .rp-dv-row { grid-template-columns: 24px minmax(0, 1fr) 30px; row-gap: 6px; }
+  .rp-dv-row__qty { grid-column: 2 / 3; }
+  .rp-dv-row__foul { grid-column: 2 / 3; }
+  .rp-dv-row__period { grid-column: 2 / 3; }
+  .rp-dv-row__del { grid-column: 3 / 4; grid-row: 1 / 2; opacity: 1; }
+  .rp-dv-row__src { grid-column: 1 / -1; }
+}
+
+/* Поле периода в строке ДВ: одна и та же работа в разные месяцы — разные
+   строки и разные заезды, поэтому срок стоит рядом с объёмом. */
+.rp-dv-field--period { font-size: 11.5px; color: var(--t2); }
+
+/* ══ График заездов (Гант) ════════════════════════════════════════════════
+   Показывает, кто и когда едет на объект. Денег здесь нет: только режим,
+   даты, позиции, дни работ, люди и человеко-часы. Стоимость считает просчёт. */
+.rp-visit-plan {
+  margin: 0 0 14px; padding: 14px 16px; border-radius: 12px;
+  background: var(--bg2, rgba(255,255,255,.02));
+  border: 1px solid var(--brd-m, rgba(255,255,255,.07));
+}
+.rp-visit-plan__head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 10px;
+}
+.rp-visit-plan__head strong { font-size: 13.5px; color: var(--t1); }
+.rp-visit-plan__sub {
+  display: block; margin-top: 2px;
+  font-size: 11px; color: var(--t3); font-weight: 400;
+}
+.rp-visit-plan__metrics {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  font-size: 11.5px; color: var(--t2);
+}
+.rp-visit-plan__metrics b { color: var(--t1); font-weight: 700; }
+.rp-visit-plan__mode {
+  padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  letter-spacing: .02em; border: 1px solid transparent;
+}
+.rp-visit-plan__mode--continuous {
+  background: var(--ok-bg, rgba(34,197,94,.12)); color: var(--ok-t, #4ade80);
+  border-color: rgba(34,197,94,.28);
+}
+.rp-visit-plan__mode--visits {
+  background: rgba(59,130,246,.12); color: #93c5fd;
+  border-color: rgba(59,130,246,.28);
+}
+.rp-visit-plan__mode--unknown {
+  background: var(--warn-bg, rgba(234,179,8,.12)); color: var(--warn-t, #facc15);
+  border-color: rgba(234,179,8,.3);
+}
+.rp-visit-plan__warn {
+  margin: 0 0 10px; padding: 11px 13px; border-radius: 9px;
+  background: var(--warn-bg, rgba(234,179,8,.1));
+  border-left: 2px solid var(--warn, #eab308);
+  font-size: 12px; line-height: 1.55; color: var(--warn-t, #facc15);
+}
+.rp-visit-plan__warn-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 9px; }
+.rp-visit-plan__btn {
+  border: 1px solid var(--brd-m, rgba(255,255,255,.12)); background: transparent;
+  color: var(--t1); border-radius: 7px; padding: 5px 11px;
+  font: inherit; font-size: 11.5px; cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+.rp-visit-plan__btn:hover { background: var(--bg3, rgba(255,255,255,.05)); border-color: var(--accent, #3b82f6); }
+.rp-visit-plan__conflicts {
+  margin: 0 0 10px; padding: 0 0 0 18px;
+  font-size: 11.5px; line-height: 1.5; color: var(--t3);
+}
+.rp-visit-plan__empty { font-size: 12px; color: var(--t3); }
+
+/* Сетка Ганта: подпись + даты + полосы по месяцам (02.12.2026). */
+.rp-visit-grid {
+  display: grid;
+  grid-template-columns: minmax(160px, 260px) auto minmax(0, 1fr);
+  gap: 8px 12px; align-items: end; margin-bottom: 6px;
+  font-size: 10.5px; color: var(--t3); text-transform: uppercase;
+  letter-spacing: .08em;
+}
+.rp-visit-grid__when { padding-left: 2px; }
+/* ── Ось графика: год строкой, месяцы отдельно (21.11.2026) ──────────────── */
+.rp-visit-axis {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.rp-visit-axis__year {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--t3);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  /* Полоска под годом показывает единицу шкалы: без неё ось читалась как
+     набор слов, а не как линейка времени. */
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--brd-m, rgba(255,255,255,.08));
+}
+.rp-visit-axis__year b {
+  font-size: 12px;
+  letter-spacing: .02em;
+  color: var(--t2);
+}
+.rp-visit-axis__unit {
+  font-size: 9px;
+  color: var(--t3);
+  padding: 1px 5px;
+  border: 1px solid var(--brd-m, rgba(255,255,255,.08));
+  border-radius: 4px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+/* Переключатель масштаба оси: месяц / квартал. */
+.rp-visit-axis__scale {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.rp-visit-axis__btn {
+  font: inherit;
+  font-size: 9.5px;
+  line-height: 1;
+  padding: 3px 7px;
+  color: var(--t3);
+  background: transparent;
+  border: 1px solid var(--brd-m, rgba(255,255,255,.08));
+  border-radius: 4px;
+  cursor: pointer;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.rp-visit-axis__btn:hover { color: var(--t1); border-color: var(--gold); }
+.rp-visit-axis__btn.is-on {
+  color: var(--gold);
+  border-color: color-mix(in srgb, var(--gold) 55%, transparent);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+}
+.rp-visit-grid__months span.is-year-start {
+  border-left-color: var(--gold);
+  border-left-width: 2px;
+}
+/* ── Полоса годов над осью (21.11.2026) ────────────────────────────────────
+   Показывается, только когда срок больше года. Делит длинную месячную ленту
+   на читаемые отрезки: видно, где кончается 2027 и начинается 2028. */
+.rp-visit-years {
+  display: grid;
+  gap: 0;
+  margin-bottom: 2px;
+}
+.rp-visit-years span {
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: var(--t2);
+  border-left: 2px solid var(--gold);
+  padding: 2px 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rp-visit-years span:first-child { border-left: 0; }
+/* Шкала месяцев: подписи + сетка делений под ними. */
+.rp-visit-grid__months { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.rp-visit-grid__label {
+  font-size: 10px;
+  letter-spacing: .06em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Подписи месяцев не должны сплющиваться в «янвфевмар»: минимальная
+   ширина 22px держит три буквы, а лишнее обрезается многоточием. */
+.rp-visit-grid__months span {
+  min-width: 0; text-align: center;
+  border-left: 1px dashed var(--brd-m, rgba(255,255,255,.07));
+  padding: 0 1px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 10px;
+}
+/* ── Годовая ось (18.11.2026) ──────────────────────────────────────────────
+   Ось теперь — 12 месяцев года, а не только месяцы заездов: РП просил
+   «видеть сверху весь год, как в графике Ганта в CRM». На узком экране
+   12 подписей не читаются, поэтому на телефоне подписи поворачиваем и
+   уменьшаем, но НЕ выбрасываем — иначе ось теряет смысл. */
+.rp-visit-grid__months span.is-now {
+  color: var(--gold);
+  font-weight: 700;
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
+  border-radius: 3px;
+}
+.rp-visit-grid__year {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: var(--t2);
+  text-transform: none;
+}
+@media (max-width: 900px) {
+  .rp-visit-grid__months span { font-size: 9px; padding: 0 1px; }
+  .rp-visit-grid__year { font-size: 8px; }
+}
+/* ── Строка заезда: три зоны (02.12.2026) ─────────────────────────────────
+   Было две колонки (подпись 150–220px + ось), а в подписи — название И два
+   поля дат. Всё переносилось: даты налезали, название обрезалось, кнопка
+   «бригада» висела голым текстом в статистике. РП: «выглядит отстойно».
+   Стало четыре зоны: подпись | даты | ось | действия.
+   Позиции заданы ЯВНО: при автоматическом размещении трек занимал чужую
+   колонку, и шапка не совпадала со строками. */
+.rp-visit-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 230px) auto minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--brd-m, rgba(255,255,255,.06));
+}
+.rp-visit-row__label { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 7px; min-width: 0; }
+.rp-visit-row__when { grid-column: 2; grid-row: 1; min-width: 0; }
+.rp-visit-row__track { grid-column: 3; grid-row: 1; }
+.rp-visit-row__acts { grid-column: 4; grid-row: 1; display: flex; align-items: center; gap: 6px; justify-self: end; }
+.rp-visit-row__stats { grid-column: 2 / -1; grid-row: 2; }
+.rp-visit-crew { grid-column: 1 / -1; grid-row: 3; }
+.rp-visit-row__num {
+  font-size: 10.5px; font-weight: 700; color: var(--t3);
+  flex: 0 0 auto; min-width: 14px;
+}
+
+/* ── Кнопки строки заезда (02.12.2026) ────────────────────────────────────
+   Раньше «бригада» была `<button>` без единого стиля: голый текст посреди
+   статистики, неотличимый от подписи. Теперь это кнопка с рамкой и иконкой,
+   «×» — отдельная кнопка удаления того же размера. */
+.rp-visit-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  font: inherit; font-size: 11px; font-weight: 600; line-height: 1;
+  padding: 5px 9px; border-radius: 7px;
+  color: var(--t2); background: transparent;
+  border: 1px solid var(--brd-m, rgba(255,255,255,.14));
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, color .15s ease;
+  white-space: nowrap;
+}
+.rp-visit-btn span[aria-hidden] { font-size: 11px; line-height: 1; }
+.rp-visit-btn--crew:hover {
+  color: var(--t1);
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
+}
+.rp-visit-btn--crew.is-set {
+  color: var(--gold);
+  border-color: color-mix(in srgb, var(--gold) 45%, transparent);
+  background: color-mix(in srgb, var(--gold) 8%, transparent);
+}
+.rp-visit-btn--del {
+  padding: 5px 8px; font-size: 13px; color: var(--t3);
+}
+.rp-visit-btn--del:hover {
+  color: var(--err-t, #f85149);
+  border-color: color-mix(in srgb, var(--err-t, #f85149) 45%, transparent);
+  background: color-mix(in srgb, var(--err-t, #f85149) 8%, transparent);
+}
+.rp-visit-row__num {
+  font-size: 10.5px; font-weight: 700; color: var(--t3);
+  flex: 0 0 auto; min-width: 14px;
+}
+.rp-visit-row__name {
+  font: inherit;
+  font-size: 12.5px; font-weight: 600; color: var(--t1);
+  background: transparent; border: 0; padding: 0; text-align: left;
+  /* min-width: 0 обязателен: без него элемент в flex/grid не даёт себя
+     сжать, ellipsis не срабатывает и текст вылезает за колонку (мерили
+     машинно: переполнение 189px на длинном названии заезда). */
+  min-width: 0; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rp-visit-row__dates {
+  font-size: 10.5px; color: var(--t3); white-space: nowrap;
+  min-width: 0;
+  overflow: hidden; text-overflow: ellipsis;
+}
+/* ── Дорожка заезда (21.11.2026) ───────────────────────────────────────────
+   Раньше здесь стоял только `position: relative`, а полоса рисовалась через
+   `grid-column` — в блоке, который НЕ grid. Свойство игнорировалось, полоса
+   растягивалась на всю ширину и накрывала 12 месяцев сразу: график выглядел
+   сломанным. Теперь дорожка — настоящая сетка по числу месяцев. */
+.rp-visit-row__track { position: relative; min-height: 26px; }
+.rp-visit-row__track.is-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+}
+.rp-visit-row__cells {
+  position: absolute; inset: 0; display: grid;
+  grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  pointer-events: none;
+}
+.rp-visit-row__cells i {
+  border-left: 1px dashed var(--brd-m, rgba(255,255,255,.06));
+}
+.rp-visit-bar {
+  position: relative; z-index: 1; height: 22px; border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  /* Токены темы вместо хардкода: гант должен переживать смену темы. */
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--gold) 85%, transparent),
+    color-mix(in srgb, var(--gold) 62%, transparent));
+  color: var(--gold-fg, var(--bg-0));
+  font-size: 10.5px; font-weight: 700;
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--t1) 22%, transparent);
+}
+.rp-visit-row__stats {
+  grid-column: 2 / -1; display: flex; gap: 12px; flex-wrap: wrap;
+  font-size: 11px; color: var(--t3); padding-bottom: 2px;
+}
+.rp-visit-row__stats b { color: var(--t2); font-weight: 700; }
+.rp-visit-row__gap { color: var(--warn-t, var(--warn)); }
+.rp-visit-row__name--edit {
+  border: 1px solid transparent; border-radius: 5px; padding: 2px 5px;
+  min-width: 90px; max-width: 100%;
+}
+.rp-visit-row__name--edit:hover { border-color: var(--brd-m, rgba(255,255,255,.16)); }
+.rp-visit-row__name--edit:focus { outline: none; border-color: var(--gold); }
+.rp-visit-row__dates--edit {
+  display: inline-flex; align-items: center; gap: 5px; flex-wrap: nowrap;
+}
+.rp-visit-row__dates--edit input[type="date"] {
+  font: inherit; font-size: 11px; color: var(--t2);
+  background: var(--bg-0, transparent); border: 1px solid var(--brd-m, rgba(255,255,255,.14));
+  border-radius: 6px; padding: 4px 6px;
+  /* Раньше max-width:118px резал дату на узких экранах (видно: «дд.мм.гг»). */
+  min-width: 128px;
+  transition: border-color .15s ease;
+}
+.rp-visit-row__dates--edit input[type="date"]:hover {
+  border-color: color-mix(in srgb, var(--t1) 22%, transparent);
+}
+.rp-visit-row__dates--edit input[type="date"]:focus {
+  outline: none; border-color: var(--gold);
+}
+.rp-visit-row__dash { color: var(--t3); }
+.rp-visit-del {
+  font: inherit; font-size: 13px; line-height: 1; padding: 2px 6px;
+  color: var(--t3); background: transparent;
+  border: 1px solid var(--brd-m, rgba(255,255,255,.12)); border-radius: 5px;
+  cursor: pointer;
+}
+.rp-visit-del:hover { color: var(--warn-t, var(--warn)); border-color: var(--warn-t, var(--warn)); }
+/* `.rp-visit-crew-edit` больше не используется: кнопка «бригада» стала
+   `.rp-visit-btn--crew` со своей зоной в строке (02.12.2026). */
+
+/* Состав бригады заезда — мини-таблица ролей (02.12.2026) ────────────────
+   Было: широкий блок с селектом на всю строку и голым числом — читалось как
+   пустая полоса. Стало: аккуратная карточка с сеткой «роль | кол-во | ×»,
+   заголовком и подписью-статусом. */
+.rp-visit-crew {
+  grid-column: 1 / -1;
+  margin: 4px 0 10px; padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--brd-m, rgba(255,255,255,.10));
+  background: color-mix(in srgb, var(--t1) 3.5%, transparent);
+}
+.rp-visit-crew__head {
+  display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px;
+  font-size: 11.5px; font-weight: 600; color: var(--t1);
+}
+.rp-visit-crew__hint {
+  font-size: 10.5px; font-weight: 400; color: var(--t3);
+  padding: 1px 6px; border-radius: 999px;
+  border: 1px solid var(--brd-m, rgba(255,255,255,.12));
+}
+.rp-visit-crew__rows { display: flex; flex-direction: column; gap: 6px; }
+.rp-visit-crew__row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 64px 26px;
+  gap: 6px; align-items: center;
+}
+.rp-visit-crew__row select {
+  font: inherit; font-size: 11.5px; color: var(--t1);
+  background: var(--bg-2, var(--bg-0, transparent));
+  border: 1px solid var(--brd-m, rgba(255,255,255,.14));
+  border-radius: 6px; padding: 4px 6px; min-width: 0;
+}
+.rp-visit-crew__row select:focus { outline: none; border-color: var(--gold); }
+.rp-visit-crew__row input[type="number"] {
+  font: inherit; font-size: 11.5px; color: var(--t1); width: 100%;
+  background: var(--bg-0, transparent);
+  border: 1px solid var(--brd-m, rgba(255,255,255,.14));
+  border-radius: 6px; padding: 4px 6px;
+  text-align: center;
+}
+.rp-visit-crew__row input[type="number"]:focus { outline: none; border-color: var(--gold); }
+.rp-visit-crew__empty { font-size: 11px; color: var(--t3); }
+.rp-visit-crew__acts {
+  display: flex; gap: 8px; flex-wrap: wrap; margin-top: 9px;
+  padding-top: 9px; border-top: 1px solid var(--brd-m, rgba(255,255,255,.07));
+}
+
+/* ── Окно по документу (21.11.2026) ────────────────────────────────────────
+   Отдельная строка, чтобы календарный период заказчика не принимали за
+   срок работ: «26 календарных дней апреля» и «6 дней работ» — разные вещи,
+   и раньше они жили в одном поле «Рабочих дней». */
+.rp-tech-window {
+  margin-top: 8px;
+  padding: 7px 10px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--t2);
+  border-radius: 7px;
+  border: 1px dashed var(--brd-m, rgba(255,255,255,.12));
+  background: color-mix(in srgb, var(--t1) 3%, transparent);
+}
+.rp-tech-window b { color: var(--t1); font-weight: 600; }
+
+/* ── Догрузка документов в карточке (21.11.2026) ───────────────────────────
+   Нужна, когда в комплекте нет ведомости объёмов или чертежа: расчётчик и
+   ТО загружают файл здесь, не уходя в форму тендера. */
+.rp-doc-upload {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 8px 0 2px;
+}
+.rp-doc-upload__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--t2);
+  background: transparent;
+  border: 1px dashed var(--brd-m, rgba(255,255,255,.18));
+  border-radius: 7px;
+  cursor: pointer;
+  transition: color .15s ease, border-color .15s ease;
+}
+.rp-doc-upload__btn:hover {
+  color: var(--gold);
+  border-color: color-mix(in srgb, var(--gold) 55%, transparent);
+}
+.rp-doc-upload__hint { font-size: 11px; color: var(--t3); }
+.rp-doc-upload__state { font-size: 11.5px; }
+.rp-doc-upload__state.is-ok { color: var(--ok, #3fb950); }
+.rp-doc-upload__state.is-bad { color: var(--err-t, #f85149); }
+
+/* ── Запрос документации заказчику (21.11.2026) ─────────────────────────
+   Вторая кнопка рядом с «Догрузить»: загрузить можно только то, что есть.
+   Если документа нет и не будет — нужен запрос письмом. */
+.rp-doc-request {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 10px;
+}
+.rp-doc-request__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gold, #e8c35a);
+  background: color-mix(in srgb, var(--gold) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 38%, transparent);
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+.rp-doc-request__btn:hover {
+  background: color-mix(in srgb, var(--gold) 16%, transparent);
+  border-color: color-mix(in srgb, var(--gold) 60%, transparent);
+}
+.rp-doc-request__hint { font-size: 11px; color: var(--t3); }
+
+/* ── Категория объекта (22.11.2026) ───────────────────────────────────────
+   От неё зависит ставка смены из тарифной сетки, а через неё ФОТ и цена.
+   Блок стоит первым на анализе: если категория не выбрана, смета возьмёт
+   дефолт и разойдётся с табелем. */
+.rp-site-block {
+  margin: 14px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--brd);
+  border-radius: 14px;
+  background: var(--bg2);
+}
+.rp-site-block__head {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--t1);
+  margin-bottom: 10px;
+}
+.rp-site-block__sub {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--t3);
+}
+.rp-site__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.rp-site__rate {
+  font-size: 11.5px;
+  color: var(--t2);
+}
+.rp-site__src {
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--brd-m);
+  color: var(--t3);
+}
+.rp-site__value { font-size: 13px; color: var(--t1); }
+.rp-site__missing { font-size: 12.5px; color: var(--warn-t, #e8c35a); }
+.rp-site__hint {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--t3);
+}
+
+@media (max-width: 720px) {
+  /* ── График на телефоне (21.11.2026) ──────────────────────────────────
+     Раньше вся сетка схлопывалась в один столбик и полосы шли лесенкой:
+     месяц нельзя было сопоставить с полосой. Теперь подпись заезда идёт
+     сверху, а ось с полосами — отдельной строкой на всю ширину, чтобы
+     колонки остались колонками. */
+  .rp-visit-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 3px;
+  }
+  .rp-visit-grid__label { display: none; }
+  .rp-visit-grid__months { display: grid; }
+  .rp-visit-row {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    gap: 6px 8px;
+  }
+  /* Подпись занимает первую строку, даты и действия — вторую. */
+  .rp-visit-row__label { grid-column: 1 / 2; }
+  .rp-visit-row__acts { grid-column: 2 / 3; grid-row: 1 / 2; }
+  .rp-visit-row__when { grid-column: 1 / -1; grid-row: 2 / 3; }
+  .rp-visit-row__track { grid-column: 1 / -1; }
+  .rp-visit-row__stats { grid-column: 1 / -1; }
+  .rp-visit-row__track { min-height: 22px; }
+  .rp-visit-bar {
+    height: 20px;
+    font-size: 9.5px;
+    /* На узком экране полоса в один месяц узкая: подпись может не влезть,
+       поэтому центрируем и разрешаем обрезку без вылета. */
+    overflow: hidden;
+  }
+  .rp-visit-bar span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding: 0 2px;
+  }
+  .rp-visit-axis__year { font-size: 9.5px; }
+  .rp-visit-grid__months span { font-size: 8.5px; }
+}
+
+/* ── Группировка ДВ по срокам ────────────────────────────────────────────────
+   603 позиции и 43 периода: без групп РП листает весь список, чтобы найти
+   свой месяц. Группа — период из документа, а не выдуманное деление. */
+.rp-dv-periods-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  font-size: 11.5px;
+  color: var(--t2);
+  background: color-mix(in srgb, var(--t1) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--t1) 10%, transparent);
+  border-radius: 9px;
+}
+.rp-dv-periods-bar b { color: var(--t1); font-weight: 700; }
+.rp-dv-periods-bar .is-dim { margin-left: auto; opacity: .65; }
+
+.rp-dv-periods-toggle {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--t1) 16%, transparent);
+  background: transparent;
+  color: var(--t1);
+  font: inherit;
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background .14s ease, border-color .14s ease;
+}
+.rp-dv-periods-toggle:hover {
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+  border-color: color-mix(in srgb, var(--gold) 34%, transparent);
+}
+
+.rp-dv-period {
+  margin-bottom: 10px;
+  border: 1px solid color-mix(in srgb, var(--t1) 9%, transparent);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.rp-dv-period__head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 12px;
+  appearance: none;
+  border: 0;
+  background: color-mix(in srgb, var(--t1) 5%, transparent);
+  color: var(--t1);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: background .14s ease;
+}
+.rp-dv-period__head:hover { background: color-mix(in srgb, var(--gold) 10%, transparent); }
+.rp-dv-period__head.is-collapsed { border-bottom: 0; }
+
+.rp-dv-period__chev {
+  width: 12px;
+  flex: 0 0 12px;
+  color: var(--gold);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.rp-dv-period__label {
+  font-weight: 650;
+  letter-spacing: .1px;
+  text-transform: capitalize;
+}
+
+.rp-dv-period__metrics {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+  align-items: baseline;
+  font-size: 11px;
+  color: var(--t2);
+  white-space: nowrap;
+}
+.rp-dv-period__metrics b { color: var(--t1); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.rp-dv-period__body {
+  padding: 8px 10px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.rp-dv-period.is-collapsed .rp-dv-period__body { display: none; }
+
+/* Человеко-часы — крупно, выработка мелкой строкой (решение РП 10.11). */
+.rp-dv-mh {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.rp-dv-rate {
+  font-size: 10.5px;
+  color: var(--t2);
+  opacity: .85;
+}
+
+/* ══ Печать (20.11.2026) ═══════════════════════════════════════════════════
+   Печатных стилей не было ВООБЩЕ: ни `@media print`, ни `@page`. На бумагу
+   уходил тёмный фон, обрезанные колонки ведомости и кнопки — ТО и директор
+   получали нечитаемый лист.
+
+   ── Почему печатаем не только .rp-review-modal (21.11.2026) ──────────────
+   Карточка открывается через общий `showModal({ fullscreen: true })`, и
+   снаружи лежат обёртки с `overflow: hidden` и высотой в экран. Из-за них
+   PDF выходил ПУСТЫМ (2 КБ): содержимое обрезалось до нуля. Поэтому на
+   печати разворачиваем ВСЮ цепочку предков, а не только саму карточку. */
+@media print {
+  /* Тёмная тема на бумаге = залитый лист. Принудительно светлая. */
+  html, body {
+    background: #fff !important;
+    color: #111 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  /* Разворачиваем обёртки модалки — без этого содержимое обрезается. */
+  .cr-m-overlay, .cr-m, .cr-m__body,
+  .modal-overlay, .asg-modal-overlay, .modal, .asg-modal,
+  .modal-window, .asg-modal-window, [class*="modal-wrap"], [class*="modal__wrap"] {
+    position: static !important;
+    display: block !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    padding: 0 !important;
+    inset: auto !important;
+    margin: 0 !important;
+  }
+  /* Оверлей НЕ прячем: внутри него лежит карточка. Раньше правило
+     `display:none` для `[class*="modal-overlay"]` вырезало всё содержимое —
+     PDF выходил пустым (2 КБ).
+     Специфичность: `.cr-m-overlay--visible` объявляет `display:flex`, поэтому
+     бьём по обоим классам сразу с `!important`. */
+  .cr-m-overlay, .cr-m-overlay--visible, .cr-m-overlay--entering,
+  .modal-overlay, .asg-modal-overlay {
+    display: block !important;
+    background: #fff !important;
+    height: auto !important;
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+  }
+  /* Содержимое карточки — в обычном потоке, без высоты в экран. */
+  .cr-m, .cr-m__body, .cr-m--fullscreen, .cr-m--wide {
+    display: block !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    position: static !important;
+    background: #fff !important;
+  }
+  /* Содержимое модалки — на всю страницу. */
+  .rp-review-modal {
+    position: static !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    width: 100% !important;
+    display: block !important;
+    background: #fff !important;
+    color: #111 !important;
+  }
+  .rp-review-body, .rp-review-tabpane, .rp-review-dv-list, .rp-dv-row,
+  .rp-review-dv-block, .rp-review-tech-block, .rp-tech-edit {
+    max-height: none !important;
+    overflow: visible !important;
+    display: block !important;
+    background: #fff !important;
+    color: #111 !important;
+  }
+  /* Залипающие шапки на бумаге не нужны и дают пустые полосы. */
+  .rp-review-head, .rp-review-tabs-wrap { position: static !important; }
+  /* Кнопки, тулбары, залипающие шапки на бумаге не нужны. */
+  .rp-review-footer, .rp-dv-actions, .rp-dv-row__del, .rp-dv-more,
+  .rp-review-to-bar, .rp-review-tabs, .rp-review-tab,
+  .rp-mimir-cta, .rp-manual-cta, [data-rp-dv-act],
+  .rp-dv-periods-bar, button {
+    display: none !important;
+  }
+  /* Поля превращаем в обычный текст: рамки и курсоры на бумаге мешают. */
+  .rp-dv-field, .rp-dv-field:focus {
+    border: 0 !important;
+    background: transparent !important;
+    padding: 0 !important;
+    color: #111 !important;
+    appearance: none;
+  }
+  /* Строка ведомости не рвётся между страницами. */
+  .rp-dv-row, .rp-readcard, .rp-tech-card, tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  /* Ссылки — без подчёркивания и с обычным цветом. */
+  a { color: #111 !important; text-decoration: none !important; }
+  @page { margin: 12mm; }
+}
+

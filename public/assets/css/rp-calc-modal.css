@@ -1,0 +1,1521 @@
+/* ═══════════════════════════════════════════════════════════
+   RP Calc Modal — просчёт (vanilla desktop)
+   Tokens only: --primary --gold --ok --warn --danger
+                --bg --bg2 --brd --txt --muted
+   ═══════════════════════════════════════════════════════════ */
+
+.rp-calc-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-width: 980px;
+  margin: 0 auto;
+  min-height: min(78vh, 720px);
+  color: var(--t1);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.cr-m--wide .rp-calc-modal,
+.cr-m--fullscreen .rp-calc-modal {
+  /* 1600px — канон редизайна (handoff: fullscreen не расползается на 35").
+     Смета A–H и параметры в две колонки на 1100px не помещались. */
+  max-width: 1600px;
+}
+
+.rp-calc-modal--embedded {
+  max-width: none;
+  min-height: 560px;
+  border: 1px solid var(--brd);
+  border-radius: 14px;
+  background: var(--bg2, var(--bg));
+  overflow: hidden;
+}
+
+/* ── Hero ───────────────────────────────────────────────── */
+.rp-calc-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 16px 18px 14px;
+  border-left: 4px solid var(--gold, var(--primary));
+  background:
+    linear-gradient(135deg,
+      color-mix(in srgb, var(--gold) 10%, transparent) 0%,
+      transparent 42%),
+    var(--bg2, var(--bg));
+  border-bottom: 1px solid var(--brd);
+}
+
+.rp-calc-hero__main {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.rp-calc-hero__kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin: 0;
+  line-height: 1.2;
+}
+
+.rp-calc-hero__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+  line-height: 1.15;
+  color: var(--t1);
+}
+
+.rp-calc-hero__sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.rp-calc-hero__sub b { color: var(--t1); font-weight: 650; }
+
+.rp-calc-hero__side {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.rp-calc-dl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--brd);
+  background: var(--bg);
+}
+
+.rp-calc-dl--ok {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 40%, var(--brd));
+  background: color-mix(in srgb, var(--ok) 12%, var(--bg));
+}
+.rp-calc-dl--hot {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 40%, var(--brd));
+  background: color-mix(in srgb, var(--warn) 12%, var(--bg));
+}
+.rp-calc-dl--over {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--brd));
+  background: color-mix(in srgb, var(--danger) 12%, var(--bg));
+}
+.rp-calc-dl--none { color: var(--muted); }
+
+.rp-calc-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--primary) 18%, var(--bg));
+  color: var(--primary);
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--brd));
+}
+
+/* ── Tabs (pm-duty style) ───────────────────────────────── */
+.rp-calc-tabs-wrap {
+  padding: 12px 16px 0;
+  background: var(--bg2, var(--bg));
+}
+
+.rp-calc-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--brd) 55%, var(--bg));
+  border: 1px solid var(--brd);
+}
+
+.rp-calc-tab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 9px 15px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+
+.rp-calc-tab:hover { color: var(--t1); transform: translateY(-1px); }
+.rp-calc-tab:active { transform: translateY(0); }
+
+.rp-calc-tab.is-active {
+  background: var(--bg);
+  color: var(--t1);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--t1) 12%, transparent);
+}
+
+.rp-calc-tab em {
+  display: inline-block;
+  margin-left: 6px;
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 99px;
+  font-style: normal;
+  font-size: 11px;
+  background: var(--primary);
+  color: #fff;
+  font-weight: 700;
+}
+
+/* ── Body / panels ──────────────────────────────────────── */
+.rp-calc-body {
+  flex: 1;
+  overflow: auto;
+  padding: 14px 16px 18px;
+  background: var(--bg);
+  min-height: 280px;
+}
+
+.rp-calc-panel { display: none; }
+.rp-calc-panel.is-active { display: block; animation: rp-calc-fade .22s ease; }
+
+@keyframes rp-calc-fade {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.rp-calc-card {
+  background: var(--bg2);
+  border: 1px solid var(--brd);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+
+.rp-calc-card__head {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  color: var(--gold);
+  margin: 0 0 10px;
+  text-transform: uppercase;
+}
+
+.rp-calc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+@media (max-width: 720px) {
+  .rp-calc-grid { grid-template-columns: 1fr; }
+}
+
+.rp-calc-field label {
+  display: block;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.rp-calc-field .inp,
+.rp-calc-field input.inp,
+.rp-calc-field textarea.inp {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg);
+  border: 1px solid var(--brd);
+  color: var(--t1);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+}
+
+.rp-calc-field .inp:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--brd));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+
+.rp-calc-field textarea.inp { min-height: 64px; resize: vertical; }
+
+.rp-calc-ro {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--brd);
+}
+.rp-calc-ro:last-child { border-bottom: 0; }
+.rp-calc-ro .lbl {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 2px;
+  font-weight: 650;
+}
+.rp-calc-ro .val { color: var(--t1); font-weight: 550; }
+
+/* ── Params table ───────────────────────────────────────── */
+.rp-calc-params {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.rp-calc-params th {
+  text-align: left;
+  padding: 7px 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--brd);
+}
+
+.rp-calc-params td {
+  padding: 5px 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--brd) 70%, transparent);
+  vertical-align: middle;
+}
+
+.rp-calc-params input[type="number"] {
+  width: 100%;
+  max-width: 120px;
+  box-sizing: border-box;
+  text-align: right;
+  background: color-mix(in srgb, var(--primary) 12%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--brd));
+  color: var(--t1);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font: inherit;
+}
+
+.rp-calc-params .unit,
+.rp-calc-params .note { color: var(--muted); font-size: 11px; }
+
+/* ── Smeta table ────────────────────────────────────────── */
+.rp-calc-need-smeta {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--brd));
+  border-left: 4px solid var(--gold, var(--primary));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gold) 8%, var(--bg2));
+}
+.rp-calc-need-smeta strong { display: block; font-size: 15px; margin-bottom: 4px; }
+.rp-calc-need-smeta .muted { font-size: 12.5px; margin: 0 0 10px; }
+.rp-calc-need-smeta__acts { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ── Кнопка Мимира: тот же вид, что в шапке анализа ──────────────────────
+   Отдельная копия правил нужна, потому что rp-review-modal.css и этот файл
+   грузятся независимо: модалка просчёта может открыться без анализа. */
+.rp-calc-need-smeta .rp-mimir-cta,
+.rp-mimir-cta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 520px;
+  margin: 10px 0 0;
+  padding: 11px 14px;
+  border-radius: 11px;
+  cursor: pointer;
+  text-align: left;
+  border: 1px solid color-mix(in srgb, var(--primary) 38%, var(--brd));
+  background:
+    linear-gradient(135deg,
+      color-mix(in srgb, var(--primary) 12%, transparent),
+      color-mix(in srgb, var(--primary) 4%, transparent));
+  color: var(--t1);
+  font: inherit;
+  transition: border-color .15s ease, background .15s ease, transform .1s ease;
+}
+.rp-mimir-cta:hover {
+  border-color: color-mix(in srgb, var(--primary) 70%, var(--brd));
+  background:
+    linear-gradient(135deg,
+      color-mix(in srgb, var(--primary) 19%, transparent),
+      color-mix(in srgb, var(--primary) 7%, transparent));
+}
+.rp-mimir-cta:active { transform: translateY(1px); }
+.rp-mimir-cta:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.rp-mimir-cta__icon {
+  flex: 0 0 34px; height: 34px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 9px;
+  font-size: 17px; line-height: 1;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+}
+.rp-mimir-cta__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.rp-mimir-cta__title { font-size: 13.5px; font-weight: 700; color: var(--t1); }
+.rp-mimir-cta__sub { font-size: 11.5px; color: var(--t3); line-height: 1.4; }
+.rp-mimir-cta__go {
+  flex: 0 0 auto; font-size: 15px;
+  color: color-mix(in srgb, var(--primary) 80%, var(--t2));
+  transition: transform .15s ease;
+}
+.rp-mimir-cta:hover .rp-mimir-cta__go { transform: translateX(2px); }
+.rp-mimir-cta.is-running { opacity: .65; pointer-events: none; }
+.rp-calc-smeta-empty {
+  padding: 22px 16px;
+  text-align: center;
+  border: 1px dashed var(--brd);
+  border-radius: 12px;
+  background: var(--bg2);
+}
+.rp-calc-smeta-wrap {
+  overflow: auto;
+  border: 1px solid var(--brd);
+  border-radius: 12px;
+  background: var(--bg2);
+}
+
+.rp-calc-smeta {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.rp-calc-smeta thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  text-align: left;
+  padding: 9px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--brd) 35%, var(--bg2));
+  border-bottom: 1px solid var(--brd);
+}
+
+.rp-calc-smeta th.num,
+.rp-calc-smeta td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.rp-calc-smeta td {
+  padding: 6px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--brd) 65%, transparent);
+  color: var(--t1);
+  vertical-align: middle;
+}
+
+.rp-calc-smeta tr.rp-calc-sec td {
+  background: color-mix(in srgb, var(--gold) 10%, var(--bg2));
+  font-weight: 800;
+  color: var(--gold);
+  padding: 9px 8px;
+  border-bottom-color: color-mix(in srgb, var(--gold) 28%, var(--brd));
+}
+
+.rp-calc-smeta tr.rp-calc-line.is-override td:first-child::after {
+  content: '·';
+  color: var(--warn);
+  margin-left: 4px;
+  font-weight: 800;
+}
+
+.rp-calc-smeta tr.rp-calc-rollup td,
+.rp-calc-smeta tr.rp-calc-subtotal td {
+  font-weight: 700;
+  background: color-mix(in srgb, var(--brd) 22%, transparent);
+}
+
+.rp-calc-smeta tr.rp-calc-rollup.is-strong td {
+  background: color-mix(in srgb, var(--gold) 14%, var(--bg2));
+  color: var(--gold);
+  border-top: 1px solid color-mix(in srgb, var(--gold) 35%, var(--brd));
+}
+
+.rp-calc-smeta input.rp-calc-cell {
+  width: 100%;
+  box-sizing: border-box;
+  text-align: right;
+  background: color-mix(in srgb, var(--primary) 12%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--brd));
+  color: var(--t1);
+  border-radius: 6px;
+  padding: 5px 7px;
+  font: inherit;
+}
+
+.rp-calc-smeta .rp-calc-unit-cell { min-width: 108px; vertical-align: middle; }
+.rp-calc-smeta select.rp-calc-unit {
+  width: 100%;
+  max-width: 132px;
+  box-sizing: border-box;
+  padding: 5px 6px;
+  border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--brd));
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--t1);
+  font: inherit;
+  font-size: 12px;
+}
+.rp-calc-smeta select.rp-calc-unit:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--gold) 55%, var(--brd));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 18%, transparent);
+}
+
+.rp-calc-smeta input.rp-calc-cell-name {
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--t1);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font: inherit;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.rp-calc-smeta input.rp-calc-cell-name:hover,
+.rp-calc-smeta input.rp-calc-cell-name:focus {
+  border-color: var(--brd);
+  background: var(--bg);
+}
+
+.rp-calc-smeta-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--brd);
+  background: color-mix(in srgb, var(--gold) 8%, var(--bg2));
+}
+
+.rp-calc-smeta-totals .kpi {
+  flex: 1;
+  min-width: 140px;
+}
+
+.rp-calc-smeta-totals .kpi span {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 650;
+}
+
+.rp-calc-smeta-totals .kpi b {
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--t1);
+}
+
+.rp-calc-smeta-totals .kpi.is-gold b { color: var(--gold); }
+
+/* Даты работ над таблицей сметы */
+.rp-calc-smeta-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 8px 12px;
+  margin: 0 0 8px;
+  border: 1px solid color-mix(in srgb, var(--gold) 30%, var(--brd));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--gold) 7%, var(--bg2));
+  font-size: 12px;
+  color: var(--muted);
+}
+.rp-calc-smeta-dates b { color: var(--t1); font-weight: 700; }
+
+/* Справочные строки перечня (блок F): в суммы не входят */
+.rp-calc-smeta tr.rp-calc-line.is-info td { color: var(--muted); }
+.rp-calc-smeta tr.rp-calc-line.is-info input.rp-calc-cell,
+.rp-calc-smeta tr.rp-calc-line.is-info input.rp-calc-cell-name {
+  border-style: dashed;
+}
+
+/* Кнопка «+ строка» в блоках F/G/H */
+.rp-calc-smeta tr.rp-calc-addrow td {
+  padding: 5px 8px;
+  border-bottom: 1px dashed color-mix(in srgb, var(--brd) 80%, transparent);
+  background: transparent;
+}
+.rp-calc-smeta tr.rp-calc-addrow .btn { font-size: 11.5px; padding: 4px 10px; }
+
+/* ── Files / dropzones ──────────────────────────────────── */
+.rp-calc-drops {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 800px) {
+  .rp-calc-drops { grid-template-columns: 1fr; }
+}
+
+.rp-calc-drop {
+  border: 1.5px dashed color-mix(in srgb, var(--primary) 35%, var(--brd));
+  border-radius: 12px;
+  padding: 18px 14px;
+  text-align: center;
+  background: color-mix(in srgb, var(--primary) 6%, var(--bg2));
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, transform .15s ease;
+}
+
+.rp-calc-drop:hover,
+.rp-calc-drop.is-drag {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, var(--bg2));
+  transform: translateY(-1px);
+}
+
+.rp-calc-drop.has-file {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--brd));
+  background: color-mix(in srgb, var(--ok) 10%, var(--bg2));
+}
+
+.rp-calc-drop strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--t1);
+  font-size: 13px;
+}
+
+.rp-calc-drop .hint { font-size: 11.5px; color: var(--muted); }
+.rp-calc-drop .fname {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ok);
+  word-break: break-all;
+}
+
+.rp-calc-file-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rp-calc-file-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--brd);
+  background: var(--bg);
+  font-size: 12.5px;
+}
+
+.rp-calc-file-list .tag {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, var(--bg));
+  padding: 2px 7px;
+  border-radius: 99px;
+}
+
+/* Ссылки «Просмотр / Скачать» и отдельный блок документов тендера (D-187). */
+.rp-calc-file-links {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: 8px;
+  white-space: nowrap;
+}
+.rp-calc-file-link {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--primary);
+  text-decoration: none;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+.rp-calc-file-link:hover { text-decoration: underline; }
+.rp-calc-file-sec { margin-top: 18px; }
+.rp-calc-file-sec h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted);
+}
+.rp-calc-open-analysis { flex-shrink: 0; }
+
+/* ── Sticky footer ──────────────────────────────────────── */
+.rp-calc-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--brd);
+  background: var(--bg2);
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  box-shadow: 0 -6px 18px color-mix(in srgb, var(--t1) 6%, transparent);
+}
+
+.rp-calc-footer__kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  flex: 1;
+  min-width: 200px;
+}
+
+.rp-calc-footer__kpi span {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted);
+}
+
+.rp-calc-footer__kpi b {
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--t1);
+}
+
+.rp-calc-footer__kpi.is-gold b { color: var(--gold); }
+
+/* Чистая прибыль и прибыль на чел·смен — акцент на положительном результате (D-184). */
+.rp-calc-footer__kpi.is-profit b { color: #15803d; }
+.rp-calc-smeta-totals .kpi.is-profit b { color: #15803d; }
+
+.rp-calc-footer__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Индикатор автосохранения черновика (D-186). */
+.rp-calc-save-state {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  min-height: 16px;
+  margin-right: 4px;
+}
+.rp-calc-save-state.is-dirty { color: #a16207; }
+.rp-calc-save-state.is-busy { color: var(--muted); }
+.rp-calc-save-state.is-ok { color: #15803d; }
+.rp-calc-save-state.is-err { color: #b91c1c; }
+
+.rp-calc-footer .btn.primary {
+  /* 23.10.2026 (D-343): цвет из единой системы кнопок; здесь только размер. */
+  font-weight: 700;
+  min-width: 168px;
+}
+
+.rp-calc-footer .btn.ghost {
+  background: transparent;
+  border: 1px solid var(--brd);
+  color: var(--t1);
+}
+
+.rp-calc-hint {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 10px;
+}
+
+/* Preview page shell */
+.rp-calc-preview-page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 16px 18px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.rp-calc-preview-page h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -.01em;
+}
+
+.rp-calc-preview-page .sec-lead {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.rp-calc-preview-sec {
+  background: var(--bg2);
+  border: 1px solid var(--brd);
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.rp-calc-email-frame {
+  width: 100%;
+  min-height: 640px;
+  border: 1px solid var(--brd);
+  border-radius: 12px;
+  background: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-calc-tab,
+  .rp-calc-drop,
+  .rp-calc-panel.is-active { transition: none !important; animation: none !important; }
+  .rp-calc-tab:hover,
+  .rp-calc-drop:hover { transform: none; }
+}
+
+/* Предпросмотр письма перед отправкой — всегда поверх всего экрана */
+.rp-calc-mail-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 60000;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg1, var(--bg, #0b0f14));
+  border-radius: 0;
+  isolation: isolate;
+}
+.rp-calc-mail-preview__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--brd);
+  background: var(--bg2);
+}
+.rp-calc-mail-preview__acts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rp-calc-mail-preview__frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #eef1f6;
+  min-height: 0;
+}
+
+/* ── Галочка «Отправить на согласование директору» (23.10.2026) ──────────────
+   Требование заказчика: свыше 10 млн без НДС согласование не навязывается,
+   а включается галочкой РП. Решение должно быть крупным и читаемым: РП видит
+   сумму, порог и последствие («уйдёт сразу в ТО») в одном месте.
+   Клик по всему блоку — цель не меньше 44px (Apple HIG). */
+.rp-calc-approve-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  cursor: pointer;
+  background: var(--bg2, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--brd, rgba(255, 255, 255, 0.12));
+  transition: border-color var(--dur-press, 140ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), background var(--dur-press, 140ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.rp-calc-approve-toggle:hover {
+  border-color: var(--gold, #c8a84e);
+}
+/* Нативная галочка скрыта — рисуем свою, чтобы она выглядела одинаково
+   в обеих темах. Сам input остаётся в DOM: работает клавиатура и a11y. */
+.rp-calc-approve-toggle input[type='checkbox'] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.rp-calc-approve-toggle__box {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 6px;
+  border: 1.5px solid var(--brd, rgba(255, 255, 255, 0.3));
+  background: transparent;
+  position: relative;
+  transition: background var(--dur-press, 140ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), border-color var(--dur-press, 140ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), transform var(--dur-press, 140ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.rp-calc-approve-toggle:active .rp-calc-approve-toggle__box {
+  transform: scale(0.97);
+}
+.rp-calc-approve-toggle input[type='checkbox']:checked ~ .rp-calc-approve-toggle__box {
+  background: var(--gold, #c8a84e);
+  border-color: var(--gold, #c8a84e);
+}
+/* Галочка «птичкой» из двух границ — без внешних иконок. */
+.rp-calc-approve-toggle input[type='checkbox']:checked ~ .rp-calc-approve-toggle__box::after {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 3px;
+  width: 6px;
+  height: 11px;
+  border: solid #1a1408;
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+}
+/* Фокус с клавиатуры: видимое кольцо (нативная галочка скрыта). */
+.rp-calc-approve-toggle input[type='checkbox']:focus-visible ~ .rp-calc-approve-toggle__box {
+  outline: 2px solid var(--gold, #c8a84e);
+  outline-offset: 2px;
+}
+.rp-calc-approve-toggle__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.rp-calc-approve-toggle__text > b {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.rp-calc-approve-toggle__hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+/* Светлая тема: достаточно сменить цвет «птички» — текст берёт токены темы.
+   Селектор — как во всём проекте: `html[data-theme="light"]` (2533 правила),
+   а НЕ класс `.light`: тему переключает `app.js` через атрибут, поэтому
+   `html.light` в светлой теме просто не сработал бы. */
+html[data-theme='light'] .rp-calc-approve-toggle input[type='checkbox']:checked ~ .rp-calc-approve-toggle__box::after {
+  border-color: var(--text-on-accent);
+}
+.rp-calc-field textarea.inp {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.45;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Техплан: бригада и МТР (вкладка просчёта, сводка анализа и карточки ТО)
+   Общий модуль: public/assets/js/rp-tech-plan-ui.js
+   Только токены темы — хардкод-цветов нет.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.rp-calc-tech-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+/* ── Прогресс в chrome (редизайн 21.11.2026) ───────────────────────────
+   Полоса «Заполнено N/6 блоков» под шапкой: видно, чего не хватает до
+   готового просчёта, не открывая каждую вкладку. */
+.rp-calc-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--brd);
+  background: var(--bg2, var(--bg));
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.rp-calc-progress__label { white-space: nowrap; }
+.rp-calc-progress__label b { color: var(--t1); font-weight: 700; font-variant-numeric: tabular-nums; }
+.rp-calc-progress__track {
+  flex: 1;
+  height: 4px;
+  min-width: 60px;
+  border-radius: 999px;
+  background: var(--bg4, rgba(255, 255, 255, 0.08));
+  overflow: hidden;
+}
+.rp-calc-progress__fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold) 0%, color-mix(in srgb, var(--gold) 55%, transparent) 100%);
+  transition: width .25s ease;
+}
+
+/* Категория объекта над параметрами: видно, откуда ставки (22.11.2026).
+   В PARAM_LABELS категории нет, а без неё непонятно, почему слесарь
+   6 500 на одном объекте и 5 500 на другом. */
+.rp-calc-rate-src {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gold) 8%, transparent);
+  border-left: 2px solid var(--gold);
+  font-size: 11.5px;
+  color: var(--t2);
+}
+.rp-calc-rate-src b { color: var(--t1); font-weight: 700; }
+.rp-tech-chip {
+  display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11.5px;
+  font-weight: 700; letter-spacing: .01em; white-space: nowrap;
+  color: var(--t1); background: color-mix(in srgb, var(--primary) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent);
+}
+.rp-tech-chip--empty {
+  color: var(--muted, var(--t1)); background: transparent;
+  border-style: dashed; font-weight: 600;
+}
+
+.rp-tech-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rp-tech-grid .rp-tech-card--wide { grid-column: 1 / -1; }
+@media (max-width: 900px) { .rp-tech-grid { grid-template-columns: 1fr; } }
+
+.rp-tech-card {
+  border: 1px solid var(--brd); border-radius: 10px; padding: 12px 14px;
+  background: var(--bg2, var(--bg));
+}
+.rp-tech-h {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--muted, var(--t1)); margin-bottom: 8px;
+}
+.rp-tech-kv { display: grid; gap: 4px; }
+.rp-tech-kv > div { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+.rp-tech-kv span { color: var(--muted, var(--t1)); }
+.rp-tech-kv b { font-variant-numeric: tabular-nums; }
+
+.rp-tech-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.rp-tech-table th {
+  text-align: left; font-weight: 700; font-size: 11px; text-transform: uppercase;
+  letter-spacing: .03em; color: var(--muted, var(--t1));
+  border-bottom: 1px solid var(--brd); padding: 5px 6px;
+}
+.rp-tech-table td { padding: 5px 6px; border-bottom: 1px solid color-mix(in srgb, var(--brd) 55%, transparent); }
+.rp-tech-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rp-tech-table .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.rp-tech-table--edit input,
+.rp-tech-table--edit select {
+  /* 72px не вмещали «1250,5» и «12 500»: в таблице 5–6 колонок поле сжималось,
+     и количество читалось частично. 88px — четыре-пять знаков с паддингами.
+     Спиннеры у number-полей скрыты ниже: они съедали ещё ~18px. */
+  width: 100%; min-width: 88px; padding: 5px 7px; font: inherit; font-size: 12.5px;
+  color: var(--t1); background: var(--bg); border: 1px solid var(--brd); border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.rp-tech-table--edit input[type="number"]::-webkit-outer-spin-button,
+.rp-tech-table--edit input[type="number"]::-webkit-inner-spin-button,
+.rp-tech-form input[type="number"]::-webkit-outer-spin-button,
+.rp-tech-form input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+.rp-tech-table--edit input[type="number"],
+.rp-tech-form input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.rp-tech-table--edit input:focus,
+.rp-tech-table--edit select:focus { outline: 2px solid color-mix(in srgb, var(--primary) 45%, transparent); outline-offset: 1px; }
+
+.rp-tech-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.rp-tech-f { display: flex; flex-direction: column; gap: 4px; }
+.rp-tech-f > span { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted, var(--t1)); }
+.rp-tech-f input, .rp-tech-f select {
+  padding: 6px 8px; font: inherit; font-size: 13px; color: var(--t1);
+  background: var(--bg); border: 1px solid var(--brd); border-radius: 8px;
+}
+.rp-tech-total { margin-top: 8px; font-size: 12.5px; color: var(--muted, var(--t1)); }
+.rp-tech-total b { color: var(--t1); font-variant-numeric: tabular-nums; }
+
+.rp-tech-empty, .rp-tech-note { font-size: 12.5px; color: var(--muted, var(--t1)); padding: 6px 2px; }
+
+/* ── МТР: бейдж источника и метка неподтверждённой цены ──────────────────
+   Склад — наше, деньги уже в амортизации; закупка идёт в блок G с долей;
+   аренда — в блок H. Бейдж говорит РП, куда уйдёт строка, не заставляя
+   открывать смету и сверять коды разделов. */
+.rp-mtr-src {
+  display: inline-block; padding: 2px 7px; border-radius: 6px;
+  font-size: 11px; font-weight: 700; white-space: nowrap;
+  border: 1px solid transparent;
+}
+.rp-mtr-src--warehouse { color: #2f9e44; background: rgba(47, 158, 68, .1); border-color: rgba(47, 158, 68, .28); }
+.rp-mtr-src--purchase  { color: #c8a84e; background: rgba(200, 168, 78, .12); border-color: rgba(200, 168, 78, .3); }
+.rp-mtr-src--rent      { color: #4a90d9; background: rgba(74, 144, 217, .1); border-color: rgba(74, 144, 217, .28); }
+/* Цена не подтверждена — это пробел, который РП обязан увидеть, а не ноль. */
+.rp-mtr-gap {
+  display: inline-block; width: 16px; height: 16px; line-height: 16px; text-align: center;
+  border-radius: 50%; font-size: 11px; font-weight: 700; cursor: help;
+  color: #c8293b; background: rgba(200, 41, 59, .12); border: 1px solid rgba(200, 41, 59, .3);
+}
+.rp-tech-empty { border: 1px dashed var(--brd); border-radius: 10px; padding: 12px; text-align: center; }
+
+.rp-tech-add {
+  font: inherit; font-size: 11.5px; font-weight: 700; padding: 3px 9px; cursor: pointer;
+  color: var(--primary); background: transparent; border: 1px dashed color-mix(in srgb, var(--primary) 45%, transparent);
+  border-radius: 999px;
+}
+.rp-tech-add:hover { background: color-mix(in srgb, var(--primary) 10%, transparent); }
+.rp-tech-del {
+  font: inherit; font-size: 12px; line-height: 1; padding: 4px 7px; cursor: pointer;
+  color: var(--danger); background: transparent; border: 1px solid transparent; border-radius: 7px;
+}
+.rp-tech-del:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
+.rp-tech-sug {
+  font-size: 11.5px; color: var(--muted, var(--t1)); margin-top: 3px;
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.rp-tech-take {
+  font: inherit; font-size: 11px; font-weight: 700; padding: 2px 8px; cursor: pointer;
+  color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent); border-radius: 999px;
+}
+.rp-tech-take:hover { background: color-mix(in srgb, var(--primary) 18%, transparent); }
+.rp-tech-edit { display: grid; gap: 12px; }
+
+/* ── Таблицы техплана на телефоне (21.11.2026) ────────────────────────────
+   На 390 px карточка бригады выходила 707 px при теле 388: 319 px справа
+   были недоступны — у предков `overflow: visible`, у модалки `hidden`, и
+   скролла не было вовсе. Даём горизонтальный скролл самой карточке. */
+@media (max-width: 720px) {
+  .rp-tech-card {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .rp-tech-table--edit { min-width: 520px; }
+  .rp-tech-edit { min-width: 0; }
+}
+
+/* ── Вкладка «Объёмы» в просчёте: таблица строк, как в анализе ──────────── */
+.rp-calc-dv-summary {
+  display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 12px;
+  font-size: 12px; color: var(--t2);
+}
+.rp-calc-dv-summary b { color: var(--t1); font-variant-numeric: tabular-nums; }
+.rp-calc-dv-empty { margin: 0 0 12px; font-size: 12px; color: var(--t2); line-height: 1.5; }
+.rp-calc-dv-plan { margin-left: auto; }
+
+/* Общая сетка колонок: одна и та же для шапки и строк, поэтому шапка не
+   «плывёт» относительно данных.
+   Ширины подобраны под реальные данные: объём+единица+кратность вместе,
+   потому что кратность умножает объём и должна читаться рядом с ним. */
+.rp-dv-table {
+  /* + колонка «Гарант» (пометка, на цену не влияет) — 10.12.2026 */
+  --rp-dv-cols: 30px minmax(0, 1fr) 190px 100px 92px 110px 62px 30px;
+  border: 1px solid var(--brd-m);
+  border-radius: 11px;
+  overflow: hidden;
+  background: var(--bg3);
+}
+.rp-dv-head {
+  display: grid;
+  grid-template-columns: var(--rp-dv-cols);
+  gap: 10px;
+  padding: 7px 10px;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--brd-m);
+  font-size: 9px; font-weight: 700; letter-spacing: 0.09em;
+  text-transform: uppercase; color: var(--t3);
+}
+.rp-dv-list { display: block; }
+
+/* Строка: та же сетка, что шапка. Карточки убраны — на 628 позициях они
+   растягивали вкладку на десятки тысяч пикселей и не читались.
+   ВАЖНО: правило под .rp-dv-table — только для просчёта. В анализе строка
+   не обёрнута в эту таблицу и имеет 6 колонок; без ограничения общий
+   селектор .rp-dv-row перебивал сетку анализа (7 треков на 6 детей),
+   и «Чем работаем» съезжало в колонку «Объём». */
+.rp-dv-table .rp-dv-row {
+  display: grid;
+  grid-template-columns: var(--rp-dv-cols);
+  align-items: start;
+  gap: 10px;
+  padding: 7px 10px;
+  transition: background .15s ease;
+}
+.rp-dv-table .rp-dv-row + .rp-dv-row { border-top: 1px solid var(--brd-m); }
+.rp-dv-table .rp-dv-row:hover { background: color-mix(in srgb, var(--bg4) 60%, transparent); }
+.rp-dv-table .rp-dv-row.is-warn { box-shadow: inset 3px 0 0 var(--warn); }
+.rp-dv-table .rp-dv-row.is-low { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--warn) 50%, transparent); }
+.rp-dv-row__num {
+  font-size: 11px; font-weight: 700; color: var(--t3);
+  font-variant-numeric: tabular-nums; text-align: right; padding-top: 6px;
+}
+.rp-dv-row__name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rp-dv-row__qty { display: flex; align-items: center; gap: 5px; }
+
+/* ── Числовые поля: спиннеры съедали место под цифры (22.11.2026) ─────────
+   `<input type="number">` в Chromium рисует стрелки вверх/вниз шириной
+   ~18 px ПОВЕРХ поля. В колонке объёма 104 px это оставляло под текст
+   порядка 17 px — «3300» показывалось как «33», правка объёма шла вслепую.
+   Спиннеры скрываем: объём вводят с клавиатуры, стрелки для этого не нужны.
+   Правило было только в estimate-report.css, для модалки РП его не было. */
+.rp-dv-field::-webkit-outer-spin-button,
+.rp-dv-field::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+.rp-dv-field[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+/* Объём: число видно ЦЕЛИКОМ. На скриншоте 12.11 «5475» обрезалось до «5475‹»
+   из-за узкой колонки — правка объёма вслепую.
+   ── Почему flex-basis: 0 (21.11.2026) ────────────────────────────────────
+   У input[type=number] своя внутренняя ширина, и с `width: 100%` внутри
+   flex-контейнера поле ужималось до 31 px при доступных 112: места хватало
+   только на «1», а «1250,5» не влезало. `flex: 1 1 0` отдаёт полю всё
+   свободное место после единицы. */
+.rp-dv-field--vol { flex: 1 1 0; width: auto; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }/* Единица — компактно, но с местом под текст: 46px обрезали «компл» до
+   «ко…», а стрелка селекта съедала ещё 18px. 68px + узкий отступ справа.
+   Правило живёт и здесь, потому что этот файл грузится ПОСЛЕ
+   rp-review-modal.css и иначе перебивает его настройки карточки РП. */
+.rp-dv-field--unit {
+  flex: 0 0 68px; width: 68px;
+  padding: 4px 18px 4px 6px !important;
+  font-size: 11px !important;
+  color: var(--t2); cursor: pointer;
+  background-position: right 3px center;
+}
+/* Кратность: подпись «×» стоит ПЕРЕД полем кратности, а не перед объёмом.
+   Раньше `order: -1` переносил знак в начало всей группы, и строка читалась
+   «× 5475 м3 2» — будто объём умножен на что-то неизвестное. */
+.rp-dv-row__qty::before {
+  content: '×';
+  order: 2; margin: 0 2px 0 0;
+  font-size: 10px; color: var(--t3);
+}
+.rp-dv-field--clean { order: 3; }
+.rp-dv-row__tags { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.rp-dv-row__tags em {
+  font-style: normal; padding: 0 6px; border-radius: 4px;
+  font-size: 9.5px; font-weight: 600; color: var(--t3);
+  background: var(--bg2); border: 1px solid var(--brd-m); white-space: nowrap;
+}
+.rp-dv-row__plan { display: flex; flex-direction: column; gap: 2px; font-size: 10.5px; color: var(--t3); padding-top: 6px; font-variant-numeric: tabular-nums; }
+
+/* Поле в покое выглядит текстом: рамка появляется по фокусу. */
+.rp-dv-field {
+  width: 100%; padding: 4px 6px;
+  /* ── Поле видно ДО клика (21.11.2026) ─────────────────────────────────
+     Было `border: transparent` + `background: transparent`: поле читалось
+     как обычный текст, и по замерам контраст границы был 1.06:1 при норме
+     3:1. Человек не понимал, куда нажимать. Теперь у поля есть заливка и
+     граница в покое; на фокусе — акцентная рамка и тень.
+
+     !important нужен: `.modal input:not([type]):not([type])` в app.css
+     специфичнее этого правила, иначе фон возвращается к цвету панели. */
+  border: 1px solid #3a4358 !important; border-radius: 6px;
+  background: #2a3245 !important; color: var(--t1);
+  font: inherit; font-size: 12.5px; line-height: 1.35;
+  transition: border-color .15s ease, background .15s ease;
+}
+.rp-dv-field:hover { border-color: #4a556e !important; }
+.rp-dv-field:focus {
+  outline: none; border-color: var(--primary);
+  background: var(--bg1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+.rp-dv-field::placeholder { color: var(--t3); opacity: .7; }
+.rp-dv-field--name { font-weight: 600; font-size: 12.5px; }
+.rp-dv-field--method {
+  font-size: 11px; color: var(--t2);
+  padding: 4px 16px 4px 6px !important;
+  background-position: right 3px center;
+  text-overflow: ellipsis;
+}
+.rp-dv-field--vol { width: 86px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.rp-dv-field--unit {
+  width: 68px;
+  /* !important оправдан: app.css задаёт полям общий padding 12px и шрифт
+     13px правилом с высокой специфичностью, из-за чего в колонке 68px от
+     текста оставалось 2px и «шт» читалось как «v». Точечное исключение
+     для одного класса — тот же приём, что и для рамки/фона полей. */
+  padding: 4px 18px 4px 6px !important;
+  font-size: 11px !important;
+  color: var(--t2); cursor: pointer;
+  background-position: right 3px center;
+}
+.rp-dv-field--foul { font-size: 11px; color: var(--t2); cursor: pointer; }
+.rp-dv-field--period { font-size: 11px; color: var(--t2); }
+.rp-dv-field--unit option, .rp-dv-field--foul option { color: #111; background: #fff; }
+
+/* Постраничный показ: 628 строк в DOM тормозят ввод в поле. */
+.rp-dv-more {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--brd-m);
+}
+.rp-dv-more__btn {
+  padding: 7px 14px; border-radius: 9px;
+  border: 1px solid var(--brd-m); background: var(--bg3); color: var(--t1);
+  font: inherit; font-size: 12px; font-weight: 650; cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+.rp-dv-more__btn:hover { background: var(--bg4); border-color: var(--primary); }
+.rp-dv-more__hint { font-size: 11px; color: var(--t3); font-variant-numeric: tabular-nums; }
+
+/* Удаление — тихое, проявляется по наведению. */
+.rp-dv-row__del {
+  border: 0; background: transparent; cursor: pointer; color: var(--t3);
+  padding: 5px; border-radius: 6px; margin-top: 2px;
+  display: inline-flex; align-items: center; justify-content: center;
+  opacity: 0; transition: opacity .15s ease, background .15s ease, color .15s ease;
+}
+.rp-dv-row:hover .rp-dv-row__del, .rp-dv-row__del:focus-visible { opacity: 1; }
+.rp-dv-row__del:hover { background: var(--err-bg, #3a1a1a); color: var(--err-t, #f87171); }
+
+/* Вторая строка позиции: источник, доказательство, оснастка. */
+.rp-dv-row__src {
+  grid-column: 2 / -1;
+  display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline;
+  margin-top: 2px; font-size: 10px; color: var(--t3); line-height: 1.4;
+}
+.rp-dv-volsrc-badge {
+  padding: 0 6px; border-radius: 4px; font-weight: 600;
+  background: var(--bg2); border: 1px solid var(--brd-m); white-space: nowrap;
+}
+.rp-dv-volsrc-badge.is-vor { color: var(--ok-t, #4ade80); border-color: color-mix(in srgb, var(--ok-t, #4ade80) 35%, transparent); }
+.rp-dv-volsrc-badge.is-tz { color: var(--warn-t, #fbbf24); border-color: color-mix(in srgb, var(--warn-t, #fbbf24) 35%, transparent); }
+.rp-dv-volsrc-badge.is-geometry { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 35%, transparent); }
+.rp-dv-row__tech { color: var(--t2); }
+.rp-dv-row__ref { color: var(--t3); }
+
+/* ── Откуда взят объём работ (требование РП 07.11.2026) ─────────────────────
+   РП должен видеть доказательство объёма: из ВОР заказчика, из ТЗ,
+   по паспорту оборудования или досчитан по геометрии.
+   Цветовая логика: зелёный — документ заказчика (надёжно),
+   синий — паспорт (проверить марку), жёлтый — досчёт (проверить обязательно). */
+.rp-dv-volsrc {
+  display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap;
+  margin-top: 7px; padding: 5px 9px; border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border-left: 2px solid var(--t3);
+}
+.rp-dv-volsrc__badge {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.02em;
+  text-transform: uppercase; white-space: nowrap;
+  color: var(--t3);
+}
+.rp-dv-volsrc__proof {
+  font-size: 10.5px; line-height: 1.45; color: var(--t3);
+  overflow-wrap: anywhere;
+}
+/* Документ заказчика — самый надёжный источник. */
+.rp-dv-volsrc.is-vor { border-left-color: #4ade80; }
+.rp-dv-volsrc.is-vor .rp-dv-volsrc__badge { color: #4ade80; }
+.rp-dv-volsrc.is-tz { border-left-color: #60a5fa; }
+.rp-dv-volsrc.is-tz .rp-dv-volsrc__badge { color: #60a5fa; }
+/* Паспорт: цифра верная, но требует подтверждения марки. */
+.rp-dv-volsrc.is-passport { border-left-color: var(--gold, #d4af37); }
+.rp-dv-volsrc.is-passport .rp-dv-volsrc__badge { color: var(--gold, #d4af37); }
+.rp-dv-volsrc.is-history { border-left-color: #a78bfa; }
+.rp-dv-volsrc.is-history .rp-dv-volsrc__badge { color: #a78bfa; }
+/* Досчёт по геометрии — проверить обязательно. */
+.rp-dv-volsrc.is-geometry,
+.rp-dv-volsrc.is-low { border-left-color: #fbbf24; }
+.rp-dv-volsrc.is-geometry .rp-dv-volsrc__badge,
+.rp-dv-volsrc.is-low .rp-dv-volsrc__badge { color: #fbbf24; }
+.rp-dv-volsrc.is-rp { border-left-color: #38bdf8; }
+.rp-dv-volsrc.is-rp .rp-dv-volsrc__badge { color: #38bdf8; }
+.rp-dv-source {
+  display: inline-block; padding: 2px 8px; border-radius: 999px;
+  font-size: 10px; font-weight: 700; flex: 0 0 auto;
+  background: var(--bg4); border: 1px solid var(--brd-m); color: var(--t2);
+  white-space: nowrap;
+}
+.rp-dv-source.is-norm {
+  background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 40%, transparent); color: var(--ok-t);
+}
+.rp-dv-source.is-expert {
+  background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn) 42%, transparent); color: var(--warn-t);
+}
+/* На узком экране таблица становится карточками: 7 колонок не влезают.
+   Порядок сохраняем: имя сверху, объём с единицей, потом отложения и период. */
+@media (max-width: 900px) {
+  .rp-dv-table { --rp-dv-cols: 24px minmax(0, 1fr) 96px 26px; }
+  .rp-dv-head { display: none; }
+  .rp-dv-row { grid-template-columns: 24px minmax(0, 1fr) 96px 26px; row-gap: 6px; }
+  .rp-dv-row__qty { grid-column: 2 / 4; grid-row: 2; justify-content: flex-start; }
+  .rp-dv-row__foul { grid-column: 2; grid-row: 3; }
+  .rp-dv-row__warranty { grid-column: 3; grid-row: 3; }
+  .rp-dv-row__period { grid-column: 2 / 4; grid-row: 4; }
+  .rp-dv-row__plan { grid-column: 2 / 4; grid-row: 5; flex-direction: row; gap: 10px; padding-top: 0; }
+  .rp-dv-row__del { grid-column: 4; grid-row: 1; }
+}
+.rp-dv-table .rp-dv-row__warranty { min-width: 0; }
+.rp-calc-dv-warranty-sum {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--t2);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.rp-calc-dv-warranty-sum b { color: var(--t1); font-variant-numeric: tabular-nums; }
+/* Бейджи гаранта — те же классы, что в анализе; дубль на случай если
+   rp-review-modal.css ещё не подтянут в просчёте. */
+.rp-dv-warranty-badge {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  vertical-align: middle;
+}
+.rp-dv-warranty-badge.is-yes {
+  color: var(--ok-t, #86efac);
+  background: color-mix(in srgb, var(--ok, #22c55e) 18%, transparent);
+}
+.rp-dv-warranty-badge.is-no {
+  color: var(--t2);
+  background: var(--bg3, rgba(255,255,255,.06));
+}
+.rp-calc-dv-empty { margin: 0 0 10px; font-size: 12px; color: var(--t2); line-height: 1.5; }
+.rp-calc-dv-plan { margin-left: auto; }
+.rp-calc-card__head .rp-calc-dv-plan { flex: 0 0 auto; }
+.rp-plan-fit { font-style: normal; font-weight: 700; font-size: 10px; padding: 1px 6px; border-radius: 999px; }
+.rp-plan-fit.is-ok { background: var(--ok-bg); color: var(--ok-t); }
+.rp-plan-fit.is-bad { background: var(--warn-bg); color: var(--warn-t); }
+.rp-calc-dv-warn { margin: 0 0 12px; padding: 9px 12px 9px 28px; border-radius: 9px;
+  background: var(--warn-bg); border-left: 2px solid var(--warn); font-size: 11.5px;
+  line-height: 1.5; color: var(--warn-t); }
+.rp-calc-dv-warn li { margin-bottom: 3px; }
+
+/* Диагностика разбора ведомости: баннер над вкладками.
+   Показывается только когда разбор неполный или требует сверки. */
+.rp-calc-diag { margin: 0 0 14px; padding: 12px 14px; border-radius: 10px; border-left: 3px solid; font-size: 12px; line-height: 1.55; }
+.rp-calc-diag--bad { background: var(--err-bg, #fdecec); border-left-color: var(--err, #b91c1c); color: var(--err-t, #7f1d1d); }
+.rp-calc-diag--warn { background: var(--warn-bg); border-left-color: var(--warn); color: var(--warn-t); }
+.rp-calc-diag__title { font-size: 12.5px; font-weight: 800; letter-spacing: .02em; margin-bottom: 4px; }
+.rp-calc-diag__note { font-size: 12px; }
+.rp-calc-diag__facts { margin-top: 5px; font-size: 11.5px; opacity: .85; }
+.rp-calc-diag__hint { margin-top: 6px; font-size: 11.5px; opacity: .9; }
+
+/* ── Данные от РП: свои файлы ТЗ ────────────────────────────────────────────
+   Блок в карточке просчёта: РП прикладывает документы, которых нет в тендере.
+   Строка показывает статус распознавания, чтобы было видно, дошёл ли текст. */
+.rp-calc-extra-files { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+
+/* Кнопка добавления файлов. Нативный input[type=file] спрятан атрибутом
+   hidden; раньше его перебивал display:block из app.css и рядом появлялась
+   вторая кнопка «Выбрать файлы · Файл не выбран» (жалоба 12.11.2026). */
+.rp-calc-extra-add {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px;
+}
+.rp-calc-btn-add {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 7px 13px; border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+  color: var(--gold);
+  font: inherit; font-size: 12px; font-weight: 650; cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, transform .15s ease;
+}
+.rp-calc-btn-add:hover {
+  background: color-mix(in srgb, var(--gold) 20%, transparent);
+  border-color: color-mix(in srgb, var(--gold) 58%, transparent);
+}
+.rp-calc-btn-add:active { transform: translateY(1px); }
+.rp-calc-btn-add__hint { font-size: 11px; color: var(--t3); }
+.rp-calc-extra-add__hint { font-size: 11px; color: var(--t3); }
+.rp-calc-extra-file {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 10px; border-radius: 8px;
+  border: 1px solid var(--brd); background: var(--bg2);
+  font-size: 12.5px;
+}
+.rp-calc-extra-file.is-busy { opacity: .7; }
+.rp-calc-extra-file.is-err { border-color: var(--err-t, #c0392b); }
+.rp-calc-extra-file__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-calc-extra-file__meta { color: var(--t3); font-size: 11.5px; white-space: nowrap; }
+
+/* ==== Заезды на объект (просчёт) ==========================================
+   Разбивка дороги/проживания/пайковых по выездам. Число выездов приходит
+   из анализа (visit_plan), правится в параметрах расчёта (trip_count). */
+.rp-calc-visits { margin-top: 12px; }
+.rp-calc-visits__count {
+  margin-left: 8px; font-size: 11px; font-weight: 700;
+  color: var(--t2); background: var(--bg3); padding: 2px 8px; border-radius: 999px;
+}
+.rp-calc-visits__warn {
+  margin: 6px 0 10px; padding: 9px 12px; border-radius: 8px;
+  background: var(--warn-bg); border-left: 2px solid var(--warn);
+  font-size: 11.5px; line-height: 1.5; color: var(--warn-t);
+}
+.rp-calc-visits__table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; }
+.rp-calc-visits__table th {
+  text-align: left; font-size: 10.5px; text-transform: uppercase;
+  letter-spacing: .06em; color: var(--t3); padding: 6px 8px;
+  border-bottom: 1px solid var(--brd); font-weight: 600;
+}
+.rp-calc-visits__table td {
+  padding: 7px 8px; border-bottom: 1px solid var(--brd-m, rgba(255,255,255,.05));
+  color: var(--t2); font-variant-numeric: tabular-nums;
+}
+.rp-calc-visits__table td:first-child { color: var(--t3); width: 28px; }
+
+/* ══ Печать просчёта (20.11.2026) ══════════════════════════════════════════
+   Смету печатают чаще, чем читают на экране. Без этих правил на бумагу
+   уходил тёмный фон, кнопки и обрезанные колонки таблицы. */
+@media print {
+  .rp-calc-modal, .rp-calc-body, .rp-calc-tabpane,
+  .rp-dv-table, .rp-tech-card, .rp-calc-panel {
+    background: #fff !important;
+    color: #111 !important;
+  }
+  .rp-calc-modal {
+    position: static !important;
+    max-height: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: 0 !important;
+  }
+  /* Управление и навигация на бумаге не нужны. */
+  .rp-calc-hero__side, .rp-calc-footer, .rp-calc-tabs, .rp-calc-tabs-wrap,
+  .rp-calc-need-smeta__acts, .rp-calc-dv-add, .rp-tech-add, .rp-tech-del,
+  .rp-calc-open-analysis, button {
+    display: none !important;
+  }
+  /* Поля — обычный текст, без рамок и фона. */
+  .rp-calc-modal input, .rp-calc-modal select, .rp-calc-modal textarea {
+    border: 0 !important;
+    background: transparent !important;
+    padding: 0 !important;
+    color: #111 !important;
+    appearance: none;
+  }
+  /* Строки таблиц не рвутся между страницами. */
+  .rp-dv-table tr, .rp-tech-table tr, .rp-calc-row, table {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  /* Итоги должны быть видны, а не отрезаны. */
+  .rp-calc-totals, .rp-calc-summary { break-inside: avoid; }
+  @page { margin: 12mm; }
+}

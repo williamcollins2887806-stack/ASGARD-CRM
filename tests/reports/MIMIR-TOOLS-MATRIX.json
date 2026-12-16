@@ -1,0 +1,465 @@
+{
+  "generated_at": "2026-12-02T11:08:03.242Z",
+  "total": 76,
+  "ok": 20,
+  "arg": 56,
+  "fail": 0,
+  "rows": [
+    {
+      "tool": "add_position",
+      "verdict": "arg",
+      "ms": 3,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "analyze_form",
+      "verdict": "arg",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужен tender_id — источник данных для подстановки. Заявка (pre_tender_id) не заменяет его: реквизит"
+    },
+    {
+      "tool": "answer_gap",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "apply_expert_norm",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "approve_all",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "ask_options",
+      "verdict": "ok",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "attach_agent_file",
+      "verdict": "arg",
+      "ms": 4,
+      "note": "не удалось [NO_ARG]: нужен путь файла (path) | это дефект инструмента — сообщи разработчику, приложи текст ошибки"
+    },
+    {
+      "tool": "attach_filled_form",
+      "verdict": "arg",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужен file_path внутри uploads/"
+    },
+    {
+      "tool": "attach_to_card",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен tender_id или pre_tender_id — карточка, к которой крепим файл"
+    },
+    {
+      "tool": "cancel_analysis",
+      "verdict": "arg",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "compare_prices",
+      "verdict": "ok",
+      "ms": 0,
+      "note": ""
+    },
+    {
+      "tool": "create_analysis_session",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен tender_id или pre_tender_id — по какому объекту разбор"
+    },
+    {
+      "tool": "delete_agent_file",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен путь файла (path) | это дефект инструмента — сообщи разработчику, приложи текст ошибки"
+    },
+    {
+      "tool": "delete_position",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "delete_session",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "describe_schema",
+      "verdict": "ok",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "edit_agent_file",
+      "verdict": "arg",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужен путь файла (path) | это дефект инструмента — сообщи разработчику, приложи текст ошибки"
+    },
+    {
+      "tool": "edit_estimate",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "edit_finance",
+      "verdict": "arg",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "edit_mtr",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "edit_plan",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "edit_tkp",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен tkp_id"
+    },
+    {
+      "tool": "enrich_customer",
+      "verdict": "arg",
+      "ms": 7,
+      "note": "не удалось [NO_ARG]: нужен текст письма (text или email_id) либо ключ поиска карточки"
+    },
+    {
+      "tool": "expert_norms",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "fill_form",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен tender_id — источник данных. Заявка (pre_tender_id) не заменяет его: реквизиты заказчика беру"
+    },
+    {
+      "tool": "finalize_calc",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "find_in_document",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужны name и query"
+    },
+    {
+      "tool": "generate_image",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужно описание картинки (prompt) от 3 символов"
+    },
+    {
+      "tool": "get_acts",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен work_id"
+    },
+    {
+      "tool": "get_analysis",
+      "verdict": "ok",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "get_correspondence",
+      "verdict": "ok",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "get_crew",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен work_id"
+    },
+    {
+      "tool": "get_customer",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен inn, name или query (ИНН либо название заказчика)"
+    },
+    {
+      "tool": "get_employee_earnings",
+      "verdict": "arg",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: укажи ФИО (employee_name) или employee_id — минимум 3 символа в ФИО"
+    },
+    {
+      "tool": "get_fot",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен work_id"
+    },
+    {
+      "tool": "get_history",
+      "verdict": "arg",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: укажи customer_inn, customer_name или tender_id — без них не понять, чью историю смотреть | это деф"
+    },
+    {
+      "tool": "get_invoices",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен work_id либо tender_id / pre_tender_id"
+    },
+    {
+      "tool": "get_price_history",
+      "verdict": "ok",
+      "ms": 0,
+      "note": ""
+    },
+    {
+      "tool": "get_procurement",
+      "verdict": "ok",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "get_product",
+      "verdict": "ok",
+      "ms": 0,
+      "note": ""
+    },
+    {
+      "tool": "get_smeta",
+      "verdict": "ok",
+      "ms": 0,
+      "note": ""
+    },
+    {
+      "tool": "get_stock",
+      "verdict": "ok",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "get_timesheet",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен work_id"
+    },
+    {
+      "tool": "get_tkp",
+      "verdict": "ok",
+      "ms": 0,
+      "note": ""
+    },
+    {
+      "tool": "get_work",
+      "verdict": "ok",
+      "ms": 0,
+      "note": ""
+    },
+    {
+      "tool": "glob",
+      "verdict": "arg",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужна маска (pattern), например «*.xlsx» или «**/*.docx» | это дефект инструмента — сообщи разработ"
+    },
+    {
+      "tool": "grep",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен текст для поиска (pattern) | это дефект инструмента — сообщи разработчику, приложи текст ошиб"
+    },
+    {
+      "tool": "list_dir",
+      "verdict": "ok",
+      "ms": 8,
+      "note": ""
+    },
+    {
+      "tool": "list_documents",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: укажи tender_id или pre_tender_id"
+    },
+    {
+      "tool": "list_forms",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен tender_id"
+    },
+    {
+      "tool": "list_tkp",
+      "verdict": "arg",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужен tender_id"
+    },
+    {
+      "tool": "make_excel",
+      "verdict": "ok",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "make_obs_letter",
+      "verdict": "arg",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужен invoice_doc_id — ID счёта в doc_registry. Найди его через get_invoices или query_data по doc_"
+    },
+    {
+      "tool": "make_report",
+      "verdict": "ok",
+      "ms": 0,
+      "note": ""
+    },
+    {
+      "tool": "make_report_any",
+      "verdict": "arg",
+      "ms": 3,
+      "note": "не удалось [NO_ARG]: нужно название отчёта (title) | это дефект инструмента — сообщи разработчику, приложи текст ошибки"
+    },
+    {
+      "tool": "make_tkp",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен subject — предмет ТКП. Спроси у РП, что за работа и для какого заказчика, и назови это одной "
+    },
+    {
+      "tool": "move_agent_file",
+      "verdict": "ok",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "open_tkp",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен tkp_id"
+    },
+    {
+      "tool": "patch_position",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "patch_positions",
+      "verdict": "arg",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "preview_tkp",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен tender_id | это дефект инструмента — сообщи разработчику, приложи текст ошибки"
+    },
+    {
+      "tool": "query_data",
+      "verdict": "ok",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "read_agent_file",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен путь файла (path) | это дефект инструмента — сообщи разработчику, приложи текст ошибки"
+    },
+    {
+      "tool": "read_file",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: не указано имя файла. Передай name (из list_documents) или document_id — по нему имя найдётся само "
+    },
+    {
+      "tool": "refine_file",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "remove_mtr",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "request_docs",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "reset_stage",
+      "verdict": "arg",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "run_analysis",
+      "verdict": "ok",
+      "ms": 2,
+      "note": ""
+    },
+    {
+      "tool": "run_calc",
+      "verdict": "arg",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "save_to_card",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен session_uid"
+    },
+    {
+      "tool": "search_products",
+      "verdict": "ok",
+      "ms": 0,
+      "note": ""
+    },
+    {
+      "tool": "send_letter",
+      "verdict": "arg",
+      "ms": 1,
+      "note": "не удалось [NO_ARG]: нужна тема письма (subject)"
+    },
+    {
+      "tool": "send_tkp",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен tkp_id"
+    },
+    {
+      "tool": "web_search",
+      "verdict": "ok",
+      "ms": 74,
+      "note": ""
+    },
+    {
+      "tool": "write_agent_file",
+      "verdict": "arg",
+      "ms": 0,
+      "note": "не удалось [NO_ARG]: нужен путь файла (path) | это дефект инструмента — сообщи разработчику, приложи текст ошибки"
+    }
+  ]
+}
