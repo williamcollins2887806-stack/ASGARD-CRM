@@ -386,6 +386,20 @@ async function autoWorkExpense(db, payment, docRow) {
     // link-expense писал 'doc_registry:<id>', а здесь — '<payId>' → один счёт давал
     // ДВА расхода по объекту. Когда есть карточка реестра — ключ по её id.
     const dedupKey = docRow && docRow.id ? `invoice:${docRow.id}` : `payment:${payment.id}`;
+    /* D-577 (16.12.2026): у счёта, оплаченного ЧАСТЯМИ, расход по объекту
+       должен появиться на сумму ОПЛАЧЕННОЙ части, а не всего счёта. Иначе
+       себестоимость объекта завышается на неоплаченный остаток — ровно та
+       ошибка, которую чинили руками 16.12.2026 по счёту № 136 (741 150 вместо
+       370 575). Сумму берём из журнала платежей; если журнала нет — сумму счёта. */
+    let expenseAmount = num(payment.amount);
+    try {
+      const partsSvc = require('./payment-parts');
+      const journal = await partsSvc.listPartPayments(db, payment.id);
+      if (journal.length) {
+        const paid = journal.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+        if (paid > 0) expenseAmount = Math.round(paid * 100) / 100;
+      }
+    } catch (_) { /* журнала нет — считаем как раньше */ }
     // Категория по умолчанию — «материалы (безнал)»: счёт поставщику. Это ВИД расхода, а не основание
     // (основание — work_id, см. блок G). Бухгалтер правит категорию в расходах, если закупка иная.
     //
@@ -412,15 +426,25 @@ async function autoWorkExpense(db, payment, docRow) {
     const usePay = payVat > 0;
     const useDoc = !usePay && docVat > 0;
     const hasVat = usePay || useDoc;
-    const vatAmount = usePay ? payVat : (useDoc ? docVat : null);
-    const vatNet = usePay ? payNet : (useDoc ? docNet : null);
+    const fullVatAmount = usePay ? payVat : (useDoc ? docVat : null);
+    const fullVatNet = usePay ? payNet : (useDoc ? docNet : null);
     const vatRate = usePay ? payRate : (useDoc ? docRate : null);
+
+    /* D-577: расход — на оплаченную часть, значит и НДС к вычету берём
+       ПРОПОРЦИОНАЛЬНО оплаченному. Иначе по счёту, оплаченному на 50 %,
+       в вычет ушёл бы весь НДС, и прибыль по объекту была бы занижена. */
+    const grossFull = num(payment.amount) || 0;
+    const paidRatio = grossFull > 0 ? Math.min(expenseAmount / grossFull, 1) : 1;
+    const vatAmount = hasVat && fullVatAmount != null
+      ? Math.round(fullVatAmount * paidRatio * 100) / 100 : null;
+    const vatNet = hasVat && fullVatNet != null
+      ? Math.round(fullVatNet * paidRatio * 100) / 100 : null;
 
     const expense = await insertWorkExpense(db, {
       work_id: payment.work_id,
       category: 'materials',
       subcategory: 'other',
-      amount: num(payment.amount),
+      amount: expenseAmount,
       date: payment.buh_acted_at ? String(payment.buh_acted_at).slice(0, 10) : new Date().toISOString().slice(0, 10),
       description: `Оплата счёта #${payment.id}${payment.supplier_name ? ': ' + payment.supplier_name : ''}`,
       supplier: payment.supplier_name || null,
@@ -428,7 +452,7 @@ async function autoWorkExpense(db, payment, docRow) {
       // НДС из счёта — чтобы вычет попал в финансовый отчёт.
       vat_rate: hasVat ? vatRate : null,
       vat_amount: hasVat ? vatAmount : null,
-      amount_ex_vat: hasVat ? (vatNet != null ? vatNet : vat.money(num(payment.amount) - vatAmount)) : null,
+      amount_ex_vat: hasVat ? (vatNet != null ? vatNet : vat.money(expenseAmount - vatAmount)) : null,
       // База: сумма заявки — это сумма к оплате (с НДС), как и amount_gross в реестре.
       vat_basis: hasVat ? 'gross' : null,
       payment_method: 'bank',
@@ -771,10 +795,54 @@ function decoratePayment(row) {
       || row.dir_payment_source === 'obs'
       || row.registry_payment_source === 'obs'
       || row.initiator_obs_wanted === true,
-    /* D-576 (16.12.2026, заказчик): дедлайн согласования и ручная метка
-       «Срочный счёт». Срок оплаты (`due_date`) остаётся отдельным полем —
-       это разные даты: «согласовать до» может быть сегодня при отсрочке
-       платежа через 100 дней. */
+    /* D-577 (16.12.2026, заказчик): «система видела остаток оплаты например
+       50%». Части и остаток считаем ЗДЕСЬ, чтобы десктоп, мобилка и реестр
+       печатали одни и те же числа. Источник факта — журнал
+       payment_invoice_payments (V568), а не `paid_at` в графике: график мог
+       поправить человек, а деньги — нет. */
+    ...(() => {
+      try {
+        const parts = require('../services/payment-parts');
+        const sched = parts.parseSchedule(row.payment_schedule);
+        if (!sched.length) {
+          return { parts: [], total_parts: 0, paid_parts: 0, paid_amount: null,
+            remain_amount: null, next_part: null, next_part_no: null, is_partial: false };
+        }
+        const journal = Array.isArray(row.part_payments) ? row.part_payments : [];
+        const plan = parts.paymentPlan(row, journal);
+        return {
+          is_partial: plan.is_partial,
+          parts: plan.parts.map((p) => ({
+            no: p.no,
+            pct: p.pct,
+            amount: p.amount,
+            due_at: p.due_at,
+            paid_at: p.paid_at,
+            is_paid: p.is_paid,
+            paid_amount: p.paid || 0,
+            pp_number: (p.payment && p.payment.pp_number) || null,
+            pp_date: (p.payment && p.payment.pp_date) || null,
+            note: p.note,
+          })),
+          total_parts: plan.total_parts,
+          paid_parts: plan.paid_parts,
+          paid_amount: plan.paid,
+          remain_amount: plan.remain,
+          next_part: plan.next_part,
+          next_part_no: plan.next_part ? plan.next_part.no : null,
+          /* Готовая подпись — десктоп и телефон печатают один текст. */
+          parts_label: plan.total_parts
+            ? `Оплачено ${plan.paid_parts} из ${plan.total_parts}` +
+              (plan.remain > 0 ? `, остаток ${Number(plan.remain).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽` : '')
+            : null,
+        };
+      } catch (_) {
+        return { parts: [], total_parts: 0, paid_parts: 0, paid_amount: null,
+          remain_amount: null, next_part: null, next_part_no: null, is_partial: false };
+      }
+    })(),
+    /* D-577: отметка «СРОЧНО» и дедлайн согласования живут в проде с V567.
+       На стендах без миграции колонок нет — отдаём безопасные значения. */
     approval_deadline: row.approval_deadline || null,
     has_approval_deadline: !!row.approval_deadline,
     is_urgent: row.is_urgent === true
@@ -794,6 +862,37 @@ function decoratePayment(row) {
 
 async function routes(fastify) {
   const db = fastify.db;
+
+  /**
+   * D-577: подмешать журнал платежей по частям к строкам списка.
+   * Один запрос на партию (ANY($1)), а не N+1: список директора — до 300 строк.
+   * Если таблицы ещё нет (старый клон без V568) — молча пустой массив,
+   * карточка обязана открыться.
+   */
+  async function attachPartPayments(rows) {
+    const list = Array.isArray(rows) ? rows : [rows];
+    const ids = list.map((r) => r && Number(r.id)).filter((n) => Number.isFinite(n) && n > 0);
+    if (!ids.length) return list;
+    let byPay = new Map();
+    try {
+      const r = await db.query(
+        `SELECT payment_invoice_id, part_no, amount, pp_number, pp_date,
+                pp_file_path, pp_file_name, paid_at, comment
+           FROM payment_invoice_payments
+          WHERE payment_invoice_id = ANY($1::int[])
+          ORDER BY part_no ASC, id ASC`, [ids]);
+      for (const p of r.rows) {
+        const k = Number(p.payment_invoice_id);
+        if (!byPay.has(k)) byPay.set(k, []);
+        byPay.get(k).push(p);
+      }
+    } catch (_) { byPay = new Map(); }
+    for (const row of list) {
+      if (!row) continue;
+      row.part_payments = byPay.get(Number(row.id)) || [];
+    }
+    return list;
+  }
 
   fastify.get('/', { preHandler: [fastify.authenticate] }, async (req) => {
     const status = req.query.status || null;
@@ -901,11 +1000,13 @@ async function routes(fastify) {
     } else {
       q = await db.query(`${base} ORDER BY pi.id DESC LIMIT $1`, [limit]);
     }
-    const rows = q.rows.map(decoratePayment);
+    const rows = q.rows;
+    await attachPartPayments(rows);
+    const rowsDecorated = rows.map(decoratePayment);
     // D-559: цвет срока по рабочим дням — считаем здесь, где есть db и календарь.
     try {
       const bdays = require('../lib/business-days');
-      for (const it of rows) {
+      for (const it of rowsDecorated) {
         const t = await bdays.toneForRow(db, it);
         it.due_tone = t.tone;
         it.due_label = t.label;
@@ -914,7 +1015,7 @@ async function routes(fastify) {
     } catch (e) {
       if (fastify && fastify.log) fastify.log.warn('[payment-invoices] тон срока: ' + e.message);
     }
-    return { items: rows };
+    return { items: rowsDecorated };
   });
 
   /**
@@ -1202,6 +1303,8 @@ async function routes(fastify) {
         }
       }
     } catch (_) { /* имена и ОБС-письмо не критичны для карточки */ }
+    // D-577: части и остаток считаются по журналу — подмешиваем до decoratePayment.
+    await attachPartPayments(rows);
     const out = decoratePayment(rows[0]);
     /* D-560e (верификатор 12.12.2026): карточка счёта не отдавала причину
        возврата. В реестре (`/my-requests`, `/returned`) поля есть, а здесь —
@@ -2514,6 +2617,17 @@ async function routes(fastify) {
           continue;
         }
       }
+      // ── D-577: график частей обязан сходиться с суммой счёта ──────────────
+      // Иначе в реестр и в ОБС-письмо уедет документ с дырявым графиком:
+      // «части на 600 000» при счёте на 741 150 — и остаток посчитается неверно.
+      // Проверяем ДО дубль-гарда и до письма директору.
+      if (String(pay.payment_kind || '') === 'partial') {
+        const partsGate = require('../services/payment-parts').checkParts(pay);
+        if (!partsGate.ok) {
+          skipped.push({ id: pay.id, reason: partsGate.code, message: `Счёт #${pay.id}: ${partsGate.message}` });
+          continue;
+        }
+      }
       // ── V546 (04.12.2026): дубль счёта, у которого OCR не взял номер/дату.
       //
       // Реальный случай: счёт «341/116» на 249 264,97 ₽ загрузили второй раз
@@ -2832,6 +2946,64 @@ async function routes(fastify) {
       // чтобы клиент не показывал «ушло директору» по пустому submitted.
       mail_status: autoApproved.length && !submitted.length ? 'auto_approved' : undefined,
     };
+  });
+
+  /**
+   * D-577 (16.12.2026, заказчик): «Оплата частями» — сохранить график.
+   *
+   * Заказчик: «надо разделить счёт так, чтобы Аделина могла второй раз загрузить
+   * счёт, а система видела остаток оплаты, например 50 %». Второй раз счёт
+   * загружать больше НЕ НУЖНО: у одной карточки появляется график из частей,
+   * и система сама знает, сколько осталось.
+   *
+   * Тело: { stages: [{pct, amount, due_at, note}, …] }
+   * Проверка суммы частей = сумма счёта — на сервере, не на клиенте: иначе
+   * дырявый график доедет до реестра и до ОБС-письма.
+   */
+  fastify.put('/:id/parts', { preHandler: [fastify.requireRoles(CREATE_ROLES)] }, async (req, reply) => {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isFinite(id)) return reply.code(400).send({ error: 'Неверный ID' });
+
+    const { rows } = await db.query('SELECT * FROM payment_invoices WHERE id=$1', [id]);
+    const pay = rows[0];
+    if (!pay) return reply.code(404).send({ error: 'Счёт не найден' });
+
+    const role = String(req.user.role || '');
+    const isPriv = ['ADMIN', 'BUH', 'PROC'].includes(role) || /^DIRECTOR/.test(role);
+    if (!isPriv && Number(pay.created_by) !== Number(req.user.id)) {
+      return reply.code(403).send({ error: 'Менять части счёта может только автор или руководитель' });
+    }
+    // Деньги уже двигались — график не переписываем, иначе остаток разойдётся
+    // с фактическими платежами (класс D-560l: след денег стёрт правкой карточки).
+    if (hasPaymentFacts(pay)) {
+      return reply.code(409).send({
+        error: 'По счёту уже двигались деньги — график частей менять нельзя',
+        hint: 'Если части были другими, оформите корректировку в бухгалтерии.',
+        code: 'parts_locked_paid',
+      });
+    }
+
+    const body = req.body || {};
+    // Снятие графика: счёт снова обычный, платится целиком.
+    if (body.clear === true || body.payment_kind === 'postpay') {
+      await db.query(
+        `UPDATE payment_invoices SET payment_kind=NULL, payment_schedule='[]'::jsonb, updated_at=NOW()
+          WHERE id=$1`, [id]);
+      return { ok: true, cleared: true, parts: [] };
+    }
+
+    const stagesInput = Array.isArray(body.stages) ? body.stages
+      : (Array.isArray(body.payment_schedule) ? body.payment_schedule : null);
+    if (!stagesInput) {
+      return reply.code(400).send({ error: 'Передайте stages: [{pct, amount, due_at}, …]' });
+    }
+
+    const partsSvc = require('../services/payment-parts');
+    const res = await partsSvc.saveParts(db, pay, stagesInput);
+    if (!res.ok) {
+      return reply.code(400).send({ error: res.message, code: res.reason, schedule: res.schedule });
+    }
+    return { ok: true, payment_kind: 'partial', schedule: res.schedule };
   });
 
   /**
@@ -4427,6 +4599,149 @@ async function routes(fastify) {
           WHERE pi.id = $1`, [id]);
       if (d.rows[0]) payeeRequisites = d.rows[0];
     } catch (_) { /* реквизиты не критичны для оплаты */ }
+    /* ═══════════════════════════════════════════════════════════════════════
+       D-577 (16.12.2026, заказчик): счёт, который платят ЧАСТЯМИ.
+
+       Бухгалтерия присылает `part_no` (номер этапа из payment_schedule).
+       Тогда закрывать счёт в 'paid' НЕЛЬЗЯ: у него остаётся остаток, и
+       вторая часть оплачивается отдельным платежом с другим ПП.
+
+       Что делаем:
+         • пишем платёж в журнал payment_invoice_payments (этап + ПП + файл);
+         • переводим заявку в 'pending_payment' (остаётся в очереди!) вместо 'paid';
+         • `payment_status='pending_payment'` — иначе очередь оплаты её скроет;
+         • остаток и doc_registry.pay_status='partial' пересчитает триггер V568.
+
+       Если `part_no` не пришёл, но у счёта ЕСТЬ график частей — берём
+       ближайшую неоплаченную часть. Молча закрыть весь счёт в таком случае
+       нельзя: бухгалтерия заплатила бы 50 %, а система сочла 100 %.
+       ═══════════════════════════════════════════════════════════════════════ */
+    const partsSvc = require('../services/payment-parts');
+    const existingPays = await partsSvc.listPartPayments(db, id);
+    const plan = partsSvc.paymentPlan(pay, existingPays);
+    const hasSchedule = plan.is_partial && plan.parts.length > 0;
+
+    let partNo = null;
+    if (req.body && req.body.part_no !== undefined && req.body.part_no !== null && req.body.part_no !== '') {
+      partNo = parseInt(req.body.part_no, 10);
+      if (!Number.isFinite(partNo)) {
+        return reply.code(400).send({ error: 'Неверный номер части счёта', code: 'part_no_invalid' });
+      }
+    } else if (hasSchedule && plan.next_part) {
+      // График есть, номер не пришёл — платим ближайшую неоплаченную часть.
+      partNo = plan.next_part.no;
+    }
+
+    /* Счёт с графиком, но все части уже оплачены — второй раз платить нечего.
+       Раньше сюда попадали свободно и получали `paid` повторно. */
+    if (hasSchedule && partNo == null) {
+      return reply.code(409).send({
+        error: 'Все части счёта уже оплачены — платить нечего',
+        code: 'all_parts_paid',
+        paid: plan.paid,
+        remain: plan.remain,
+      });
+    }
+
+    let partAmount = null;
+    if (partNo != null) {
+      const stage = plan.parts.find((p) => p.no === partNo);
+      if (!stage) {
+        return reply.code(400).send({
+          error: `В графике счёта нет части № ${partNo + 1}`,
+          code: 'part_not_found',
+        });
+      }
+      if (stage.is_paid) {
+        return reply.code(409).send({
+          error: `Часть № ${partNo + 1} уже оплачена` + (stage.payment && stage.payment.pp_number
+            ? ` (ПП № ${stage.payment.pp_number})` : ''),
+          hint: 'Вторая часть — отдельный платёж. Если это ошибка, оформите возврат в бухгалтерии.',
+          code: 'part_already_paid',
+          part_no: partNo,
+        });
+      }
+      // Сумма части — из графика. Разрешаем меньше (частичная оплата части),
+      // но не больше: переплата по одной части ломает остаток.
+      const want = req.body && req.body.amount != null ? Number(req.body.amount) : stage.amount;
+      if (!(want > 0)) {
+        return reply.code(400).send({ error: 'У части не указана сумма', code: 'part_amount_invalid' });
+      }
+      if (want > stage.amount + 0.01) {
+        return reply.code(400).send({
+          error: `Сумма платежа (${want}) больше суммы части № ${partNo + 1} (${stage.amount})`,
+          code: 'part_amount_exceeds',
+        });
+      }
+      partAmount = Math.round(want * 100) / 100;
+
+      /* Записываем платёж ДО закрытия заявки: если журнал не запишется,
+         деньги уже ушли бы, а след потерялся (класс D-560l). */
+      const rec = await partsSvc.recordPartPayment(db, {
+        pay, partNo, amount: partAmount,
+        ppNumber, ppDate, ppFilePath, ppFileName,
+        paymentDocId: documentId, comment,
+        actorId: req.user.id, method: 'bank_transfer',
+      });
+      if (!rec.ok) {
+        return reply.code(rec.reason === 'part_already_paid' ? 409 : 500).send({
+          error: rec.reason === 'part_already_paid'
+            ? `Часть № ${partNo + 1} уже оплачена — второй платёж по ней запрещён`
+            : 'Не удалось записать платёж по части счёта',
+          code: rec.reason,
+          detail: rec.error || null,
+        });
+      }
+
+      /* Остаток после этого платежа. Если он ещё есть — счёт остаётся
+         в очереди оплаты (pending_payment), а не закрывается. */
+      const after = partsSvc.paymentPlan(
+        { ...pay, payment_schedule: (await db.query(
+          `SELECT payment_schedule FROM payment_invoices WHERE id=$1`, [id])).rows[0].payment_schedule },
+        await partsSvc.listPartPayments(db, id));
+      const fullyPaid = after.remain <= 0.01;
+
+      if (!fullyPaid) {
+        await db.query(
+          `UPDATE payment_invoices SET
+             status='pending_payment', payment_status='pending_payment',
+             payment_method='bank_transfer',
+             payment_comment=CASE
+               WHEN COALESCE($1,'') = '' THEN payment_comment
+               WHEN COALESCE(payment_comment,'') = '' THEN $1
+               ELSE payment_comment || E'\n' || $1
+             END,
+             payment_doc_id=COALESCE($2, payment_doc_id), buh_id=$3, buh_acted_at=NOW(),
+             updated_at=NOW()
+           WHERE id=$4`,
+          [`Оплачена часть ${partNo + 1} из ${after.total_parts} — ${partAmount} ₽`
+            + (ppNumber ? `, ПП № ${ppNumber}` : '')
+            + `. Остаток ${after.remain} ₽.` + (comment ? ' ' + comment : ''),
+          documentId, req.user.id, id]);
+
+        createNotification(db, {
+          user_id: pay.created_by,
+          title: `Счёт #${id}: оплачена часть ${partNo + 1} из ${after.total_parts}`,
+          message: `Ушло ${partAmount} ₽, остаток ${after.remain} ₽`,
+          type: 'payment',
+          link: `#/payment-invoices?id=${id}`,
+        }).catch(() => {});
+
+        return {
+          success: true,
+          status: 'pending_payment',
+          partial: true,
+          part_no: partNo,
+          part_amount: partAmount,
+          paid: after.paid,
+          remain: after.remain,
+          next_part: after.next_part ? after.next_part.no : null,
+        };
+      }
+      /* Остатка нет — падаем в обычное закрытие счёта ниже: триггер уже
+         поставил реестру 'paid', а послеPaid создаст расход и карточку. */
+    }
+
     const upd = await db.query(
       `UPDATE payment_invoices SET
          status='paid', payment_method='bank_transfer', payment_status='paid',

@@ -649,6 +649,45 @@ export default function MyRequests() {
             </div>
           )}
 
+          {/* D-577 (16.12.2026, заказчик): «система видела остаток оплаты
+              например 50 %». У счёта, оплаченного частями, показываем сколько
+              уже ушло и сколько осталось. Без этого инициатор видел «оплачен»
+              у счёта с непокрытым остатком и не понимал, закрыт ли он. */}
+          {Array.isArray(detail.parts) && detail.parts.length > 0 && (
+            <div
+              className="card-glass px-4 py-3"
+              style={{
+                borderLeft: '3px solid ' + (Number(detail.remain_amount) > 0 ? 'var(--amber, #f59e0b)' : 'var(--green)'),
+              }}
+            >
+              <p className="input-label mb-1.5">
+                Оплата частями — {detail.paid_parts || 0} из {detail.total_parts || detail.parts.length}
+              </p>
+              <div className="flex flex-col gap-1.5">
+                {detail.parts.map((p) => (
+                  <div key={p.no} className="flex items-center justify-between gap-2 text-[12px]">
+                    <span className="c-secondary">
+                      Часть {p.no + 1}
+                      {p.pct != null ? ` · ${p.pct}%` : ''}
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <span className="c-primary font-semibold">{formatMoney(p.amount)}</span>
+                      <span style={{ color: p.is_paid ? 'var(--green)' : 'var(--amber, #f59e0b)', fontWeight: 700 }}>
+                        {p.is_paid ? '✓ оплачено' : 'ждёт'}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[11.5px] mt-2 c-secondary">
+                Оплачено <strong>{formatMoney(detail.paid_amount)}</strong>
+                {Number(detail.remain_amount) > 0
+                  ? <> · остаток <strong style={{ color: 'var(--amber, #f59e0b)' }}>{formatMoney(detail.remain_amount)}</strong></>
+                  : ' · счёт закрыт'}
+              </p>
+            </div>
+          )}
+
           {/* 04.12.2026: записка бухгалтерии. Инициатор видит свою просьбу и
               ОТВЕТ, и может написать/обновить её прямо здесь. */}
           <BuhNoteCard

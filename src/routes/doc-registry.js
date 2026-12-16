@@ -79,6 +79,10 @@ const JOIN_SQL = `SELECT d.*,
   pi.payment_status AS payment_invoice_pay_status,
   pi.amount AS payment_invoice_amount,
   pi.due_date AS payment_invoice_due,
+  /* D-576 (16.12.2026, заказчик): дедлайн согласования и метка «Срочный»
+     живут в заявке; реестр показывает их через JOIN, как срок оплаты. */
+  pi.approval_deadline AS approval_deadline,
+  pi.is_urgent AS is_urgent,
   -- 04.12.2026 (заказчик): «инициатор должен видеть платёжку в карточке счёта
   -- в реестре документов». Платёжка живёт в заявке (payment_invoices.pp_file_*,
   -- V540) — дублировать её в doc_registry НЕЛЬЗЯ: две копии разъедутся
@@ -1273,7 +1277,11 @@ module.exports = async function docRegistryRoutes(fastify) {
       `SELECT EXTRACT(MONTH FROM COALESCE(d.invoice_date, d.created_at::date))::int AS mon,
               count(*)::int AS cnt,
               COALESCE(sum(d.amount_gross),0)::numeric AS docs,
-              COALESCE(sum(d.amount_gross) FILTER (WHERE d.pay_status IN ('paid','n_a')),0)::numeric AS paid
+              /* D-577: оплачено — по факту денег; частичный платёж считается
+                 своей суммой, иначе график «документы и оплачено» врал. */
+              COALESCE(sum(CASE WHEN d.pay_status IN ('paid','n_a') THEN d.amount_gross
+                                WHEN d.pay_status = 'partial' THEN COALESCE(d.paid_amount, 0)
+                                ELSE 0 END),0)::numeric AS paid
          FROM doc_registry d
         WHERE d.deleted_at IS NULL
           AND EXTRACT(YEAR FROM COALESCE(d.invoice_date, d.created_at::date))=$1${vis}
@@ -1586,7 +1594,13 @@ module.exports = async function docRegistryRoutes(fastify) {
               max(counterparty_name) AS name,
               count(*)::int AS docs,
               sum(amount_gross)::numeric AS amount,
-              sum(CASE WHEN pay_status IN ('paid','n_a') THEN amount_gross ELSE 0 END)::numeric AS paid_sum,
+              /* D-577: оплаченная сумма — по факту денег, а не бинарным
+                 «paid/n_a». Иначе счёт, оплаченный на 50 %, в акте сверки
+                 выглядел бы либо полностью неоплаченным, либо полностью
+                 оплаченным, и баланс с контрагентом разошёлся бы. */
+              sum(CASE WHEN pay_status IN ('paid','n_a') THEN amount_gross
+                       WHEN pay_status = 'partial' THEN COALESCE(paid_amount, 0)
+                       ELSE 0 END)::numeric AS paid_sum,
               count(*) FILTER (WHERE lower(btrim(COALESCE(receive_channel,''))) IN ('edo','эдо'))::int AS edo_n,
               count(*) FILTER (WHERE lower(btrim(COALESCE(receive_channel,''))) IN ('scan','original','скан','оригинал'))::int AS paper_n,
               count(*) FILTER (WHERE lower(btrim(COALESCE(receive_channel,''))) <> '')::int AS ch_n
@@ -2221,6 +2235,15 @@ module.exports = async function docRegistryRoutes(fastify) {
     };
     const payLabel = (r) => {
       const ps = String(r.pay_status || '').toLowerCase();
+      /* D-577: «оплачен частично» — бухгалтерия и директор должны видеть
+         остаток, а не слово «Оплачен». Текст с суммой остатка отдаёт
+         `partial_label`, здесь — короткая метка для колонки. */
+      if (ps === 'partial') {
+        const rem = Number(r.remain_amount);
+        return Number.isFinite(rem)
+          ? `Оплачен частично (остаток ${rem.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽)`
+          : 'Оплачен частично';
+      }
       if (ps === 'paid') return 'Оплачен';
       if (ps === 'n_a') return 'Не требуется';
       if (ps === 'approved_by_dir') return 'Согласовано директором';

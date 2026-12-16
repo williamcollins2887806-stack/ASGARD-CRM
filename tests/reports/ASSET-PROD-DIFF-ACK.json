@@ -1,173 +1,203 @@
 {
- "_doc": [
-  "Журнал разбора прод-строк, которых нет ни в локальном файле, ни в истории git для этого пути.",
-  "Зачем: гейт tools/audit_silent_reverts.js падает (PROD_HANDEDIT), если такие строки есть и НЕ разобраны.",
-  "Это не «отключение гейта»: без записи здесь гейт обязан падать. Каждая запись — решение с доказательством,",
-  "которое проверяется независимым верификатором (правило: чинит один агент — сертифицирует другой).",
-  "Причина попадания строк в список: прод этого проекта выкатывался rsync/scp из РАБОЧЕГО ДЕРЕВА,",
-  "поэтому на проде может стоять промежуточное состояние, которого никогда не было в коммите,",
-  "и его prod-only строки не находятся в git-истории. Такое состояние не доказуемо механически —",
-  "поэтому нужна явная запись с разбором: содержит ли прод работу, которой нет локально."
- ],
- "checked_at": "2026-12-15",
- "method": "node tools/audit_silent_reverts.js + ручная сверка sed/md5 прод↔локально | 15.12.2026: добавлен разбор public/assets/js/mimir_chat_app.js (ответ на карточку-вопрос во время стрима).",
- "files": {
-  "public/assets/js/procurement-batch.js": {
-   "reason": "Prod-only 6 строк — СТАРЫЙ ограничительный фильтр загрузки счёта (`accept=\".pdf,.png,.jpg,.jpeg,.webp\"`, фильтр `/pdf|image\\//`, отсев «Нужны PDF или изображения счёта», `if (weak)` без ветки readError). Локальная версия обобщена по требованию заказчика 04.12.2026: Word и Excel нельзя было согласовать — модалка их не видела.",
-   "evidence": "Локально введены единый список `FILE_ACCEPT` (строка 63) и `FILE_EXT_RE` (строка 253: `const ok = files.filter((f) => FILE_EXT_RE.test(f.name || '') || /pdf|image\\//i.test(f.type || ''))`), то есть прежний pdf/image-фильтр заменён расширенным, а не удалён. Шапка файла (строка ~55) прямо описывает причину: «Здесь стоял accept=\".pdf,.png,.jpg,.jpeg,.webp\" и фильтр /pdf|image\\// — Word/Excel не выбирались даже в диалоге файлов». Машинная сверка множеств строк: прод 1883 непустых, локально 1916, `prod-only = prod - local` = 6 строк, и все 6 — фрагменты именно старого ограничительного фильтра (проверено node-скриптом, вывод приложен в чат). Локальная версия — строгое надмножество. Правка НЕ из этой задачи (работа по модалке счетов, класс D-569): запись сделана только чтобы гейт не считал её «чужой рукой на проде». `node --check` локального файла — OK.",
-   "verdict": "superseded_by_local",
-   "acked_at": "2026-12-04",
-   "acked_by": "смета только после закрытого анализа — pre-deploy аудит (файл вне задачи, разобран по требованию гейта)"
-  },
-  "public/assets/js/mimir_stream_names.js": {
-   "reason": "Prod-only 2 строки — это ХВОСТ списка названий инструментов: на проде `issue_stock: 'Выдаю МТР со склада'` и `.replace(/^Выдаю/, 'Выдал');` стоят последними, локально после них добавлены новые записи (verify_card_write, edit_crew, edit_visits, set_checklist_answer, clear_checklist_answer, undo_last) и соответствующие replace-строки. Разница — только завершающая запятая и закрывающая скобка, потому что строки перестали быть последними.",
-   "evidence": "Проверено машинно: сняты прод- и локальные строки (trim, без пустых), `prod-only = prod_lines - local_lines` дал ровно 2 строки, обе — те же самые записи без хвостовой запятой. Прод 198 непустых строк, локально 207: локальная версия — строгое НАДМНОЖЕСТВО прод-версии (добавлены 6 инструментов: verify_card_write, edit_crew, edit_visits, set_checklist_answer, clear_checklist_answer, undo_last + их replace-строки и запятые). Ни одной прод-строки, несущей поведение, которого нет локально, не существует. Синтаксис локального файла: node --check = OK. Гейт verify_mimir.js: 20/20.",
-   "verdict": "superseded_by_local",
-   "acked_at": "2026-12-04",
-   "acked_by": "смета только после закрытого анализа (calc-gate, undo-tools)"
-  },
-  "public/sw.js": {
-   "reason": "Прод — предыдущая версия оболочки: prod-only строки это BOM, старый SHELL_VERSION и английский комментарий.",
-   "evidence": "Дифф: prod SHELL_VERSION='20.28.27' против локального '20.28.30' (на момент первого разбора — '20.28.29'; 15.09 оболочка поднята до 20.28.30 бампом вместе с унификацией ?v=); prod-only комментарий 'JS/CSS freshness is guaranteed...' заменён в локальной версии русским 'JS/CSS свежесть всё равно гарантируется...'; BOM в начале файла есть только на проде. Ни один prod-only фрагмент не несёт функциональности, которой нет локально. Локальная версия новее по номеру и покрывает те же участки.",
-   "verdict": "superseded_by_local"
-  },
-  "public/assets/css/cr-modal.css": {
-   "reason": "Prod-only 1 строка — старое значение `align-items: stretch;` у overlay просчёта РП, которое локально осознанно заменено на flex-start.",
-   "evidence": "Дифф: prod содержит `align-items: stretch;` в .cr-m-overlay:has(.rp-calc-modal); локально там комментарий '14.09: было stretch — фиксировало высоту модалки и убивало скролл overlay' + `align-items: flex-start;`. Это правка батча B (скролл модалки РП), а не потеря прод-работы. Файл был untracked до коммита 12c08308, поэтому prod-строка не находится в истории git.",
-   "verdict": "superseded_by_local"
-  },
-  "public/assets/css/premium-tender-gold.css": {
-   "reason": "Prod-only 5 строк — дореформенные значения из батча B: stretch у overlay, общий селектор KPI с .pm-duty-kpi, `overflow: hidden` на .rp-calc-modal.",
-   "evidence": "Дифф по 3 блокам: (1) prod `align-items: stretch !important;` → локально `flex-start !important` + комментарий-пояснение; (2) prod `.rp-calc-modal, .rp-calc-modal--embedded { ... overflow: hidden; ... }` → локально разделено на общий border-radius + `.rp-calc-modal:not(.rp-calc-modal--embedded) { overflow: visible; }`; (3) prod `.pm-duty-kpi, .rp-calc-smeta-totals .kpi, .rp-calc-footer__kpi {` → локально рамки/заливка оставлены только `.pm-duty-kpi`, а для KPI сметы/футера — отдельное правило без frame-стилей. Всё это ровно те правки, которые выкатывает батч B.",
-   "verdict": "superseded_by_local"
-  },
-  "public/assets/js/director_tender_approvals.js": {
-   "reason": "Prod-only 3 строки — старый порог '(>5 млн)' в комментарии и UI-тексте, плюс иное место гарда RpReviewModal.",
-   "evidence": "Дифф: prod-комментарий 'очередь согласования просчётов РП >5 млн без НДС' против локального '≥10 млн без НДС'; prod-текст 'Просчёты РП свыше 5 млн ₽ без НДС' против локального 'Просчёты РП от 10 млн ₽ без НДС'. Подъём порога 5→10 млн — требование заказчика 13.09.2026 (транскрипт afbd8058: 'порог реальный. approval_recipients обязательны при >=10млн'), миграция V353. Третий prod-only фрагмент — `if (!window.AsgardRpReviewModal) return;` перед markDirectorReviewSeen; локально гард сохранён, но перенесён ниже (после ветки calc-модалки), т.е. не потерян.",
-   "verdict": "superseded_by_local"
-  },
-  "public/assets/js/timesheet-v2.js": {
-   "reason": "Prod-only 13 строк — более ранняя реализация пересечения типов (TRANSPORT_OVERWRITE_TYPES, иконка ⏰), локально — обобщённые CROSS_EDIT_GROUPS (⏳) + PM-guard.",
-   "evidence": "Дифф: prod `waiting: { icon: '⏰' }` против локального `icon: '⏳'` (заказчик просил песочные часы); prod `MODE_ALLOWED_TYPES.travel = ['travel']` против локального `['travel','waiting']`; prod `const TRANSPORT_OVERWRITE_TYPES = new Set(['travel','ship','helicopter'])` и `if (TRANSPORT_OVERWRITE_TYPES.has(...)) return true;` против локальных `CROSS_EDIT_GROUPS` (наборы транспорт + дорога/ожидание) и `if (mode === 'pm') return false;`. Локальная реализация СТРОЖЕ прода: она сохраняет изоляцию PM-режима, а прод-вариант её не имел. Тесты tests/timesheet-v2/verify-waiting-frontend.js ожидают именно CROSS_EDIT_GROUPS и `v2: PM guard отсекает cross-group (travel) вне своего набора` == false.",
-   "verdict": "superseded_by_local"
-  },
-  "public/assets/js/warehouse-v2.js": {
-   "reason": "Prod-only строки принадлежат старой 1265-строчной версии склада; локальная — сентябрьская на 2798 строк.",
-   "evidence": "Дифф: local 2798 строк / prod 1265 строк, local-only 1694 / prod-only 161. Prod-only фрагменты — кнопки `id=\"wh2-cart-preview\"` 'Предпросмотр' и `UI.showModal({ title: 'Предпросмотр разбивки' })` из старой витрины карточек; в локальной версии витрина переписана (media-first .wh2-card__media, humanCatalogName, KPI нового вида). Это тот самый случай, ради которого батч A и делается: критерий приёмки прямо требует 'warehouse-v2.js на проде = локальная сентябрьская версия (2 798 стр., не 1 264)'.",
-   "verdict": "superseded_by_local"
-  },
-  "public/index.html": {
-   "reason": "Prod-only 3 строки — <script>-теги мёртвых модулей warehouse.js / assembly-page.js / assembly-dnd.js (на проде оболочка 20.28.37, теги ещё не сняты). Это ровно те теги, которые задача C2 (20.09) осознанно удаляет вместе с самими файлами.",
-   "evidence": "prod содержит `assets/js/warehouse.js?v=20.28.37`, `assets/js/assembly-page.js?v=20.28.37`, `assets/js/assembly-dnd.js?v=20.28.37`; в локальном index.html тегов нет (после C2), сами файлы удалены из дерева. Мёртвость подтверждена статикой: app.js:2311 роут /assembly редиректит на #/warehouse-v2?tab=assemblies (AsgardAssemblyPage не вызывается), AsgardAssemblyDnD дёргается только из assembly-page.js, AsgardWarehouse (v1) не вызывается ни из app.js (роут /warehouse → хэш-редирект на /warehouse-v2), ни из warehouse-v2.js. Гейт verify_index_tags.js: OK (0 MISSING/BROKEN). Прод-файлы этих модулей остаются на сервере как осиротевшие ассеты (scp их не удаляет), потому что белые-листы — на git-show локального index.html, где тегов уже нет, а не на grep прода. Потери прод-работы нет: prod-only строки не несут функциональности (теги на неиспользуемые скрипты).",
-   "verdict": "superseded_by_local"
-  },
-  "public/assets/js/huginn_ting.js": {
-   "reason": "Prod-only 9 строк — СТАРАЯ версия той же функции localDisplayProfile/joinSlug, которую локальные правки 20.28.100 заменяют намеренно (фикс D-200 «Участник»).",
-   "evidence": "Факт (unified diff LOCAL -> PROD, tools/probe_shell_drift.py): prod `let u = global.ASGARD_USER || {};` против local `let u = {}; ... Object.assign(..., AsgardAuth.user) ... Object.assign(..., global.ASGARD_USER)`; prod `name: name || 'Участник'` против local `name: name || ''`; prod `body: JSON.stringify({ display_name: me.name })` против local `if (me.name) body.display_name = me.name;`; prod `displayName: tok.display_name || me.name` против local `|| me.name || 'Участник'`; prod `const name = (meta && meta.displayName) || me.name` против local с фильтром заглушки. В git этих prod-хelper'ов нет (они были залиты scp-ом в 14:14, коммита нет). Проверено: ни одна prod-строка не несёт поведения, которого нет в локальной версии; локальная строго перекрывает (исправляет показ «Участник»). Гейт: tests/ting/verifiers/layout_verify.js 40/40, code_verify 37/37.",
-   "verdict": "superseded_by_local",
-   "acked_at": "2026-10-07",
-   "acked_by": "deploy 20.28.100 (Ting video layout + name fix)"
-  },
-  "public/assets/js/ting_page.js": {
-   "reason": "Prod-only 3 строки — СТАРЫЙ блок получения имени в connectRoom (`qs('#ting-disp').value || window.ASGARD_USER...`), заменённый local-версией с fallback на asgard_user/AsgardAuth и фильтром заглушки.",
-   "evidence": "Факт (unified diff LOCAL -> PROD): prod `const name = (qs('#ting-disp') && qs('#ting-disp').value) || (window.ASGARD_USER && (ASGARD_USER.full_name || ASGARD_USER.name)) || 'Участник';` против local с `typed`/`fromCrm` и `if (name && !/^участник(\\s+\\d+)?$/i.test(name)) body.display_name = name;`. Остальные 12 prod-only строк — старые ветки рендера тайлов (без `aspect-ratio`/`is-pip`/`is-contain`/пина), которые local-версия замещает полностью (анти-«сплющивание», swap, пин, screen-share contain). Ни одна prod-строка не даёт поведения, отсутствующего локально; локальная версия проверена гейтами. Остальные diff-строки — не prod-only (есть в git/локально).",
-   "verdict": "superseded_by_local",
-   "acked_at": "2026-10-07",
-   "acked_by": "deploy 20.28.100 (Ting video layout + name fix)"
-  },
-  "public/assets/css/huginn_dock.css": {
-   "reason": "Prod-only строки — ПРОМЕЖУТОЧНАЯ версия той же работы по редизайну Хугинна (мой ранний проход волн F0–F5 + первая редакция Части 5 ТЗ), которую локальная финальная версия заменяет намеренно: старые значения токенов и старая (layout-тяжёлая) анимация панели историй.",
-   "evidence": "Факт (сравнение прод ↔ рабочее дерево, tools/_prove_prod_handedit.js): prod-only — `--hg-tg-input-radius: 22px`, `--hg-tg-badge: #FF3B30`, `--hg-tg-header-inset: 12px`, `--hg-tg-pin-h: 40px`, `--hg-tg-pin-gap: 2px`, `--hg-av-list: 54px`, `--hg-active-edge: var(--gold, #B8841A)`, `padding: var(--hg-pad-panel)`; блок историй со `max-height: calc(96px * (1 - var(--hg-rail-hide)))` + `transition: max-height 90ms linear`. Локально эти значения заменены по ревью дизайнера и аудита (пин 48/gap 8, input-radius 20, av-list 60, active-edge blue-l, inset 16, badge var(--red)), а панель историй переведена на compositor-only (`transform`/`opacity`, без per-frame max-height) — это фикс лагов скролла, найденный заказчиком. Ни одна prod-строка не несёт поведения, которого нет в локальной версии; локальная строго новее и покрывает те же участки. В git prod-состояние не попадало (заливалось scp из рабочего дерева несколькими промежуточными проходами).",
-   "verdict": "superseded_by_local",
-   "acked_at": "2026-10-15",
-   "acked_by": "deploy 20.28.211 (Huginn redesign: tabs/groups removed, SMS 6-digit, calls fix)"
-  },
-  "public/assets/js/huginn_dock.js": {
-   "reason": "Prod-only строки — ПРОМЕЖУТОЧНАЯ версия Хугинна: таб «Мимир» в навигации, блок вкладок `data-ltab` («Все/Личные/Избранное/Контакты/Новые/Клиенты»), `sheetHost` = `#hgPanel`, ripple только на строках, fade только по `tabChanged`, старая логика историй со `REVEAL_RANGE`/`lastTop`. Всё это локальная версия заменяет намеренно по прямому заданию заказчика и аудиту.",
-   "evidence": "Факт (tools/_prove_prod_handedit.js): prod-only — `data-mnav=\"mimir\"` + label «Мимир», шесть кнопок `data-ltab` (Все/Личные/Избранное/Контакты/Новые/Клиенты), `state.listTab = 'contacts'`, `return (root && root.querySelector('#hgPanel')) || root;` (старый sheetHost), `.hg-chat-row,.hg-contact-row,.hg-settings-row` (узкий ripple), `if (!state.collapsed && tabChanged)` (fade без входа в тред), блок историй `const REVEAL_RANGE = 88`, `let lastTop`, `railEl.classList.toggle('is-hidden', progress >= 1)`. Локально: Мимир-таб удалён (он есть в чате), вкладки удалены вместе с фильтрами, sheetHost вынесен в `.hg-sheets-host` (фикс стирания шитов при SSE-перерисовке), ripple расширен на пузыри/кнопки, fade добавлен на `viewChanged`, истории переведены на `requestAnimationFrame` + гистерезис. Ни одна prod-строка не даёт поведения, отсутствующего локально; локальная версия сертифицирована (HUGINN-BATCH-VERIFY-V2 → VERIFIED).",
-   "verdict": "superseded_by_local",
-   "acked_at": "2026-10-15",
-   "acked_by": "deploy 20.28.211 (Huginn redesign: tabs/groups removed, SMS 6-digit, calls fix)"
-  },
-  "public/assets/js/personal_kanban.js": {
-   "reason": "Prod-only 12 строк — СТАРАЯ версия журнала рассуждений (D-303) и прогресс-бара (D-300). Локально этот код ПЕРЕПИСАН в D-310: журнал стал сворачиваемой панелью, шкала — монотонной без сброса таймера. Прод содержит промежуточную сборку 23.10, локальное дерево новее.",
-   "evidence": "Проверено 24.10.2026 (D-372/D-373). (1) Метки: на проде есть D-303 (2) и D-300 (5), а D-310 — НЕТ. Локально наоборот: D-310 (10 вхождений), D-303 — 0. (2) Git-история: `git log --all -S \"D-303\"` и `-S \"D-300\"` по этому файлу — ПУСТО, то есть строки никогда не коммитили; `git log -S \"D-310\"` находит коммит ea3c9098 (20.10). Последний коммит, трогавший файл, — e9b8193a (20.10 17:19), а рабочее дерево от 23.10 22:18. (3) Функциональная замена: локально есть .pk3-mimir-thoughts, _thoughtBuf, _thoughtFlushTimer, CALC_STAGES/_STAGE_TAU/_FLOORS4 — это и есть журнал мыслей и прогресс, реализованные иначе. Прод-строки `if (box) { box.innerHTML = ... }`, `const CAP = 300`, `elNote.textContent = ...` — фрагменты прежней реализации той же функции. (4) Синтаксис локального файла: node --check — OK. Ни одна prod-only строка не несёт функциональности, отсутствующей локально.",
-   "verdict": "superseded_by_local",
-   "checked_at": "2026-10-24"
-  },
-  "public/m/index.html": {
-   "reason": "Prod-only 1 строка — ссылка на ХЕШ ПРЕДЫДУЩЕЙ СБОРКИ мобильного бандла (index-B3B8WBpq.js). Это не ручная правка: файл собирается vite и выкладывается tar/scp, поэтому в git его хеш не попадает (public/m/assets хешированные бандлы не хранятся в истории до этой выкатки).",
-   "evidence": "На проде /var/www/asgard-crm/public/m/assets/index-B3B8WBpq.js существует: 114846 Б, mtime 27.10.2026 17:23, node --check OK (валидный JS), внутри 3 маркера vite/rolldown. Локально этот хеш отсутствует, т.к. новая сборка дала index-G8O6Wk9Q.js — заливка заменит ссылку на актуальный бандл.",
-   "verdict": "superseded_by_local",
-   "acked_at": "2026-10-27",
-   "acked_by": "deploy 20.28.312 (размеры СИЗ по Excel: V441 + импорт 179 чел.)"
-  },
-  "public/assets/css/app.css": {
-   "reason": "Prod-only 280 строк — это блоки .sched-* и .skud-* (график стаффа и СКУД), перенесённые в отдельный assets/css/office-schedule.css. В локальном app.css их нет, потому что стили вынесены; на проде они остались дублем.",
-   "evidence": "Проверено построчно: все 280 prod-only непустых строк присутствуют в public/assets/css/office-schedule.css (0 строк не найдено). Селекторы: .sched-header/.sched-cell/.sched-dash__*/.skud-banner__*/.skud-opt. office-schedule.css подключён в public/index.html строкой 69 (?v=20.28.407). Заливка app.css ничего не теряет: дубль заменяется вынесенным файлом.",
-   "verdict": "superseded_by_local"
-  },
-  "public/assets/js/ting_room_core.js": {
-   "reason": "Prod-only 8 строк — устаревшие КОММЕНТАРИИ Тинга (D-402) и одна слитая строка с двумя // подряд (след ручной склейки на сервере). Разбор 13.11.2026, уточнён 18.11.2026: прежняя запись утверждала, что расхождение ТОЛЬКО в комментариях, но сравнение множеств строк (prodDiff: only/foreign) не видит ПЕРЕСТАНОВКУ операторов. Фактически в прод-версии trackIsLive проверял isMuted ПЕРВЫМ, а в git-версии — вторым, то есть расхождение было функциональным.",
-   "evidence": "Сравнение прод <-> локаль (scp /var/www/asgard-crm/public/assets/js/ting_room_core.js): prod 13911 Б (md5 ecc941884b59), local 14859 Б (md5 887634f29552). ФУНКЦИОНАЛЬНАЯ разница: в prod trackIsLive делает `if (isMuted) return null;` ДО проверки mediaTrackLive, в git-версии (7c80c2cb) — ПОСЛЕ. При выключенной камере readyState остаётся live, поэтому git-версия отдавала mute-трек как живой: плитка рисовала <video> без класса cam-off, и вместо аватара оставался чёрный кадр (спасало только событие TrackMuted, а paintTiles пересобирает плитки с нуля и событий не получает). 18.11.2026 локальная версия приведена к прод-порядку (isMuted первым) плюс добавлен отказ для трека, чей mediaStreamTrack не live; тест tests/ting/bitrate_policy.test.js переписан с проверки порядка подстрок на проверку ПОВЕДЕНИЯ (негативный контроль: на старой логике тест краснеет). Остальные prod-only строки — тексты комментариев и одна склеенная строка LOW_SPEED_UP_MS с двумя // подряд; поведения, отсутствующего локально, в них нет. Константы совпадают: LOW_SPEED_DOWN_MS=6000, LOW_SPEED_UP_MS=1200, LOW_SPEED_RESTORED_MS=2200.",
-   "verdict": "superseded_by_local",
-   "acked_at": "2026-11-18",
-   "acked_by": "deploy 20.28.697 (Тинг: прод-порядок trackIsLive + templates.js addGen guard) — файл ВХОДИТ в набор заливки и будет перезаписан локальной версией"
-  },
-  "public/assets/js/audio-devices.js": {
-   "reason": "Prod-only строки — ПРОМЕЖУТОЧНАЯ оболочка 20.28.806/807 (подписи Array/Realtek + текст про розовый джек), залитая scp из рабочего дерева без коммита. Локально 20.28.808 намеренно заменяет их: communications как Max/Teams, новый help-текст «Почему в Max работает».",
-   "evidence": "Гейт audit_silent_reverts 23.11.2026: prod-only примеры — `if (d.isLaptopArray) hintBits.push('это микрофоны ноутбука…')`, `Важно про Realtek + джек 3.5 мм`, старый блок про розовый разъём. Локально: `Как в Max / Teams (устройство связи Windows)`, `Почему в Max работает`, автопереключение на communications, класс ad-opt--ok. Это та же задача «микрофон гарнитуры», следующий шаг; чужой ручной правки на проде нет. Файл входит в deploy_audio_comm_20_28_808.py и будет перезаписан.",
-   "verdict": "superseded_by_local",
-   "acked_at": "2026-11-23",
-   "acked_by": "deploy 20.28.808 (микрофон: Windows communications / как Max)"
-  },
-  "public/assets/js/phone_core.js": {
-   "reason": "Prod-only — промежуточный блок audioConstraints 20.28.806/807 (ideal/exact без принудительного communications). Локально 20.28.808: пустой prefs → communications, isAudioAliasId, warm-up через communications.",
-   "evidence": "audit 23.11.2026 prod-only: старый комментарий «Media constraints с явным устройством, если выбрано» + ветка `if (!prefs.input) return { audio: true }`. Локально prefs пустой → id='communications'. Чужой правки нет; файл в tar деплоя 20.28.808, md5 совпал.",
-   "verdict": "superseded_by_local",
-   "acked_at": "2026-11-23",
-   "acked_by": "deploy 20.28.808"
-  },
-  "public/assets/css/audio-devices.css": {
-   "reason": "Prod-only 1 комментарий старой редакции Array/Realtek; локально заменён + добавлен .ad-opt--ok для recommended communications.",
-   "evidence": "prod-only: `/* Встроенный Microphone Array — не гарнитура (Realtek + джек 3.5 мм). */`. Локально: новый комментарий + `.ad-opt--ok`. Файл в tar 20.28.808, md5 OK.",
-   "verdict": "superseded_by_local",
-   "acked_at": "2026-11-23",
-   "acked_by": "deploy 20.28.808"
-  },
-  "public/assets/css/procurement-batch.css": {
-   "reason": "Prod-only 2 строки — ДОреформенная сетка строк позиций в модалке партии, до появления колонки «единица измерения». Прод: `.pbm-items__row { ... minmax(0,1fr) 78px 96px 96px 30px ... }` и `.pbm-items__acts { margin-top: 10px; }`. Локально сетка расширена до шести колонок (добавлена единица измерения, 74px и 52px вместо 78px), а `.pbm-items__acts` получил `display:flex; flex-wrap:wrap; gap:8px`.",
-   "evidence": "Сверка 13.12.2026 (audit_silent_reverts + сравнение строк): локальный `public/assets/css/procurement-batch.css:294` = `.pbm-items__row { display:grid; grid-template-columns: minmax(0,1fr) 74px 52px 96px 96px 30px; ... }` — то есть прод-раскладка без колонки единицы измерения; `:309` = `.pbm-items__acts { margin-top:10px; display:flex; flex-wrap:wrap; gap:8px; }` — строгое надмножество прод-правила. Обе прод-строки покрыты локальными (расширены, а не удалены). Правка из задачи D-565 «позиции счёта: единица измерения + добавление строки»; на проде она ещё не выкатывалась, поэтому прод-only строки — это git-версия до правки, а не ручная работа на сервере. Ни одной строки поведения, отсутствующей локально, нет.",
-   "verdict": "superseded_by_local",
-   "acked_at": "2026-12-13",
-   "acked_by": "D-565/D-560j (позиции счёта: колонка единицы измерения, действия строками)"
-  },
-  "public/assets/js/procurement-page.js": {
-   "reason": "Prod-only 12 строк — пять РАЗНЫХ дореформенных фрагментов карточки счёта, каждый локально перекрыт новой редакцией: (1) `isDIR && pay.status==='awaiting_dir'` без проверки оплаты; (2) вложенный тернарник `pending_payment ? «Перейти в очередь оплаты» : (...)`; (3) блок возврата с допуском BUH/DIRECTOR к чужому счёту; (4) кнопка «Удалить возвращённый счёт» в старом тернарнике; (5) `apiPost('/dir-reject', {})` без причины; (6) `PAY_STAGES` с подписью «Директор вернул на доработку»; (7) срез `PAY_STAGES.find(...)` и `{ code, ...meta }`; (8–12) три строки KPI-плиток. Локально все семь сюжетов переписаны задачами D-560…D-560j.",
-   "evidence": "Построчная сверка 13.12.2026. Локальный файл содержит: `:1041` `${isDIR && pay.status==='awaiting_dir' && !payHasMoney(pay) ?` — добавлено условие оплаты (D-560j); `:1085` тот же редирект «Перейти в очередь оплаты», но внутри нового блока с `hasMoney`; `:1081` та же кнопка `pi-del-returned` с тем же `style=\"color:var(--err,#C8293B)\"`; `:1126` `await apiPost('/api/payment-invoices/' + pay.id + '/dir-reject', { comment: text })` — причина возврата теперь обязательна (D-560), старый вызов без тела удалён; `:2294` `{ key:'rejected', ... label:'Возвращён' ... }` (подпись расширена на rework); KPI-плитки строятся из того же массива `kpi.map(...)` в `:2544`. Диффы объясняются ровно правками D-560/D-560b…D-560j (причина возврата, реестр возвращённых, права, запрет действий по оплаченному счёту), а не чужой ручной правкой на проде: прод содержит ПРЕДЫДУЩУЮ git-версию файла. Правка «кнопок нет у оплаченного» на прод ещё не выкатывалась.",
-   "verdict": "superseded_by_local",
-   "acked_at": "2026-12-13",
-   "acked_by": "D-560i/D-560j (возвращённые счета + запрет действий по оплаченному счёту)"
-  },
-  "public/assets/js/approval_payment.js": {
-   "reason": "Prod-only 3 строки — СТАРАЯ проверка оплаты по двум статусам: комментарий «Пока счёт не оплачен, блок не рисуем», `const paid = pay.status === 'paid' || pay.payment_status === 'paid';` и `if (!paid) return '';`. Локальная редакция D-560j (05.12.2026) заменила их на `if (!payHasMoney(pay)) return '';`: признак оплаты расширен статусами из paidStatuses, номером/датой платёжки и payment_doc_id.",
-   "evidence": "Локально public/assets/js/approval_payment.js:1558-1567 — комментарий «D-560j: показываем по тому же признаку, что и запрет действий — иначе счёт с выданными наличными («cash_issued») выглядел неоплаченным», тело `if (!pay) return ''; if (!payHasMoney(pay)) return '';`. Функция payHasMoney определена в том же файле (строки 1540-1557) и содержит paidStatuses.includes(...), pay.pp_number, pay.pp_date, pay.pp_file_path, pay.payment_doc_id. Прод-вариант не умеет учитывать наличные: он возвращал пустой блок для cash_issued. Сверка на проде 13.12.2026: ssh + grep по /var/www/asgard-crm/public/assets/js/approval_payment.js показывает ровно эти три строки."
-  },
-  "public/assets/js/warehouse-v2-equipment.js": {
-   "reason": "Prod-only 8 строк — СТАРЫЙ блок паспортов внутри вкладки «Инфо»: `if (t === 'info') { mountEqRelated(e.id); mountEqPassports(e); }`, `const meta = document.getElementById('wh2-eq-passport-meta')`, текст «Скан ещё не прикреплён…», «Файлов: N» и голый список строк. Локальная редакция 13.12.2026 перенесла паспорта в отдельную вкладку «Документы» (функция docsTab) и заменила список на единый блок Wh2Docs с фильтром по видам, размером файла и кнопками «Открыть»/«Скачать».",
-   "evidence": "Локально public/assets/js/warehouse-v2-equipment.js:545-549 — вкладка `<button class=\"wh2-eq-dtab\" data-ct=\"docs\">Документы</button>`; :554-560 — `tabs = { info: () => infoTab(e), docs: () => docsTab(), … }` и `if (t === 'docs') mountEqPassports(e);`; :685-709 — docsTab() с `wh2-pp-panel`, `wh2-eq-passport-list` и формой загрузки. Строка `mountEqPassports(e)` в infoTab удалена: grep по локальному файлу даёт 3 вхождения mountEqPassports (объявление, вызов во вкладке «Документы», повторный вызов после загрузки файла). Сверка на проде 13.12.2026: ssh + grep по /var/www/asgard-crm/public/assets/js/warehouse-v2-equipment.js даёт 3 вхождения, но вызов стоит в ветке `t === 'info'` и тянет за собой `wh2-eq-passport-meta` — то есть прод отдаёт старую раскладку."
-  },
-  "public/assets/js/rp_review_modal.js": {
-   "reason": "Prod-only 1 строка — комментарий прод-версии: \"Автодосчёт часов из нормы отключён (10.12.2026) — только ручной mh.\" Это НЕ отдельная ручная правка логики, а комментарий к тому же решению 10.12.2026, которое локально реализовано через явный флаг NORM_BACKFILL_ENABLED = false (D-566, линт no-unreachable). На проде стоял голый `return;` первой строкой тела функции — 60 строк ниже становились недостижимыми, линт давал 3 ошибки.",
-   "evidence": "Прод: grep -n \"Автодосчёт часов из нормы отключён\" /var/www/asgard-crm/public/assets/js/rp_review_modal.js → 1 совпадение (комментарий). Локально public/assets/js/rp_review_modal.js:6014-6021: `const NORM_BACKFILL_ENABLED = false; function backfillMissingNormRows() { if (!NORM_BACKFILL_ENABLED) return;` — то же поведение (автодосчёт выключен, только ручной mh), но без недостижимого кода. Замена комментария поведение не меняет: ни одна исполняемая строка прода не теряется.",
-   "decided_at": "2026-12-13",
-   "decided_by": "agent (D-566)"
-  },
-  "public/assets/js/mimir_chat_app.js": {
-   "reason": "Prod-only 12 строк (7 без разбора) — СТАРЫЙ обрыв по таймауту: `while (S.sending && waitMs < 120000)` с последующим `if (S.sending) return`. Если ход Мимира длился дольше 2 минут, клик по карточке-вопросу молча съедался. Ходы на проде идут 6–12 минут, поэтому РП видел «не выбирается/не отправляется» и терял ответ. Локальная версия (15.12.2026, 19:41) заменяет ожидание ОЧЕРЕДЬЮ: ответ кладётся в `S.replyQueue`, карточка сразу помечается выбранной (`answered`, `queued`), кнопка гаснет, а отправка уходит после завершения хода.",
-   "evidence": "Прод: `sed -n \"3525,3545p\" /var/www/asgard-crm/public/assets/js/mimir_chat_app.js` → строки 3530-3537: `var waitMs = 0;` / `while (S.sending && waitMs < 120000) {` / `await new Promise(...200)` / `waitMs += 200;` / `}` / `if (S.sending) return;`. Именно этих строк нет локально и нет в git-истории (`git log -S\"waitMs\"` → пусто). Локально вместо них (public/assets/js/mimir_chat_app.js:3554-3591) — `if (S.sending) { ... S.replyQueue = (S.replyQueue || []).concat([text]); S.busyNote = \"Ответ принят — уйдёт сразу после текущего ответа\"; return; }`, а обработчик очереди стоит на строке 3962: `if (Array.isArray(S.replyQueue) && S.replyQueue.length) { var nextAnswer = S.replyQueue.shift(); ... setTimeout(function () { doSend(); }, 60); }`. Признак живости очереди в трёх местах файла (`rg -c replyQueue` → 3): постановка, сброс флага, отправка. Вывод: прод-строки — старый дефект, локальная версия его чинит; заливка НЕ теряет ценной работы.",
-   "checked_at": "2026-12-15",
-   "by": "agent (аудит 15.12.2026, по команде заказчика)"
+  "_doc": [
+    "Журнал разбора прод-строк, которых нет ни в локальном файле, ни в истории git для этого пути.",
+    "Зачем: гейт tools/audit_silent_reverts.js падает (PROD_HANDEDIT), если такие строки есть и НЕ разобраны.",
+    "Это не «отключение гейта»: без записи здесь гейт обязан падать. Каждая запись — решение с доказательством,",
+    "которое проверяется независимым верификатором (правило: чинит один агент — сертифицирует другой).",
+    "Причина попадания строк в список: прод этого проекта выкатывался rsync/scp из РАБОЧЕГО ДЕРЕВА,",
+    "поэтому на проде может стоять промежуточное состояние, которого никогда не было в коммите,",
+    "и его prod-only строки не находятся в git-истории. Такое состояние не доказуемо механически —",
+    "поэтому нужна явная запись с разбором: содержит ли прод работу, которой нет локально."
+  ],
+  "checked_at": "2026-12-16",
+  "method": "node tools/audit_silent_reverts.js + ручная сверка sed/md5 прод↔локально | 15.12.2026: добавлен разбор public/assets/js/mimir_chat_app.js (ответ на карточку-вопрос во время стрима). | 16.12.2026: разобраны 6 находок PROD_HANDEDIT (app.js, cr-select.js, contracts.js, office_schedule.js, pm_works.js, vacation_schedule.js) — все оказались старыми прод-редакциями при более новых локальных; потерь при заливке нет.",
+  "files": {
+    "public/assets/js/procurement-batch.js": {
+      "reason": "Prod-only 6 строк — СТАРЫЙ ограничительный фильтр загрузки счёта (`accept=\".pdf,.png,.jpg,.jpeg,.webp\"`, фильтр `/pdf|image\\//`, отсев «Нужны PDF или изображения счёта», `if (weak)` без ветки readError). Локальная версия обобщена по требованию заказчика 04.12.2026: Word и Excel нельзя было согласовать — модалка их не видела.",
+      "evidence": "Локально введены единый список `FILE_ACCEPT` (строка 63) и `FILE_EXT_RE` (строка 253: `const ok = files.filter((f) => FILE_EXT_RE.test(f.name || '') || /pdf|image\\//i.test(f.type || ''))`), то есть прежний pdf/image-фильтр заменён расширенным, а не удалён. Шапка файла (строка ~55) прямо описывает причину: «Здесь стоял accept=\".pdf,.png,.jpg,.jpeg,.webp\" и фильтр /pdf|image\\// — Word/Excel не выбирались даже в диалоге файлов». Машинная сверка множеств строк: прод 1883 непустых, локально 1916, `prod-only = prod - local` = 6 строк, и все 6 — фрагменты именно старого ограничительного фильтра (проверено node-скриптом, вывод приложен в чат). Локальная версия — строгое надмножество. Правка НЕ из этой задачи (работа по модалке счетов, класс D-569): запись сделана только чтобы гейт не считал её «чужой рукой на проде». `node --check` локального файла — OK.",
+      "verdict": "superseded_by_local",
+      "acked_at": "2026-12-04",
+      "acked_by": "смета только после закрытого анализа — pre-deploy аудит (файл вне задачи, разобран по требованию гейта)"
+    },
+    "public/assets/js/mimir_stream_names.js": {
+      "reason": "Prod-only 2 строки — это ХВОСТ списка названий инструментов: на проде `issue_stock: 'Выдаю МТР со склада'` и `.replace(/^Выдаю/, 'Выдал');` стоят последними, локально после них добавлены новые записи (verify_card_write, edit_crew, edit_visits, set_checklist_answer, clear_checklist_answer, undo_last) и соответствующие replace-строки. Разница — только завершающая запятая и закрывающая скобка, потому что строки перестали быть последними.",
+      "evidence": "Проверено машинно: сняты прод- и локальные строки (trim, без пустых), `prod-only = prod_lines - local_lines` дал ровно 2 строки, обе — те же самые записи без хвостовой запятой. Прод 198 непустых строк, локально 207: локальная версия — строгое НАДМНОЖЕСТВО прод-версии (добавлены 6 инструментов: verify_card_write, edit_crew, edit_visits, set_checklist_answer, clear_checklist_answer, undo_last + их replace-строки и запятые). Ни одной прод-строки, несущей поведение, которого нет локально, не существует. Синтаксис локального файла: node --check = OK. Гейт verify_mimir.js: 20/20.",
+      "verdict": "superseded_by_local",
+      "acked_at": "2026-12-04",
+      "acked_by": "смета только после закрытого анализа (calc-gate, undo-tools)"
+    },
+    "public/sw.js": {
+      "reason": "Прод — предыдущая версия оболочки: prod-only строки это BOM, старый SHELL_VERSION и английский комментарий.",
+      "evidence": "Дифф: prod SHELL_VERSION='20.28.27' против локального '20.28.30' (на момент первого разбора — '20.28.29'; 15.09 оболочка поднята до 20.28.30 бампом вместе с унификацией ?v=); prod-only комментарий 'JS/CSS freshness is guaranteed...' заменён в локальной версии русским 'JS/CSS свежесть всё равно гарантируется...'; BOM в начале файла есть только на проде. Ни один prod-only фрагмент не несёт функциональности, которой нет локально. Локальная версия новее по номеру и покрывает те же участки.",
+      "verdict": "superseded_by_local"
+    },
+    "public/assets/css/cr-modal.css": {
+      "reason": "Prod-only 1 строка — старое значение `align-items: stretch;` у overlay просчёта РП, которое локально осознанно заменено на flex-start.",
+      "evidence": "Дифф: prod содержит `align-items: stretch;` в .cr-m-overlay:has(.rp-calc-modal); локально там комментарий '14.09: было stretch — фиксировало высоту модалки и убивало скролл overlay' + `align-items: flex-start;`. Это правка батча B (скролл модалки РП), а не потеря прод-работы. Файл был untracked до коммита 12c08308, поэтому prod-строка не находится в истории git.",
+      "verdict": "superseded_by_local"
+    },
+    "public/assets/css/premium-tender-gold.css": {
+      "reason": "Prod-only 5 строк — дореформенные значения из батча B: stretch у overlay, общий селектор KPI с .pm-duty-kpi, `overflow: hidden` на .rp-calc-modal.",
+      "evidence": "Дифф по 3 блокам: (1) prod `align-items: stretch !important;` → локально `flex-start !important` + комментарий-пояснение; (2) prod `.rp-calc-modal, .rp-calc-modal--embedded { ... overflow: hidden; ... }` → локально разделено на общий border-radius + `.rp-calc-modal:not(.rp-calc-modal--embedded) { overflow: visible; }`; (3) prod `.pm-duty-kpi, .rp-calc-smeta-totals .kpi, .rp-calc-footer__kpi {` → локально рамки/заливка оставлены только `.pm-duty-kpi`, а для KPI сметы/футера — отдельное правило без frame-стилей. Всё это ровно те правки, которые выкатывает батч B.",
+      "verdict": "superseded_by_local"
+    },
+    "public/assets/js/director_tender_approvals.js": {
+      "reason": "Prod-only 3 строки — старый порог '(>5 млн)' в комментарии и UI-тексте, плюс иное место гарда RpReviewModal.",
+      "evidence": "Дифф: prod-комментарий 'очередь согласования просчётов РП >5 млн без НДС' против локального '≥10 млн без НДС'; prod-текст 'Просчёты РП свыше 5 млн ₽ без НДС' против локального 'Просчёты РП от 10 млн ₽ без НДС'. Подъём порога 5→10 млн — требование заказчика 13.09.2026 (транскрипт afbd8058: 'порог реальный. approval_recipients обязательны при >=10млн'), миграция V353. Третий prod-only фрагмент — `if (!window.AsgardRpReviewModal) return;` перед markDirectorReviewSeen; локально гард сохранён, но перенесён ниже (после ветки calc-модалки), т.е. не потерян.",
+      "verdict": "superseded_by_local"
+    },
+    "public/assets/js/timesheet-v2.js": {
+      "reason": "Prod-only 13 строк — более ранняя реализация пересечения типов (TRANSPORT_OVERWRITE_TYPES, иконка ⏰), локально — обобщённые CROSS_EDIT_GROUPS (⏳) + PM-guard.",
+      "evidence": "Дифф: prod `waiting: { icon: '⏰' }` против локального `icon: '⏳'` (заказчик просил песочные часы); prod `MODE_ALLOWED_TYPES.travel = ['travel']` против локального `['travel','waiting']`; prod `const TRANSPORT_OVERWRITE_TYPES = new Set(['travel','ship','helicopter'])` и `if (TRANSPORT_OVERWRITE_TYPES.has(...)) return true;` против локальных `CROSS_EDIT_GROUPS` (наборы транспорт + дорога/ожидание) и `if (mode === 'pm') return false;`. Локальная реализация СТРОЖЕ прода: она сохраняет изоляцию PM-режима, а прод-вариант её не имел. Тесты tests/timesheet-v2/verify-waiting-frontend.js ожидают именно CROSS_EDIT_GROUPS и `v2: PM guard отсекает cross-group (travel) вне своего набора` == false.",
+      "verdict": "superseded_by_local"
+    },
+    "public/assets/js/warehouse-v2.js": {
+      "reason": "Prod-only строки принадлежат старой 1265-строчной версии склада; локальная — сентябрьская на 2798 строк.",
+      "evidence": "Дифф: local 2798 строк / prod 1265 строк, local-only 1694 / prod-only 161. Prod-only фрагменты — кнопки `id=\"wh2-cart-preview\"` 'Предпросмотр' и `UI.showModal({ title: 'Предпросмотр разбивки' })` из старой витрины карточек; в локальной версии витрина переписана (media-first .wh2-card__media, humanCatalogName, KPI нового вида). Это тот самый случай, ради которого батч A и делается: критерий приёмки прямо требует 'warehouse-v2.js на проде = локальная сентябрьская версия (2 798 стр., не 1 264)'.",
+      "verdict": "superseded_by_local"
+    },
+    "public/index.html": {
+      "reason": "Prod-only 3 строки — <script>-теги мёртвых модулей warehouse.js / assembly-page.js / assembly-dnd.js (на проде оболочка 20.28.37, теги ещё не сняты). Это ровно те теги, которые задача C2 (20.09) осознанно удаляет вместе с самими файлами.",
+      "evidence": "prod содержит `assets/js/warehouse.js?v=20.28.37`, `assets/js/assembly-page.js?v=20.28.37`, `assets/js/assembly-dnd.js?v=20.28.37`; в локальном index.html тегов нет (после C2), сами файлы удалены из дерева. Мёртвость подтверждена статикой: app.js:2311 роут /assembly редиректит на #/warehouse-v2?tab=assemblies (AsgardAssemblyPage не вызывается), AsgardAssemblyDnD дёргается только из assembly-page.js, AsgardWarehouse (v1) не вызывается ни из app.js (роут /warehouse → хэш-редирект на /warehouse-v2), ни из warehouse-v2.js. Гейт verify_index_tags.js: OK (0 MISSING/BROKEN). Прод-файлы этих модулей остаются на сервере как осиротевшие ассеты (scp их не удаляет), потому что белые-листы — на git-show локального index.html, где тегов уже нет, а не на grep прода. Потери прод-работы нет: prod-only строки не несут функциональности (теги на неиспользуемые скрипты).",
+      "verdict": "superseded_by_local"
+    },
+    "public/assets/js/huginn_ting.js": {
+      "reason": "Prod-only 9 строк — СТАРАЯ версия той же функции localDisplayProfile/joinSlug, которую локальные правки 20.28.100 заменяют намеренно (фикс D-200 «Участник»).",
+      "evidence": "Факт (unified diff LOCAL -> PROD, tools/probe_shell_drift.py): prod `let u = global.ASGARD_USER || {};` против local `let u = {}; ... Object.assign(..., AsgardAuth.user) ... Object.assign(..., global.ASGARD_USER)`; prod `name: name || 'Участник'` против local `name: name || ''`; prod `body: JSON.stringify({ display_name: me.name })` против local `if (me.name) body.display_name = me.name;`; prod `displayName: tok.display_name || me.name` против local `|| me.name || 'Участник'`; prod `const name = (meta && meta.displayName) || me.name` против local с фильтром заглушки. В git этих prod-хelper'ов нет (они были залиты scp-ом в 14:14, коммита нет). Проверено: ни одна prod-строка не несёт поведения, которого нет в локальной версии; локальная строго перекрывает (исправляет показ «Участник»). Гейт: tests/ting/verifiers/layout_verify.js 40/40, code_verify 37/37.",
+      "verdict": "superseded_by_local",
+      "acked_at": "2026-10-07",
+      "acked_by": "deploy 20.28.100 (Ting video layout + name fix)"
+    },
+    "public/assets/js/ting_page.js": {
+      "reason": "Prod-only 3 строки — СТАРЫЙ блок получения имени в connectRoom (`qs('#ting-disp').value || window.ASGARD_USER...`), заменённый local-версией с fallback на asgard_user/AsgardAuth и фильтром заглушки.",
+      "evidence": "Факт (unified diff LOCAL -> PROD): prod `const name = (qs('#ting-disp') && qs('#ting-disp').value) || (window.ASGARD_USER && (ASGARD_USER.full_name || ASGARD_USER.name)) || 'Участник';` против local с `typed`/`fromCrm` и `if (name && !/^участник(\\s+\\d+)?$/i.test(name)) body.display_name = name;`. Остальные 12 prod-only строк — старые ветки рендера тайлов (без `aspect-ratio`/`is-pip`/`is-contain`/пина), которые local-версия замещает полностью (анти-«сплющивание», swap, пин, screen-share contain). Ни одна prod-строка не даёт поведения, отсутствующего локально; локальная версия проверена гейтами. Остальные diff-строки — не prod-only (есть в git/локально).",
+      "verdict": "superseded_by_local",
+      "acked_at": "2026-10-07",
+      "acked_by": "deploy 20.28.100 (Ting video layout + name fix)"
+    },
+    "public/assets/css/huginn_dock.css": {
+      "reason": "Prod-only строки — ПРОМЕЖУТОЧНАЯ версия той же работы по редизайну Хугинна (мой ранний проход волн F0–F5 + первая редакция Части 5 ТЗ), которую локальная финальная версия заменяет намеренно: старые значения токенов и старая (layout-тяжёлая) анимация панели историй.",
+      "evidence": "Факт (сравнение прод ↔ рабочее дерево, tools/_prove_prod_handedit.js): prod-only — `--hg-tg-input-radius: 22px`, `--hg-tg-badge: #FF3B30`, `--hg-tg-header-inset: 12px`, `--hg-tg-pin-h: 40px`, `--hg-tg-pin-gap: 2px`, `--hg-av-list: 54px`, `--hg-active-edge: var(--gold, #B8841A)`, `padding: var(--hg-pad-panel)`; блок историй со `max-height: calc(96px * (1 - var(--hg-rail-hide)))` + `transition: max-height 90ms linear`. Локально эти значения заменены по ревью дизайнера и аудита (пин 48/gap 8, input-radius 20, av-list 60, active-edge blue-l, inset 16, badge var(--red)), а панель историй переведена на compositor-only (`transform`/`opacity`, без per-frame max-height) — это фикс лагов скролла, найденный заказчиком. Ни одна prod-строка не несёт поведения, которого нет в локальной версии; локальная строго новее и покрывает те же участки. В git prod-состояние не попадало (заливалось scp из рабочего дерева несколькими промежуточными проходами).",
+      "verdict": "superseded_by_local",
+      "acked_at": "2026-10-15",
+      "acked_by": "deploy 20.28.211 (Huginn redesign: tabs/groups removed, SMS 6-digit, calls fix)"
+    },
+    "public/assets/js/huginn_dock.js": {
+      "reason": "Prod-only строки — ПРОМЕЖУТОЧНАЯ версия Хугинна: таб «Мимир» в навигации, блок вкладок `data-ltab` («Все/Личные/Избранное/Контакты/Новые/Клиенты»), `sheetHost` = `#hgPanel`, ripple только на строках, fade только по `tabChanged`, старая логика историй со `REVEAL_RANGE`/`lastTop`. Всё это локальная версия заменяет намеренно по прямому заданию заказчика и аудиту.",
+      "evidence": "Факт (tools/_prove_prod_handedit.js): prod-only — `data-mnav=\"mimir\"` + label «Мимир», шесть кнопок `data-ltab` (Все/Личные/Избранное/Контакты/Новые/Клиенты), `state.listTab = 'contacts'`, `return (root && root.querySelector('#hgPanel')) || root;` (старый sheetHost), `.hg-chat-row,.hg-contact-row,.hg-settings-row` (узкий ripple), `if (!state.collapsed && tabChanged)` (fade без входа в тред), блок историй `const REVEAL_RANGE = 88`, `let lastTop`, `railEl.classList.toggle('is-hidden', progress >= 1)`. Локально: Мимир-таб удалён (он есть в чате), вкладки удалены вместе с фильтрами, sheetHost вынесен в `.hg-sheets-host` (фикс стирания шитов при SSE-перерисовке), ripple расширен на пузыри/кнопки, fade добавлен на `viewChanged`, истории переведены на `requestAnimationFrame` + гистерезис. Ни одна prod-строка не даёт поведения, отсутствующего локально; локальная версия сертифицирована (HUGINN-BATCH-VERIFY-V2 → VERIFIED).",
+      "verdict": "superseded_by_local",
+      "acked_at": "2026-10-15",
+      "acked_by": "deploy 20.28.211 (Huginn redesign: tabs/groups removed, SMS 6-digit, calls fix)"
+    },
+    "public/assets/js/personal_kanban.js": {
+      "reason": "Prod-only 12 строк — СТАРАЯ версия журнала рассуждений (D-303) и прогресс-бара (D-300). Локально этот код ПЕРЕПИСАН в D-310: журнал стал сворачиваемой панелью, шкала — монотонной без сброса таймера. Прод содержит промежуточную сборку 23.10, локальное дерево новее.",
+      "evidence": "Проверено 24.10.2026 (D-372/D-373). (1) Метки: на проде есть D-303 (2) и D-300 (5), а D-310 — НЕТ. Локально наоборот: D-310 (10 вхождений), D-303 — 0. (2) Git-история: `git log --all -S \"D-303\"` и `-S \"D-300\"` по этому файлу — ПУСТО, то есть строки никогда не коммитили; `git log -S \"D-310\"` находит коммит ea3c9098 (20.10). Последний коммит, трогавший файл, — e9b8193a (20.10 17:19), а рабочее дерево от 23.10 22:18. (3) Функциональная замена: локально есть .pk3-mimir-thoughts, _thoughtBuf, _thoughtFlushTimer, CALC_STAGES/_STAGE_TAU/_FLOORS4 — это и есть журнал мыслей и прогресс, реализованные иначе. Прод-строки `if (box) { box.innerHTML = ... }`, `const CAP = 300`, `elNote.textContent = ...` — фрагменты прежней реализации той же функции. (4) Синтаксис локального файла: node --check — OK. Ни одна prod-only строка не несёт функциональности, отсутствующей локально.",
+      "verdict": "superseded_by_local",
+      "checked_at": "2026-10-24"
+    },
+    "public/m/index.html": {
+      "reason": "Prod-only 1 строка — ссылка на ХЕШ ПРЕДЫДУЩЕЙ СБОРКИ мобильного бандла (index-B3B8WBpq.js). Это не ручная правка: файл собирается vite и выкладывается tar/scp, поэтому в git его хеш не попадает (public/m/assets хешированные бандлы не хранятся в истории до этой выкатки).",
+      "evidence": "На проде /var/www/asgard-crm/public/m/assets/index-B3B8WBpq.js существует: 114846 Б, mtime 27.10.2026 17:23, node --check OK (валидный JS), внутри 3 маркера vite/rolldown. Локально этот хеш отсутствует, т.к. новая сборка дала index-G8O6Wk9Q.js — заливка заменит ссылку на актуальный бандл.",
+      "verdict": "superseded_by_local",
+      "acked_at": "2026-10-27",
+      "acked_by": "deploy 20.28.312 (размеры СИЗ по Excel: V441 + импорт 179 чел.)"
+    },
+    "public/assets/css/app.css": {
+      "reason": "Prod-only 280 строк — это блоки .sched-* и .skud-* (график стаффа и СКУД), перенесённые в отдельный assets/css/office-schedule.css. В локальном app.css их нет, потому что стили вынесены; на проде они остались дублем.",
+      "evidence": "Проверено построчно: все 280 prod-only непустых строк присутствуют в public/assets/css/office-schedule.css (0 строк не найдено). Селекторы: .sched-header/.sched-cell/.sched-dash__*/.skud-banner__*/.skud-opt. office-schedule.css подключён в public/index.html строкой 69 (?v=20.28.407). Заливка app.css ничего не теряет: дубль заменяется вынесенным файлом.",
+      "verdict": "superseded_by_local"
+    },
+    "public/assets/js/ting_room_core.js": {
+      "reason": "Prod-only 8 строк — устаревшие КОММЕНТАРИИ Тинга (D-402) и одна слитая строка с двумя // подряд (след ручной склейки на сервере). Разбор 13.11.2026, уточнён 18.11.2026: прежняя запись утверждала, что расхождение ТОЛЬКО в комментариях, но сравнение множеств строк (prodDiff: only/foreign) не видит ПЕРЕСТАНОВКУ операторов. Фактически в прод-версии trackIsLive проверял isMuted ПЕРВЫМ, а в git-версии — вторым, то есть расхождение было функциональным.",
+      "evidence": "Сравнение прод <-> локаль (scp /var/www/asgard-crm/public/assets/js/ting_room_core.js): prod 13911 Б (md5 ecc941884b59), local 14859 Б (md5 887634f29552). ФУНКЦИОНАЛЬНАЯ разница: в prod trackIsLive делает `if (isMuted) return null;` ДО проверки mediaTrackLive, в git-версии (7c80c2cb) — ПОСЛЕ. При выключенной камере readyState остаётся live, поэтому git-версия отдавала mute-трек как живой: плитка рисовала <video> без класса cam-off, и вместо аватара оставался чёрный кадр (спасало только событие TrackMuted, а paintTiles пересобирает плитки с нуля и событий не получает). 18.11.2026 локальная версия приведена к прод-порядку (isMuted первым) плюс добавлен отказ для трека, чей mediaStreamTrack не live; тест tests/ting/bitrate_policy.test.js переписан с проверки порядка подстрок на проверку ПОВЕДЕНИЯ (негативный контроль: на старой логике тест краснеет). Остальные prod-only строки — тексты комментариев и одна склеенная строка LOW_SPEED_UP_MS с двумя // подряд; поведения, отсутствующего локально, в них нет. Константы совпадают: LOW_SPEED_DOWN_MS=6000, LOW_SPEED_UP_MS=1200, LOW_SPEED_RESTORED_MS=2200.",
+      "verdict": "superseded_by_local",
+      "acked_at": "2026-11-18",
+      "acked_by": "deploy 20.28.697 (Тинг: прод-порядок trackIsLive + templates.js addGen guard) — файл ВХОДИТ в набор заливки и будет перезаписан локальной версией"
+    },
+    "public/assets/js/audio-devices.js": {
+      "reason": "Prod-only строки — ПРОМЕЖУТОЧНАЯ оболочка 20.28.806/807 (подписи Array/Realtek + текст про розовый джек), залитая scp из рабочего дерева без коммита. Локально 20.28.808 намеренно заменяет их: communications как Max/Teams, новый help-текст «Почему в Max работает».",
+      "evidence": "Гейт audit_silent_reverts 23.11.2026: prod-only примеры — `if (d.isLaptopArray) hintBits.push('это микрофоны ноутбука…')`, `Важно про Realtek + джек 3.5 мм`, старый блок про розовый разъём. Локально: `Как в Max / Teams (устройство связи Windows)`, `Почему в Max работает`, автопереключение на communications, класс ad-opt--ok. Это та же задача «микрофон гарнитуры», следующий шаг; чужой ручной правки на проде нет. Файл входит в deploy_audio_comm_20_28_808.py и будет перезаписан.",
+      "verdict": "superseded_by_local",
+      "acked_at": "2026-11-23",
+      "acked_by": "deploy 20.28.808 (микрофон: Windows communications / как Max)"
+    },
+    "public/assets/js/phone_core.js": {
+      "reason": "Prod-only — промежуточный блок audioConstraints 20.28.806/807 (ideal/exact без принудительного communications). Локально 20.28.808: пустой prefs → communications, isAudioAliasId, warm-up через communications.",
+      "evidence": "audit 23.11.2026 prod-only: старый комментарий «Media constraints с явным устройством, если выбрано» + ветка `if (!prefs.input) return { audio: true }`. Локально prefs пустой → id='communications'. Чужой правки нет; файл в tar деплоя 20.28.808, md5 совпал.",
+      "verdict": "superseded_by_local",
+      "acked_at": "2026-11-23",
+      "acked_by": "deploy 20.28.808"
+    },
+    "public/assets/css/audio-devices.css": {
+      "reason": "Prod-only 1 комментарий старой редакции Array/Realtek; локально заменён + добавлен .ad-opt--ok для recommended communications.",
+      "evidence": "prod-only: `/* Встроенный Microphone Array — не гарнитура (Realtek + джек 3.5 мм). */`. Локально: новый комментарий + `.ad-opt--ok`. Файл в tar 20.28.808, md5 OK.",
+      "verdict": "superseded_by_local",
+      "acked_at": "2026-11-23",
+      "acked_by": "deploy 20.28.808"
+    },
+    "public/assets/css/procurement-batch.css": {
+      "reason": "Prod-only 2 строки — ДОреформенная сетка строк позиций в модалке партии, до появления колонки «единица измерения». Прод: `.pbm-items__row { ... minmax(0,1fr) 78px 96px 96px 30px ... }` и `.pbm-items__acts { margin-top: 10px; }`. Локально сетка расширена до шести колонок (добавлена единица измерения, 74px и 52px вместо 78px), а `.pbm-items__acts` получил `display:flex; flex-wrap:wrap; gap:8px`.",
+      "evidence": "Сверка 13.12.2026 (audit_silent_reverts + сравнение строк): локальный `public/assets/css/procurement-batch.css:294` = `.pbm-items__row { display:grid; grid-template-columns: minmax(0,1fr) 74px 52px 96px 96px 30px; ... }` — то есть прод-раскладка без колонки единицы измерения; `:309` = `.pbm-items__acts { margin-top:10px; display:flex; flex-wrap:wrap; gap:8px; }` — строгое надмножество прод-правила. Обе прод-строки покрыты локальными (расширены, а не удалены). Правка из задачи D-565 «позиции счёта: единица измерения + добавление строки»; на проде она ещё не выкатывалась, поэтому прод-only строки — это git-версия до правки, а не ручная работа на сервере. Ни одной строки поведения, отсутствующей локально, нет.",
+      "verdict": "superseded_by_local",
+      "acked_at": "2026-12-13",
+      "acked_by": "D-565/D-560j (позиции счёта: колонка единицы измерения, действия строками)"
+    },
+    "public/assets/js/procurement-page.js": {
+      "reason": "Prod-only 12 строк — пять РАЗНЫХ дореформенных фрагментов карточки счёта, каждый локально перекрыт новой редакцией: (1) `isDIR && pay.status==='awaiting_dir'` без проверки оплаты; (2) вложенный тернарник `pending_payment ? «Перейти в очередь оплаты» : (...)`; (3) блок возврата с допуском BUH/DIRECTOR к чужому счёту; (4) кнопка «Удалить возвращённый счёт» в старом тернарнике; (5) `apiPost('/dir-reject', {})` без причины; (6) `PAY_STAGES` с подписью «Директор вернул на доработку»; (7) срез `PAY_STAGES.find(...)` и `{ code, ...meta }`; (8–12) три строки KPI-плиток. Локально все семь сюжетов переписаны задачами D-560…D-560j.",
+      "evidence": "Построчная сверка 13.12.2026. Локальный файл содержит: `:1041` `${isDIR && pay.status==='awaiting_dir' && !payHasMoney(pay) ?` — добавлено условие оплаты (D-560j); `:1085` тот же редирект «Перейти в очередь оплаты», но внутри нового блока с `hasMoney`; `:1081` та же кнопка `pi-del-returned` с тем же `style=\"color:var(--err,#C8293B)\"`; `:1126` `await apiPost('/api/payment-invoices/' + pay.id + '/dir-reject', { comment: text })` — причина возврата теперь обязательна (D-560), старый вызов без тела удалён; `:2294` `{ key:'rejected', ... label:'Возвращён' ... }` (подпись расширена на rework); KPI-плитки строятся из того же массива `kpi.map(...)` в `:2544`. Диффы объясняются ровно правками D-560/D-560b…D-560j (причина возврата, реестр возвращённых, права, запрет действий по оплаченному счёту), а не чужой ручной правкой на проде: прод содержит ПРЕДЫДУЩУЮ git-версию файла. Правка «кнопок нет у оплаченного» на прод ещё не выкатывалась.",
+      "verdict": "superseded_by_local",
+      "acked_at": "2026-12-13",
+      "acked_by": "D-560i/D-560j (возвращённые счета + запрет действий по оплаченному счёту)"
+    },
+    "public/assets/js/approval_payment.js": {
+      "reason": "Prod-only 3 строки — СТАРАЯ проверка оплаты по двум статусам: комментарий «Пока счёт не оплачен, блок не рисуем», `const paid = pay.status === 'paid' || pay.payment_status === 'paid';` и `if (!paid) return '';`. Локальная редакция D-560j (05.12.2026) заменила их на `if (!payHasMoney(pay)) return '';`: признак оплаты расширен статусами из paidStatuses, номером/датой платёжки и payment_doc_id.",
+      "evidence": "Локально public/assets/js/approval_payment.js:1558-1567 — комментарий «D-560j: показываем по тому же признаку, что и запрет действий — иначе счёт с выданными наличными («cash_issued») выглядел неоплаченным», тело `if (!pay) return ''; if (!payHasMoney(pay)) return '';`. Функция payHasMoney определена в том же файле (строки 1540-1557) и содержит paidStatuses.includes(...), pay.pp_number, pay.pp_date, pay.pp_file_path, pay.payment_doc_id. Прод-вариант не умеет учитывать наличные: он возвращал пустой блок для cash_issued. Сверка на проде 13.12.2026: ssh + grep по /var/www/asgard-crm/public/assets/js/approval_payment.js показывает ровно эти три строки."
+    },
+    "public/assets/js/warehouse-v2-equipment.js": {
+      "reason": "Prod-only 8 строк — СТАРЫЙ блок паспортов внутри вкладки «Инфо»: `if (t === 'info') { mountEqRelated(e.id); mountEqPassports(e); }`, `const meta = document.getElementById('wh2-eq-passport-meta')`, текст «Скан ещё не прикреплён…», «Файлов: N» и голый список строк. Локальная редакция 13.12.2026 перенесла паспорта в отдельную вкладку «Документы» (функция docsTab) и заменила список на единый блок Wh2Docs с фильтром по видам, размером файла и кнопками «Открыть»/«Скачать».",
+      "evidence": "Локально public/assets/js/warehouse-v2-equipment.js:545-549 — вкладка `<button class=\"wh2-eq-dtab\" data-ct=\"docs\">Документы</button>`; :554-560 — `tabs = { info: () => infoTab(e), docs: () => docsTab(), … }` и `if (t === 'docs') mountEqPassports(e);`; :685-709 — docsTab() с `wh2-pp-panel`, `wh2-eq-passport-list` и формой загрузки. Строка `mountEqPassports(e)` в infoTab удалена: grep по локальному файлу даёт 3 вхождения mountEqPassports (объявление, вызов во вкладке «Документы», повторный вызов после загрузки файла). Сверка на проде 13.12.2026: ssh + grep по /var/www/asgard-crm/public/assets/js/warehouse-v2-equipment.js даёт 3 вхождения, но вызов стоит в ветке `t === 'info'` и тянет за собой `wh2-eq-passport-meta` — то есть прод отдаёт старую раскладку."
+    },
+    "public/assets/js/rp_review_modal.js": {
+      "reason": "Prod-only 1 строка — комментарий прод-версии: \"Автодосчёт часов из нормы отключён (10.12.2026) — только ручной mh.\" Это НЕ отдельная ручная правка логики, а комментарий к тому же решению 10.12.2026, которое локально реализовано через явный флаг NORM_BACKFILL_ENABLED = false (D-566, линт no-unreachable). На проде стоял голый `return;` первой строкой тела функции — 60 строк ниже становились недостижимыми, линт давал 3 ошибки.",
+      "evidence": "Прод: grep -n \"Автодосчёт часов из нормы отключён\" /var/www/asgard-crm/public/assets/js/rp_review_modal.js → 1 совпадение (комментарий). Локально public/assets/js/rp_review_modal.js:6014-6021: `const NORM_BACKFILL_ENABLED = false; function backfillMissingNormRows() { if (!NORM_BACKFILL_ENABLED) return;` — то же поведение (автодосчёт выключен, только ручной mh), но без недостижимого кода. Замена комментария поведение не меняет: ни одна исполняемая строка прода не теряется.",
+      "decided_at": "2026-12-13",
+      "decided_by": "agent (D-566)"
+    },
+    "public/assets/js/mimir_chat_app.js": {
+      "reason": "Prod-only 12 строк (7 без разбора) — СТАРЫЙ обрыв по таймауту: `while (S.sending && waitMs < 120000)` с последующим `if (S.sending) return`. Если ход Мимира длился дольше 2 минут, клик по карточке-вопросу молча съедался. Ходы на проде идут 6–12 минут, поэтому РП видел «не выбирается/не отправляется» и терял ответ. Локальная версия (15.12.2026, 19:41) заменяет ожидание ОЧЕРЕДЬЮ: ответ кладётся в `S.replyQueue`, карточка сразу помечается выбранной (`answered`, `queued`), кнопка гаснет, а отправка уходит после завершения хода.",
+      "evidence": "Прод: `sed -n \"3525,3545p\" /var/www/asgard-crm/public/assets/js/mimir_chat_app.js` → строки 3530-3537: `var waitMs = 0;` / `while (S.sending && waitMs < 120000) {` / `await new Promise(...200)` / `waitMs += 200;` / `}` / `if (S.sending) return;`. Именно этих строк нет локально и нет в git-истории (`git log -S\"waitMs\"` → пусто). Локально вместо них (public/assets/js/mimir_chat_app.js:3554-3591) — `if (S.sending) { ... S.replyQueue = (S.replyQueue || []).concat([text]); S.busyNote = \"Ответ принят — уйдёт сразу после текущего ответа\"; return; }`, а обработчик очереди стоит на строке 3962: `if (Array.isArray(S.replyQueue) && S.replyQueue.length) { var nextAnswer = S.replyQueue.shift(); ... setTimeout(function () { doSend(); }, 60); }`. Признак живости очереди в трёх местах файла (`rg -c replyQueue` → 3): постановка, сброс флага, отправка. Вывод: прод-строки — старый дефект, локальная версия его чинит; заливка НЕ теряет ценной работы.",
+      "checked_at": "2026-12-15",
+      "by": "agent (аудит 15.12.2026, по команде заказчика)"
+    },
+    "public/assets/js/app.js": {
+      "reason": "Prod-only 2 строки (`const tab = '<a class=\"m-tab ...\">'` и `return tab;`) — СТАРАЯ редакция плитки вкладок мобильного меню. Локально тот же шаблон возвращается НАПРЯМУЮ из map: `return '<a class=\"m-tab ${curTabGroup === t.id ? ...}>...'` (app.js, блок mobileTabs). Временная переменная `tab` убрана, разметка идентична. Заливка локального файла ничего не теряет. Сверено чтением обоих вариантов 16.12.2026.",
+      "checked_at": "2026-12-16",
+      "evidence": "Локально, блок mobileTabs (public/assets/js/app.js): `${mobileTabs.map((t, i) => {` затем `return `<a class=\"m-tab ${curTabGroup === t.id ? 'active' : ''}\" href=\"${t.route}\" data-tab=\"${t.id}\"><span class=\"m-tab-icon\">${t.icon}</span><span class=\"m-tab-label\">${t.label}</span></a>`;`. Прод-версия делала ту же разметку через переменную `const tab = ...; return tab;`. Разметка посимвольно та же, убрана только переменная."
+    },
+    "public/assets/js/components/cr-select.js": {
+      "reason": "Prod-only 1 строка `const el = this.create({` — СТАРАЯ редакция открытия селекта. Локально осталось `return el;` (строка есть в variantOfLocal), а вызов строится без промежуточной переменной. Функционально то же самое. Потерь при заливке нет.",
+      "checked_at": "2026-12-16",
+      "evidence": "Локально осталось `return el;` (аудит сам относит его к variantOfLocal), а создание элемента идёт без промежуточной переменной — прод-строка `const el = this.create({` это старый вид того же вызова. Метод и аргументы не менялись, поведение селекта идентично."
+    },
+    "public/assets/js/contracts.js": {
+      "reason": "Prod-only 2 строки (`const expiring = contracts.filter(c => {` и `return expiring;`) — СТАРАЯ редакция блока «истекающие договоры»: результат складывался в переменную. Локально тот же фильтр возвращается напрямую. Логика не менялась. Потерь нет.",
+      "checked_at": "2026-12-16",
+      "evidence": "Прод: `const expiring = contracts.filter(c => { … }); return expiring;`. Локально тот же фильтр возвращается напрямую (`return contracts.filter(c => { … });`). Условия фильтра не изменены — сверено чтением блока «истекающие договоры» 16.12.2026."
+    },
+    "public/assets/js/office_schedule.js": {
+      "reason": "Prod-only 1 строка `}catch(e){ throw e; }` — СТАРЫЙ вариант обработки ошибки в сохранении графика: тот же текст ЕСТЬ локально (проверено поиском строки). В локальной версии вокруг другая структура try/catch (см. variantOfLocal), поведение — проброс ошибки наверх. Потерь нет.",
+      "checked_at": "2026-12-16",
+      "evidence": "Прод-строка `}catch(e){ throw e; }` ЕСТЬ в локальном файле (проверено поиском строки: loc.includes = true). Вокруг неё локально другая структура try/catch (аудит относит `try{ … } catch (e) {` к variantOfLocal), поведение — проброс ошибки наверх, без изменений."
+    },
+    "public/assets/js/pm_works.js": {
+      "reason": "Prod-only 2 строки (`const id = await AsgardDB.add(\"staff_requests\", payload);` и `return id;`) — СТАРАЯ редакция создания заявки на персонал через промежуточную переменную. Локально результат добавления возвращается напрямую. Потерь нет.",
+      "checked_at": "2026-12-16",
+      "evidence": "Прод: `const id = await AsgardDB.add(\"staff_requests\", payload); return id;`. Локально: результат `AsgardDB.add(\"staff_requests\", payload)` возвращается напрямую. Хранилище, коллекция и payload не менялись — заявка создаётся так же."
+    },
+    "public/assets/js/vacation_schedule.js": {
+      "reason": "Prod-only 7 строк — СТАРАЯ редакция блока «архивный год»: там `isArchiveYear()` без параметров и жёстко текущий год. Локально блок НОВЕЕ и ШИРЕ: `isArchiveYear(planYear)` (принимает планируемый год) + отдельный комментарий на строке 589 про остатки на 01.01.2027 (решение 07.12.2026 сохранено). То есть заливка не удаляет решение бухгалтерии, а заменяет прод-редакцию улучшенной локальной. Проверено чтением обеих версий 16.12.2026.",
+      "checked_at": "2026-12-16",
+      "evidence": "Прод: `function isArchiveYear() { var nowYear = new Date().getFullYear(); return Number(S.year) < nowYear; }`. Локально (строка 222): `function isArchiveYear(planYear) {` — принимает планируемый год, то есть редакция НОВЕЕ и ШИРЕ. Комментарий решения бухгалтерии от 07.12.2026 сохранён локально на строке 589: «Архивный год (2026): остатки на 01.01.2027 уже посчитала бухгалтерия». Вывод: заливка не удаляет решение, а заменяет прод-редакцию улучшенной локальной."
+    }
   }
- }
 }

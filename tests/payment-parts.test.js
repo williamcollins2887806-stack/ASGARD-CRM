@@ -1,0 +1,102 @@
+'use strict';
+// Проверка арифметики payment-parts без БД: копейки, нечётные суммы, проценты.
+const p = require('../src/services/payment-parts');
+
+let fail = 0;
+function eq(label, got, want) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (!ok) fail++;
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${label}: ${JSON.stringify(got)}${ok ? '' : ' != ' + JSON.stringify(want)}`);
+}
+
+// 1. Ровно 50/50 от 741150
+{
+  const stages = p.resolveAmounts(p.parseSchedule([
+    { pct: 50, amount: 370575, due_at: '2026-12-02' },
+    { pct: 50, amount: 370575, due_at: '2026-12-18' },
+  ]), 741150);
+  eq('50/50 суммы', stages.map((s) => s.amount), [370575, 370575]);
+  eq('50/50 сходится', p.checkParts({ amount: 741150, payment_kind: 'partial', payment_schedule: stages }).ok, true);
+}
+
+// 2. Только проценты 50/50 — суммы должны дозаполниться
+{
+  const stages = p.resolveAmounts(p.parseSchedule([{ pct: 50 }, { pct: 50 }]), 741150);
+  eq('проценты→суммы', stages.map((s) => s.amount), [370575, 370575]);
+}
+
+// 3. Нечётное: 3 части по 33.33% от 100 ₽ — сумма должна сойтись до копейки
+{
+  const stages = p.resolveAmounts(p.parseSchedule([{ pct: 33.33 }, { pct: 33.33 }, { pct: 33.34 }]), 100);
+  const sum = stages.reduce((s, x) => s + p.toKop(x.amount), 0);
+  eq('33/33/34 от 100 = 10000 коп', sum, 10000);
+  eq('33/33/34 сходится', p.checkParts({ amount: 100, payment_kind: 'partial', payment_schedule: stages }).ok, true);
+}
+
+// 4. Не сходится — должен быть отказ с понятным кодом
+{
+  const r = p.checkParts({ amount: 741150, payment_kind: 'partial', payment_schedule: [{ pct: 50, amount: 300000 }, { pct: 50, amount: 300000 }] });
+  eq('расхождение суммы → отказ', r.ok, false);
+  eq('код отказа', r.code, 'parts_sum_mismatch');
+  console.log('   текст:', r.message);
+}
+
+// 5. Одна часть — тоже отказ
+{
+  const r = p.checkParts({ amount: 1000, payment_kind: 'partial', payment_schedule: [{ pct: 100, amount: 1000 }] });
+  eq('одна часть → отказ', r.code, 'parts_single');
+}
+
+// 6. Пустой график у partial — отказ
+{
+  const r = p.checkParts({ amount: 1000, payment_kind: 'partial', payment_schedule: [] });
+  eq('пустой график → отказ', r.code, 'parts_empty');
+}
+
+// 7. Обычный счёт (не partial) с пустым графиком — можно
+{
+  eq('обычный счёт ok', p.checkParts({ amount: 1000, payment_schedule: [] }).ok, true);
+}
+
+// 8. Часть без суммы и процента — отказ
+{
+  const r = p.checkParts({ amount: 1000, payment_kind: 'partial', payment_schedule: [{ pct: 50, amount: 500 }, { note: 'вторая' }] });
+  eq('часть без суммы → отказ', r.code, 'parts_amount_missing');
+}
+
+// 9. План: одна часть оплачена, остаток 370575, next_part = №2
+{
+  const plan = p.paymentPlan(
+    { amount: 741150, payment_kind: 'partial', payment_schedule: [{ pct: 50, amount: 370575 }, { pct: 50, amount: 370575, due_at: '2026-12-18' }] },
+    [{ part_no: 0, amount: 370575, pp_number: '512' }]);
+  eq('оплачено', plan.paid, 370575);
+  eq('остаток', plan.remain, 370575);
+  eq('оплаченных частей', plan.paid_parts, 1);
+  eq('следующая часть №', plan.next_part && plan.next_part.no, 1);
+  eq('действие', plan.action, 'pay_part');
+}
+
+// 10. Всё оплачено — done, остаток 0
+{
+  const plan = p.paymentPlan(
+    { amount: 741150, payment_kind: 'partial', payment_schedule: [{ pct: 50, amount: 370575 }, { pct: 50, amount: 370575 }] },
+    [{ part_no: 0, amount: 370575 }, { part_no: 1, amount: 370575 }]);
+  eq('всё оплачено: остаток', plan.remain, 0);
+  eq('всё оплачено: действие', plan.action, 'done');
+}
+
+// 11. Обычный счёт без графика: план пустой, action=pay_all
+{
+  const plan = p.paymentPlan({ amount: 500 }, []);
+  eq('без графика: action', plan.action, 'pay_all');
+  eq('без графика: остаток', plan.remain, 500);
+}
+
+// 12. Копейки не теряются: 1234.56 + 1234.56 = 2469.12
+{
+  const stages = p.resolveAmounts(p.parseSchedule([{ pct: 50 }, { pct: 50 }]), 2469.12);
+  eq('копейки 2469.12', stages.map((s) => s.amount), [1234.56, 1234.56]);
+}
+
+console.log(fail ? `\nИТОГ: ${fail} FAIL` : '\nИТОГ: все проверки PASS');
+process.exit(fail ? 1 : 0);

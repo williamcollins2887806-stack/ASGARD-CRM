@@ -226,6 +226,10 @@ async function myInvoices(db, user, opts = {}) {
                видеть свою просьбу и ОТВЕТ на неё, иначе канал в одну сторону. */
             pi.initiator_buh_note, pi.initiator_buh_note_at, pi.initiator_buh_note_read_at,
             pi.initiator_buh_note_reply, pi.initiator_buh_note_by,
+            /* D-577: график частей и журнал платежей — остаток считает
+               payment-parts. Без журнала телефон видел бы «не оплачено»
+               у счёта, где первая часть уже прошла. */
+            pi.payment_kind, pi.payment_schedule,
             buh.name AS buh_name,
             nbu.name AS initiator_buh_note_by_name,
             pi.approval_expires_at, pi.dir_approved_at, pi.buh_acted_at,
@@ -279,6 +283,28 @@ async function myInvoices(db, user, opts = {}) {
     params
   );
 
+  /* D-577: журнал платежей по частям — ОДИН запрос на всю пачку, а не N+1.
+     Строки без графика не нуждаются в нём, но лишний запрос дешевле, чем
+     30 отдельных. Ошибку глотаем: карточка обязана открыться и на клоне
+     без миграции V568. */
+  try {
+    const ids = rows.map((r) => Number(r.id)).filter((n) => Number.isFinite(n) && n > 0);
+    if (ids.length) {
+      const jr = await db.query(
+        `SELECT payment_invoice_id, part_no, amount, pp_number, pp_date, paid_at
+           FROM payment_invoice_payments
+          WHERE payment_invoice_id = ANY($1::int[])
+          ORDER BY part_no ASC, id ASC`, [ids]);
+      const byPay = new Map();
+      for (const p of jr.rows) {
+        const k = Number(p.payment_invoice_id);
+        if (!byPay.has(k)) byPay.set(k, []);
+        byPay.get(k).push(p);
+      }
+      for (const r of rows) r.part_payments = byPay.get(Number(r.id)) || [];
+    }
+  } catch (_) { /* нет таблицы журнала — считаем по графику */ }
+
   const items = rows.map((x) => {
     // Число позиций: в реестре (price_records) ИЛИ в самой заявке (line_items_json).
     // У черновиков реестра ещё нет — там только line_items_json, и без этого
@@ -316,6 +342,39 @@ async function myInvoices(db, user, opts = {}) {
     base.initiator_buh_note_by_name = x.initiator_buh_note_by_name || null;
     base.initiator_buh_note_reply = x.initiator_buh_note_reply || null;
     base.has_initiator_buh_reply = !!(x.initiator_buh_note_reply && String(x.initiator_buh_note_reply).trim());
+    /* D-577 (16.12.2026, заказчик): «система видела остаток оплаты например
+       50 %». У мобилки своего decoratePayment нет — остаток и части считаем
+       здесь той же функцией, что и десктоп, иначе телефон показывал бы
+       «оплачен» у счёта с непокрытым остатком. */
+    try {
+      const partsSvc = require('./payment-parts');
+      const sched = partsSvc.parseSchedule(x.payment_schedule);
+      if (sched.length) {
+        // D-577: журнал платежей подмешан ЗАРАНЕЕ одним запросом на всю пачку
+        // (см. attachPartPayments в myInvoices) — здесь только расчёт.
+        const plan = partsSvc.paymentPlan(x, Array.isArray(x.part_payments) ? x.part_payments : []);
+        base.is_partial = plan.is_partial;
+        base.parts = plan.parts.map((p) => ({
+          no: p.no, pct: p.pct, amount: p.amount, due_at: p.due_at,
+          is_paid: p.is_paid, paid_amount: p.paid || 0,
+          pp_number: (p.payment && p.payment.pp_number) || null,
+        }));
+        base.total_parts = plan.total_parts;
+        base.paid_parts = plan.paid_parts;
+        base.paid_amount = plan.paid;
+        base.remain_amount = plan.remain;
+        base.next_part_no = plan.next_part ? plan.next_part.no : null;
+        base.parts_label = plan.total_parts
+          ? `Оплачено ${plan.paid_parts} из ${plan.total_parts}`
+            + (plan.remain > 0
+              ? `, остаток ${Number(plan.remain).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽`
+              : '')
+          : null;
+      } else {
+        base.is_partial = false;
+        base.parts = [];
+      }
+    } catch (_) { base.parts = base.parts || []; }
     // «Ждёт ответа» — вопрос есть, ответа нет и бухгалтерия ещё не прочитала.
     base.buh_note_awaiting = base.has_initiator_buh_note && !base.has_initiator_buh_reply
       && !x.initiator_buh_note_read_at;

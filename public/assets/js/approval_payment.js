@@ -266,9 +266,19 @@ window.AsgardApprovalPaymentPage = (function() {
         }
       }
       const dueChip = formatPayDueForDir(item);
+      /* D-576 (16.12.2026, Витя Баринов): у директора сначала дата
+         СОГЛАСОВАНИЯ, потом срок оплаты. И баннер «СРОЧНО!!!!» по ручной
+         метке инициатора. */
+      const dlRaw = item.approval_deadline ? String(item.approval_deadline).slice(0, 10) : '';
+      const dlRu = dlRaw ? dlRaw.split('-').reverse().join('.') : '';
+      const isUrg = item.is_urgent === true || item.initiator_intent === 'urgent';
+      const urgentBanner = isUrg
+        ? `<div style="margin-top:7px;padding:6px 10px;border-radius:8px;background:color-mix(in srgb, var(--err, #c8293b) 16%, transparent);border-left:3px solid var(--err, #c8293b);font-size:12.5px;font-weight:800;color:var(--err, #c8293b)">⚡ СРОЧНО!!!!</div>`
+        : '';
       const chips = [
         item.initiator_name ? `от ${esc(String(item.initiator_name).split(' ')[0])}` : '',
         item.supplier_inn ? `ИНН ${esc(item.supplier_inn)}` : '',
+        dlRu ? `согласовать до ${esc(dlRu)}` : '',
         dueChip.text ? `оплата: ${esc(dueChip.text)}` : ''
       ].filter(Boolean);
       /* D-548 (01.12.2026, заказчик): «нужен баннер — что за расход, какая
@@ -349,6 +359,7 @@ window.AsgardApprovalPaymentPage = (function() {
             <div style="font-weight:600">${esc(item.title || (item.label + ' #' + item.id))}</div>
             <div class="help" style="margin-top:4px">${item.basis_text ? esc(item.basis_text) + ' · ' : ''}${new Date(item.updated_at).toLocaleString('ru-RU')}</div>
             ${spendBanner}
+            ${urgentBanner}
             ${reworkNote}
             ${obsNote}
             ${autoNote}
@@ -674,6 +685,14 @@ window.AsgardApprovalPaymentPage = (function() {
     pool.sort((a, b) => {
       const da = ymd(a.due_date) || '9999-99-99';
       const db2 = ymd(b.due_date) || '9999-99-99';
+      /* D-576 (16.12.2026): ручная метка «Срочный» — всегда наверх, и
+         «согласовать до» раньше, чем срок оплаты. */
+      const ua = (a.is_urgent === true || a.initiator_intent === 'urgent') ? 0 : 1;
+      const ub = (b.is_urgent === true || b.initiator_intent === 'urgent') ? 0 : 1;
+      if (ua !== ub) return ua - ub;
+      const sla = ymd(a.approval_deadline) || '9999-99-99';
+      const slb = ymd(b.approval_deadline) || '9999-99-99';
+      if (sla !== slb) return sla < slb ? -1 : 1;
       // Ручные сортировки заказчика (выпадающий список) главнее автопорядка.
       if (_buhSort === 'due_desc') {
         return da < db2 ? 1 : da > db2 ? -1 : 0;
@@ -733,6 +752,9 @@ window.AsgardApprovalPaymentPage = (function() {
     };
     const rowInv = (it) => `<tr data-entity="${esc(it.entity_type)}" data-id="${it.id}" class="ap-row ap-row--${it.due_tone || 'none'}" style="cursor:pointer">
       <td style="padding:10px 12px;border-bottom:1px solid var(--brd)">${esc(it.supplier_name || '—')}
+        ${(it.is_urgent === true || it.initiator_intent === 'urgent')
+          ? ' <span class="ap-flag" style="background:color-mix(in srgb, var(--err, #c8293b) 16%, transparent);color:var(--err, #c8293b);font-weight:800">⚡ СРОЧНО!!!!</span>'
+          : ''}
         ${it.is_request ? ' <span class="ap-flag ap-flag--warn" style="background:#ede9fe;color:#5b21b6">ЗАЯВКА</span>' : ''}
         ${it.invoice_number ? `<span class="help"> №${esc(it.invoice_number)}</span>` : ''}
         ${spendChip(it)}
@@ -742,6 +764,8 @@ window.AsgardApprovalPaymentPage = (function() {
           ? `<div class="ap-approver" title="${esc(`Согласовал: ${it.dir_approved_name || it.dir_approved_short}`)}">✓ Согласовано: ${esc(it.dir_approved_short || it.dir_approved_name)}</div>`
           : ''}
         ${it.has_dir_note ? `<div class="help" style="margin-top:4px;color:var(--t2)">✎ ${esc(String(it.dir_note).slice(0, 70))}</div>` : ''}
+        <!-- D-576: дата согласования — до срока оплаты, если она задана. -->
+        ${it.approval_deadline ? `<div style="margin-top:4px;font-size:11.5px;font-weight:700;color:var(--err, #c8293b)">Согласовать до ${esc(String(it.approval_deadline).slice(0, 10).split('-').reverse().join('.'))}</div>` : ''}
         <!-- D-561 (14.12.2026, заказчик): «в реестре оплат у бухгалтерии нужен
              баннер, что это ОБС — оплата через ОБС». Бухгалтерия должна видеть
              способ оплаты в строке: от этого зависит, с какого счёта платить. -->
@@ -1795,6 +1819,30 @@ window.AsgardApprovalPaymentPage = (function() {
                 <dt>${isRequestDoc ? 'Исполнитель' : 'Поставщик'}</dt><dd>${esc(pay.supplier_name || '—')}</dd>
                 ${pay.supplier && pay.supplier.inn ? `<dt>ИНН / КПП</dt><dd>${esc(pay.supplier.inn)}${pay.supplier.kpp ? ' / ' + esc(pay.supplier.kpp) : ''}</dd>` : ''}
                 ${pay.initiator_name ? `<dt>От кого ${isRequestDoc ? 'заявка' : 'счёт'}</dt><dd>${esc(pay.initiator_name)}${pay.initiator_role ? ' · ' + esc(pay.initiator_role) : ''}</dd>` : ''}
+                ${(pay.is_urgent === true || pay.initiator_intent === 'urgent')
+                  ? '<dt>Метка</dt><dd><strong style="color:var(--err, #c8293b)">⚡ СРОЧНО!!!!</strong> счёт помечен инициатором</dd>'
+                  : ''}
+                ${pay.approval_deadline ? `<dt>Согласовать до</dt><dd><strong style="color:var(--err, #c8293b)">${esc(String(pay.approval_deadline).slice(0, 10).split('-').reverse().join('.'))}</strong></dd>` : ''}
+                ${/* D-577: счёт, оплаченный частями. Бухгалтерия должна видеть
+                     «оплачено 1 из 2, остаток 370 575 ₽» и какую часть платить
+                     следующей — иначе платят второй раз всю сумму. Считает
+                     сервер (payment-parts), здесь только печать. */
+                  (() => {
+                    const parts = Array.isArray(pay.parts) ? pay.parts : [];
+                    if (!parts.length) return '';
+                    const paid = Number(pay.paid_amount) || 0;
+                    const remain = Number(pay.remain_amount) || 0;
+                    const next = parts.find((p) => !p.is_paid);
+                    const fmt = (v) => Number(v || 0).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    return `<dt>Оплата частями</dt><dd>`
+                      + `<strong>Оплачено ${esc(pay.paid_parts || 0)} из ${esc(pay.total_parts || parts.length)}</strong>`
+                      + ` — ${fmt(paid)} ₽`
+                      + (remain > 0 ? `, <strong style="color:var(--err, #c8293b)">остаток ${fmt(remain)} ₽</strong>` : ', остатка нет')
+                      + (next ? `<div class="ap-hint">Следующая часть № ${next.no + 1} — ${fmt(next.amount)} ₽`
+                        + (next.due_at ? `, срок ${esc(String(next.due_at).slice(0, 10).split('-').reverse().join('.'))}` : '')
+                        + '. Платится отдельным поручением, счёт остаётся одной строкой.</div>' : '')
+                      + `</dd>`;
+                  })()}
                 ${pay.registry_doc && pay.registry_doc.invoice_number ? `<dt>${isRequestDoc ? 'Заявка №' : 'Счёт №'}</dt><dd>${esc(pay.registry_doc.invoice_number)}${pay.registry_doc.invoice_date ? ' от ' + esc(String(pay.registry_doc.invoice_date).slice(0,10)) : ''}</dd>` : ''}
                 ${isRequestDoc ? `
                   <dt>Вид заявки</dt><dd>${esc(reqKindLabel)}</dd>

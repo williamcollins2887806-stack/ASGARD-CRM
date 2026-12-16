@@ -1597,6 +1597,17 @@ window.AsgardDocHubPage = (function () {
     // D-362: этап ЗАЯВКИ на оплату — главный признак, где счёт сейчас.
     // Раньше реестр его не знал и показывал только «ждём»/«оплачен».
     const st = String(row.payment_invoice_status || '');
+    /* D-577 (16.12.2026, заказчик): счёт, оплаченный ЧАСТЯМИ. Это главнее
+       этапа заявки: бухгалтерия должна видеть «оплачено 1 из 2, остаток
+       370 575 ₽», а не просто «ждёт оплаты» — иначе платят второй раз целиком. */
+    if (row.pay_status === 'partial' && Number(row.remain_amount) > 0) {
+      const rem = Number(row.remain_amount);
+      const paid = Number(row.paid_amount) || 0;
+      const remTxt = money(rem);
+      const paidTxt = money(paid);
+      return '<span class="dh-pill dh-pill--warn">оплачен частично</span>'
+        + `<div class="dh-subline">оплачено ${paidTxt}, остаток ${remTxt}</div>`;
+    }
     if (st === 'awaiting_dir') {
       return '<span class="dh-pill dh-pill--warn">у директора</span><div class="dh-subline">ждёт согласования</div>';
     }
@@ -3900,6 +3911,62 @@ window.AsgardDocHubPage = (function () {
   }
 
   /**
+   * D-577 (16.12.2026, заказчик): «система видела остаток оплаты например 50 %».
+   *
+   * Показываем факт денег, а не только план: какие части оплачены (с номером ПП),
+   * сколько осталось, какую часть платить следующей. Без этого бухгалтерия
+   * видела «ждёт оплаты» у счёта, где половина уже ушла, и платила второй раз
+   * всю сумму.
+   *
+   * Считаем на СЕРВЕРЕ (`parts`, `paid_amount`, `remain_amount` из
+   * decoratePayment / payment-parts) — десктоп и телефон печатают одни числа.
+   */
+  function partialPlanHtml(row) {
+    const parts = Array.isArray(row.parts) ? row.parts : [];
+    if (!parts.length || String(row.payment_kind) !== 'partial') return '';
+    const paid = Number(row.paid_amount) || 0;
+    const remain = Number(row.remain_amount) || 0;
+    const done = parts.filter((p) => p.is_paid).length;
+    const total = parts.length;
+
+    const rowsHtml = parts.map((p) => {
+      const when = p.due_at ? fmtDate(p.due_at) : '';
+      const pp = p.pp_number ? `ПП № ${esc(String(p.pp_number))}` : '';
+      const state = p.is_paid
+        ? `<span class="dh-pill dh-pill--ok">оплачено</span>${pp ? ` <span class="dh-subline">${pp}</span>` : ''}`
+        : `<span class="dh-pill dh-pill--warn">ждёт оплаты</span>`;
+      return `<tr>
+        <td>${p.no + 1}</td>
+        <td>${p.pct != null ? esc(String(p.pct)) + ' %' : '—'}</td>
+        <td style="text-align:right">${esc(money(p.amount))}</td>
+        <td>${esc(when) || '—'}</td>
+        <td>${state}</td>
+      </tr>`;
+    }).join('');
+
+    const next = parts.find((p) => !p.is_paid);
+    return `<div class="dh-section" style="margin-top:12px">
+      <div class="dh-section__h">Оплата частями — оплачено ${done} из ${total}</div>
+      <div class="dh-section__b">
+        <p style="margin:0 0 8px">
+          Оплачено <b>${esc(money(paid))}</b> из ${esc(money(Number(row.amount_gross) || Number(row.amount) || 0))}.
+          Остаток — <b>${esc(money(remain))}</b>.
+        </p>
+        <table class="dh-table" style="width:100%">
+          <thead><tr>
+            <th>Часть</th><th>Доля</th><th style="text-align:right">Сумма</th><th>Срок</th><th>Состояние</th>
+          </tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+        ${next ? `<p class="dh-hint" style="margin-top:8px">
+          Следующая к оплате — часть ${next.no + 1} на ${esc(money(next.amount))}${next.due_at ? `, срок ${esc(fmtDate(next.due_at))}` : ''}.
+          Бухгалтерия проведёт её отдельным платежом: счёт остаётся одной строкой.</p>`
+        : '<p class="dh-hint" style="margin-top:8px">Все части оплачены — счёт закрыт.</p>'}
+      </div>
+    </div>`;
+  }
+
+  /**
    * V394: строки графика частичной оплаты (payment_schedule) для drawer.
    * Каждый этап: процент/сумма/срок/оплачен.
    */
@@ -5356,7 +5423,7 @@ window.AsgardDocHubPage = (function () {
                 <div class="dh-sum-hero" data-gross="${esc(String(sums.gross))}">
                   <div class="dh-sum-hero__main">${esc(grossTxt)}</div>
                   <div class="dh-sum-hero__sub">${esc(sumSub)}</div>
-                  <div class="dh-sum-hero__due">Срок оплаты: ${fmtDate(row.payment_due_at) || 'не указан'}</div>
+                  <div class="dh-sum-hero__due">${row.approval_deadline ? `Согласовать до: ${fmtDate(row.approval_deadline)} · ` : ''}Срок оплаты: ${fmtDate(row.payment_due_at) || 'не указан'}</div>
                 </div>
                 <div class="dh-grid2" style="margin-top:12px">
                   <div class="dh-field"><label>Сумма с НДС</label>${moneyFieldHtml({ id: 'drGross', value: sums.gross })}</div>
@@ -5563,6 +5630,8 @@ window.AsgardDocHubPage = (function () {
               <div class="dh-section__b">
                 <div class="dh-grid2">
                   <div class="dh-field"><label>Срок оплаты</label><input type="date" id="drPayDue" value="${esc(String(row.payment_due_at || '').slice(0, 10))}"/></div>
+                  <div class="dh-field"><label>Согласовать до</label><input type="date" id="drApprovalDeadline" value="${esc(String(row.approval_deadline || '').slice(0, 10))}"/></div>
+                  <div class="dh-field"><label class="dh-check"><input type="checkbox" id="drUrgent" ${row.is_urgent ? 'checked' : ''}/> ⚡ Срочный счёт</label></div>
                   <div class="dh-field"><label>Срок СФ</label><input type="date" id="drSfDue" value="${esc(String(row.sf_due_at || '').slice(0, 10))}"/></div>
                 </div>
                 <div class="dh-field"><label>Примечание сверки</label><textarea id="drRecNote" rows="2" placeholder="Акт сверки, расхождения…">${esc(row.reconciliation_note || '')}</textarea></div>
@@ -5599,6 +5668,7 @@ window.AsgardDocHubPage = (function () {
                   <button type="button" class="dh-btn dh-btn--sm dh-btn--ghost" id="drAddStage">+ этап</button>
                   <p class="dh-hint">Каждый неоплаченный этап — своя контрольная точка светофора. Суммы в ₽, дата — срок.</p>
                 </div>
+                ${partialPlanHtml(row)}
               </div>
             </div>
 
@@ -6064,6 +6134,9 @@ window.AsgardDocHubPage = (function () {
           no_payment_terms: !!d.querySelector('#drNoPaymentTerms')?.checked,
           payment_schedule: readSchedule(d),
           reconciliation_note: d.querySelector('#drRecNote')?.value || null,
+          // D-576: дедлайн согласования и метка «Срочный» (пишутся в заявку).
+          approval_deadline: d.querySelector('#drApprovalDeadline')?.value || null,
+          is_urgent: !!d.querySelector('#drUrgent')?.checked,
           doc_owner_id: parseInt((window.CRSelect ? CRSelect.getValue('drDocOwner') : null) || d.querySelector('#drDocOwner')?.value) || null,
           // D-306: под-ответственный — свободный текст (может быть пустым).
           doc_owner_note: (d.querySelector('#drDocOwnerNote')?.value || '').trim() || null,
@@ -6082,6 +6155,21 @@ window.AsgardDocHubPage = (function () {
           const bodyEl = d.querySelector('.dh-drawer__body');
           const keepBody = bodyEl ? bodyEl.scrollTop : 0;
           await api('/' + id, { method: 'PUT', body: JSON.stringify(patch) });
+          // D-576: дедлайн согласования и «Срочный» живут в заявке
+          // (payment_invoices), а не в doc_registry. Если заявка связана —
+          // пишем их туда отдельным PATCH.
+          if (row.payment_invoice_id) {
+            try {
+              await fetch(`/api/payment-invoices/${row.payment_invoice_id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json', ...authHeaders(true) },
+                body: JSON.stringify({
+                  approval_deadline: patch.approval_deadline || null,
+                  is_urgent: patch.is_urgent === true,
+                }),
+              });
+            } catch (_) { /* поле заявки — не критично для сохранения реестра */ }
+          }
           toast('Сохранено', 'Карточка обновлена', 'ok');
           // D-297: обновляем только строку в таблице, а не всю страницу.
           // Раньше здесь был refresh() + openDrawer(id) — таблица перерисовывалась

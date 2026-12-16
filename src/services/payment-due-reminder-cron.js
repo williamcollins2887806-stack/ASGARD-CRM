@@ -117,7 +117,11 @@ async function findDue(db, now = new Date()) {
                  THEN COALESCE(pi.approval_deadline, pi.due_date, d.payment_due_at)
                  ELSE COALESCE(pi.due_date, d.payment_due_at) END AS eff_date,
             pi.created_by AS initiator_id,
-            u.name AS initiator_name, u.email AS initiator_email
+            u.name AS initiator_name, u.email AS initiator_email,
+            /* D-577: счёт с графиком частей. Напоминание должно считаться по
+               сроку НЕОПЛАЧЕННОЙ части, а не по сроку всего счёта: иначе
+               после оплаты первой половины крон молчал бы об остатке. */
+            pi.payment_schedule, pi.payment_kind
        FROM payment_invoices pi
        LEFT JOIN doc_registry d ON d.id = pi.doc_registry_id
        LEFT JOIN users u ON u.id = pi.created_by
@@ -154,7 +158,23 @@ async function findDue(db, now = new Date()) {
     if (NOT_PAYABLE_STATUS.includes(status)) continue;
     if (NOT_PAYABLE_PAY_STATUS.includes(payStatus)) continue;
 
-    const eff = row.eff_date || row.due_date;
+    /* D-577: у счёта с графиком частей берём срок ближайшей НЕОПЛАЧЕННОЙ части.
+       Если такой части нет — платить нечего, напоминание не нужно. */
+    let eff = row.eff_date || row.due_date;
+    let partInfo = null;
+    try {
+      if (String(row.payment_kind || '') === 'partial') {
+        const partsSvc = require('./payment-parts');
+        const journal = await partsSvc.listPartPayments(db, row.id);
+        const plan = partsSvc.paymentPlan(row, journal);
+        if (plan.remain <= 0.01) continue;               // всё оплачено — молчим
+        const next = plan.next_part;
+        if (!next || !next.due_at) continue;             // срок части не задан — молчим
+        eff = next.due_at;
+        partInfo = { no: next.no, amount: next.amount, total: plan.total_parts, remain: plan.remain };
+      }
+    } catch (_) { /* нет таблицы журнала — считаем по сроку счёта, как раньше */ }
+
     const deadline = bdays.dueDeadlineAt(cal, eff, now);
     if (!deadline) continue;                       // срок без даты — молчим
     if (now.getTime() < deadline.getTime()) continue; // ещё не 17:00 дня оплаты
@@ -166,6 +186,7 @@ async function findDue(db, now = new Date()) {
       due_date: bdays.ymdOf(eff) || eff,
       due_date_raw: bdays.ymdOf(row.due_date) || row.due_date,
       approval_deadline: row.approval_deadline ? bdays.ymdOf(row.approval_deadline) : null,
+      part: partInfo,
     });
   }
   return out;
@@ -201,8 +222,14 @@ function buildLetter(initiatorName, items) {
     const raw = isDir
       ? (x.approval_deadline || x.due_date_raw || x.due_date)
       : (x.due_date_raw || x.due_date);
+    /* D-577: для счёта с графиком частей подписываем, КАКАЯ часть просрочена —
+       иначе «счёт № 136 просрочен» после оплаты половины не говорит, что
+       осталось 370 575 ₽ по второй части. */
+    const partTxt = x.part
+      ? `, часть ${x.part.no + 1} из ${x.part.total} на ${money(x.part.amount)}`
+      : '';
     return `  • #${x.id}${num} — ${x.supplier_name || 'контрагент не указан'}, ${money(x.amount)}`
-      + `, ${label} ${ru(raw)}: ${what}`;
+      + `${partTxt}, ${label} ${ru(raw)}: ${what}`;
   };
 
   const text = [

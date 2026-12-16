@@ -177,7 +177,13 @@ async function upsertFromPaymentInvoice(db, payment) {
     dir: 'in',
     package_type: 'invoice',
     ops_status: 'wait_sf',
-    pay_status: 'paid',
+    /* D-577: реестр больше не ставит 'paid' безусловно. У счёта с графиком
+       частей после первой оплаты остаётся остаток — 'partial'. Триггер V568
+       всё равно пересчитает статус по журналу; здесь значение для случая,
+       когда график появился позже (старые оплаты, импорт). */
+    pay_status: (String(payment.payment_kind || '') === 'partial'
+      && Number(payment.paid_amount || 0) > 0
+      && Number(payment.paid_amount || 0) + 0.01 < amount) ? 'partial' : 'paid',
     counterparty_name: counterparty,
     supplier_id: payment.supplier_id || null,
     amount_gross: amount,
@@ -215,7 +221,9 @@ async function upsertFromPaymentInvoice(db, payment) {
          payment_due_at=COALESCE($5, payment_due_at),
          work_id=COALESCE($6, work_id),
          procurement_id=COALESCE($7, procurement_id),
-         pay_status='paid',
+         /* D-577: не затираем 'partial' безусловным 'paid'. Статус по деньгам
+            считает триггер V568; здесь только не понижаем уже оплаченное. */
+         pay_status=CASE WHEN pay_status = 'paid' THEN 'paid' ELSE $12 END,
          ops_status=CASE WHEN ops_status IN ('done','cancelled') THEN ops_status ELSE 'wait_sf' END,
          attachments=CASE
            WHEN $8::text IS NULL THEN attachments
@@ -236,7 +244,9 @@ async function upsertFromPaymentInvoice(db, payment) {
         fileUrl,
         JSON.stringify(attachments),
         draft.is_incomplete,
-        draft.incomplete_reasons
+        draft.incomplete_reasons,
+        // D-577: $12 — статус оплаты с учётом частей (см. CASE в SET).
+        draft.pay_status
       ]
     );
     return rows[0] || null;
@@ -252,13 +262,17 @@ async function upsertFromPaymentInvoice(db, payment) {
   if (dup) {
     const { rows } = await db.query(
       `UPDATE doc_registry SET
-         payment_invoice_id=$2, pay_status='paid',
+         /* D-577: не затираем 'partial' — по этой ветке счёт привязывается к
+            уже существующей свободной строке, и статус по деньгам считает
+            триггер V568. */
+         payment_invoice_id=$2,
+         pay_status=CASE WHEN pay_status = 'paid' THEN 'paid' ELSE $5 END,
          ops_status=CASE WHEN ops_status IN ('done','cancelled') THEN ops_status ELSE 'wait_sf' END,
          procurement_id=COALESCE($3, procurement_id),
          work_id=COALESCE($4, work_id),
          updated_at=NOW()
        WHERE id=$1 RETURNING *`,
-      [dup.id, payment.id, draft.procurement_id, draft.work_id]
+      [dup.id, payment.id, draft.procurement_id, draft.work_id, draft.pay_status]
     );
     return rows[0] || null;
   }
