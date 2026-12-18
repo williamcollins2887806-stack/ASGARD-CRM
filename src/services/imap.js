@@ -544,17 +544,27 @@ async function saveEmail(account, msg, parsed) {
     const senderAddr = thr.extractEmail(row && row.from_email);
     const isApproverSender = !!senderAddr && allowedApprovers.includes(senderAddr);
 
-    // V407 (тест заказчика 18.10.2026): согласующий ОТВЕЧАЕТ, CRM в копии → ответ
-    // приходит на ЯЩИК CRM и помечается `is_crm_copy=true`. Прежний код в этом
-    // случае шёл в intake и ветку согласования ПРОПУСКАЛ — «Добро» не срабатывало.
-    // Поэтому сначала: если отправитель — согласующий, обрабатываем как решение,
-    // независимо от того, копия это или нет.
+    // 18.12.2026: письмо со счётом от директора (своего сотрудника с ролью
+    // DIRECTOR*) вовсе не обязано быть ответом «Добро»: директор может прислать
+    // счёт на согласование как инициатор. Раньше ветка isApproverSender
+    // отправляла ВСЁ в handleApprovalReply, и если в письме не было сигнала
+    // согласия (tokens>6 / нет слова) — счёт не попадал в intake. Теперь
+    // письмо директора: сначала пробуем распознать «Добро» по треду (старое
+    // поведение), а если это не решение по заявке — идём в intake счетов.
+    let handledByApproval = false;
     if (isApproverSender) {
       await thr.handleApprovalReply(db, { id: emailId, ...(row || {}) })
-        .then((r) => { if (r && (r.applied || r.needs_manual)) console.log('[IMAP] approval-thread:', JSON.stringify(r)); })
+        .then((r) => {
+          if (r && (r.applied || r.needs_manual)) {
+            console.log('[IMAP] approval-thread:', JSON.stringify(r));
+            handledByApproval = true;
+          }
+        })
         .catch((e) => console.error('[IMAP] approval-thread failed:', e.message));
-    } else if (row && row.is_crm_copy) {
-      // Копия письма со счётом (не ответ согласующего) → intake: заявка + реестр.
+    }
+    if (!handledByApproval && row && row.is_crm_copy) {
+      // Копия письма со счётом → intake: заявка + реестр (роль отправителя
+      // проверит policy внутри runDocIntakeForEmail: счёт — только директорам).
       await runDocIntakeForEmail(db, emailId).catch((e) => console.error('[IMAP] doc-intake failed:', e.message));
     }
   } catch (_) { /* intake не должен ломать sync */ }
@@ -800,7 +810,36 @@ async function runDocIntakeForEmail(db, emailId) {
   }
 
   const atts = (await db.query(
-    `SELECT id, filename, mime_type, file_path, is_inline FROM email_attachments WHERE email_id=$1`, [emailId])).rows;
+    `SELECT id, filename, original_filename, mime_type, file_path, is_inline FROM email_attachments WHERE email_id=$1`, [emailId])).rows;
+
+  // 18.12.2026: почтовый intake счетов — ТОЛЬКО от директоров.
+  // Закрывающие (УПД/акт/чек), договоры, заявки не относятся к правилу «счёт на
+  // почту» — их пропускаем дальше как раньше. Если письмо/вложение похоже на счёт
+  // и отправитель не директор — отклоняем ДО OCR (не тратим распознавание) и
+  // один раз отвечаем «врата Асгарда для счетов через почту закрыты».
+  try {
+    const policy = require('./email-invoice-policy');
+    const senderInfo = await policy.resolveSenderInfo(db, { id: email.id, from_email: email.from_email });
+    if (!senderInfo.isDirector) {
+      const invAtts = atts.filter((a) => !a.is_inline);
+      const looksInvoice = policy.looksLikeInvoiceEmail(email, invAtts.map((a) => ({
+        filename: a.filename, original_filename: a.original_filename,
+      })));
+      if (looksInvoice) {
+        const targets = invAtts.length ? invAtts : [null];
+        for (const a of targets) {
+          await policy.blockInvoiceEmailForNonDirector(db, {
+            email, emailId, attachmentId: a ? a.id : null, senderInfo,
+          });
+        }
+        console.log(`[IMAP] intake: счёт от не-директора ${senderInfo.address || '?'} ` +
+          `(роль: ${(senderInfo.roles && senderInfo.roles[0]) || (senderInfo.matched ? 'other' : 'unknown')}) — отклонён`);
+        return { skipped: 'blocked_not_director', role: (senderInfo.roles && senderInfo.roles[0]) || null };
+      }
+    }
+  } catch (e) {
+    console.warn('[IMAP] intake: проверка роли отправителя: ' + (e && e.message));
+  }
   // PDF/сканы + Excel (Офисмаг и др. шлют счета .xls/.xlsx — D-ofismag 03.11.2026)
   const isSpreadsheet = (a) => {
     const mt = String(a.mime_type || '');
@@ -929,7 +968,7 @@ async function runDocIntakeForEmail(db, emailId) {
     // Диагностика: почему письмо не признано счётом (частая причина — пустой текст).
     console.warn(`[IMAP] intake: письмо ${emailId} не признано счётом (вложений ${invoiceAtts.length}, text_len ${String(email.body_text || '').length})`);
     return { skipped: 'no_invoice_like' };
-  }  return intake.intakeEmail(db, { email, invoices, userId: null });
+  }  return intake.intakeEmail(db, { email, invoices, userId: null, enforceSenderPolicy: true });
 }
 
 // ── Async AI processing (decoupled from sync loop) ──────────────────────

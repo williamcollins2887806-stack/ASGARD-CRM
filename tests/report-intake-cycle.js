@@ -25,7 +25,7 @@ const path = require('path');
      VALUES ($1,$2,$3,true,$4,$5,NOW()) RETURNING id`,
     ['Fwd: МЛСП, Замена факельного оголовка: счет от WILDBERRIES',
       'Добрый день, коллеги! Прошу согласовать и оплатить счет за закупку позиций для МЛСП, Замена факельного оголовка.',
-      'n.androsov@asgard-service.com', `<report-${stamp}@asgard>`, `report-thr-${stamp}`])).rows[0];
+      'test_director_gen@test.asgard.local', `<report-${stamp}@asgard>`, `report-thr-${stamp}`])).rows[0];
   const at = (await db.query(
     `INSERT INTO email_attachments(email_id, filename, mime_type, file_path, is_inline)
      VALUES ($1,$2,'application/pdf',$3,false) RETURNING id`, [em.id, srcRow.filename, mine])).rows[0];

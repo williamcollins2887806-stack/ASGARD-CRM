@@ -278,7 +278,7 @@ function stripMarkdown(raw) {
  * @param {object} db
  * @param {{email:object, attachment:object, text:string, userId?:number, dryRun?:boolean}} opts
  */
-async function intakeOne(db, { email, attachment, text, userId = null, dryRun = false, invoicesInEmail = 1 }) {
+async function intakeOne(db, { email, attachment, text, userId = null, dryRun = false, invoicesInEmail = 1, enforceSenderPolicy = false }) {
   const { emailId, attachmentId } = ids(email, attachment);
   // ═══════════════════════════════════════════════════════════════════════
   // D-398 (инцидент 08.11.2026): OCR возвращает текст в MARKDOWN.
@@ -376,6 +376,29 @@ async function intakeOne(db, { email, attachment, text, userId = null, dryRun = 
   // Тип документа: текст И имя файла. Имя нужно для ЭДО-актов, у которых
   // в тексте нет слова «акт» (см. filename_act в doc-classifier).
   const cls = classifyDocument(text || '', { ownInn: ownInnStr, fileName: attachFileName || null });
+
+  // 18.12.2026: почтовый intake СЧЕТОВ — только для директоров.
+  // Правило заказчика: счёт, присланный на почту CRM не-директором,
+  // не обрабатывается; отправителю один раз уходит автоответ «врата Асгарда
+  // для счетов через почту закрыты — отправьте через СРМ "Мои заявки"».
+  // Закрывающие (УПД/акт/чек), договоры, заявки и прочее — НЕ счёт и
+  // обрабатываются как раньше (проверка только для cls.is_invoice).
+  if (enforceSenderPolicy && cls.is_invoice) {
+    try {
+      const policy = require('./email-invoice-policy');
+      const senderInfo = await policy.resolveSenderInfo(db, email);
+      if (!senderInfo.isDirector) {
+        const blocked = await policy.blockInvoiceEmailForNonDirector(db, {
+          email, emailId, attachmentId, senderInfo,
+        });
+        console.log(`[intake] счёт от не-директора ${senderInfo.address || '?'} ` +
+          `(роль: ${blocked.role}) — отклонён, автоответ: ${blocked.notified ? 'отправлен' : 'не отправлен'}`);
+        return { status: 'blocked_not_director', kind: cls.kind, reason: 'director_only', parsed: { _blocked: 'invoice_email_closed' } };
+      }
+    } catch (e) {
+      console.warn('[intake] проверка роли отправителя: ' + (e && e.message));
+    }
+  }
   // V412 (заказчик 18.10.2026): «нужен не костыль с регулярками, а система, которая
   // ПОНИМАЕТ, что к чему относится». Основной путь — ИИ-извлечение по строгому
   // JSON-контракту; регулярки (`extractInvoice`) остаются ФОЛБЭКОМ (когда ИИ недоступен
@@ -1952,7 +1975,7 @@ function looksLikeLetterheadIn(text) {
  * Обработать письмо целиком: каждый счёт — отдельная запись.
  * @param {Array<{attachment:object, text:string}>} invoices — по одному на вложение-счёт
  */
-async function intakeEmail(db, { email, invoices, userId = null }) {
+async function intakeEmail(db, { email, invoices, userId = null, enforceSenderPolicy = false }) {
   const results = [];
   // D-388: сколько счетов в письме — влияет на раскладку файлов.
   // Один счёт → файлы без номера (договор, ТЗ) считаются его обоснованием.
@@ -1976,6 +1999,7 @@ async function intakeEmail(db, { email, invoices, userId = null }) {
   for (const inv of ordered) {
     results.push(await intakeOne(db, {
       email, attachment: inv.attachment, text: inv.text, userId, invoicesInEmail: total,
+      enforceSenderPolicy,
     }));
   }
   const created = results.filter((r) => r.status === 'created').length;

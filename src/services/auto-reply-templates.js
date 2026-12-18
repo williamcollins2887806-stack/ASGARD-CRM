@@ -46,7 +46,16 @@ const AUTO_REPLY_TEMPLATES = {
   // Назначение РП на просчёт: письмо шлётся из tender-assign-notify (sendAssignEmail), не отсюда.
   // rejected — отдельная логика в inbox_applications_ai.js (POST /:id/reject).
   assigned: null,
-  rejected: null
+  rejected: null,
+  // 18.12.2026: почтовый intake счетов закрыт для всех, кроме директоров.
+  // Ответ сотруднику, приславшему счёт на почту CRM вместо «Моих заявок».
+  invoice_email_closed: () => ({
+    subjectPrefix: 'Re: ',
+    text: 'Здравствуйте!\n\n' +
+      'Воин, врата Асгарда для счетов через почту закрыты.\n\n' +
+      'Отправьте счёт в СРМ: раздел «Мои заявки» — там его можно быстрее отправить на согласование и отследить статус.\n\n' +
+      '— АСГАРД CRM'
+  })
 };
 
 module.exports = { AUTO_REPLY_TEMPLATES };

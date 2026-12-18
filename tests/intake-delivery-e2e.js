@@ -36,7 +36,7 @@ const ok = (c, m) => { if (c) { pass++; console.log('  PASS ' + m); } else { fai
      VALUES ($1,$2,$3,$4,true,$5,$6,NOW()) RETURNING id`,
     ['Fwd: МЛСП, Замена факельного оголовка: счет от WILDBERRIES',
       'Добрый день! Прошу согласовать и оплатить счет за закупку позиций для МЛСП, Замена факельного оголовка.',
-      null, 'n.androsov@asgard-service.com', '<e2e-del-' + Date.now() + '@asgard>', 'e2e-del-thr-' + Date.now()])).rows[0];
+      null, 'test_director_gen@test.asgard.local', '<e2e-del-' + Date.now() + '@asgard>', 'e2e-del-thr-' + Date.now()])).rows[0];
   const att = (await c.query(
     `INSERT INTO email_attachments(email_id, filename, mime_type, file_path, is_inline)
      VALUES ($1,$2,'application/pdf',$3,false) RETURNING id`, [mail.id, src.filename, mine])).rows[0];
@@ -103,7 +103,7 @@ const ok = (c, m) => { if (c) { pass++; console.log('  PASS ' + m); } else { fai
      VALUES ($1,$2,$3,true,$4,$5,NOW()) RETURNING id`,
     ['Fwd: МЛСП, Замена факельного оголовка: счет от WILDBERRIES',
       'Прошу согласовать и оплатить счет для МЛСП, Замена факельного оголовка.',
-      'n.androsov@asgard-service.com', '<e2e-del2-' + Date.now() + '@asgard>', thrKey])).rows[0];
+      'test_director_gen@test.asgard.local', '<e2e-del2-' + Date.now() + '@asgard>', thrKey])).rows[0];
   const mine2 = 'uploads/mail/e2e-delivery2-' + Date.now() + '.pdf';
   fs.copyFileSync(srcDisk, path.join(base, mine2.replace(/^uploads\//, '')));
   const att2 = (await c.query(
