@@ -211,25 +211,30 @@ async function call(p) {
   // параметров» при живом адресе. Разделяем путь и query, `:param` оставляем
   // только для вызова по id-шаблону.
   const concretePath = o.path && !/:[a-z_]/i.test(String(o.path)) ? String(o.path) : null;
+  const method = String(entry.method || 'GET').toUpperCase();
+  const takesBody = method !== 'GET' && method !== 'HEAD';
   const resolved = concretePath
     ? (() => {
       const qIndex = concretePath.indexOf('?');
       const pOnly = qIndex >= 0 ? concretePath.slice(0, qIndex) : concretePath;
       const qs = qIndex >= 0 ? concretePath.slice(qIndex + 1) : '';
       const query = {};
+      const body = {};
       if (qs) {
         qs.split('&').forEach((pair) => {
           const [k, v] = pair.split('=');
           if (k) query[decodeURIComponent(k)] = decodeURIComponent(v || '');
         });
       }
-      // Остальные переданные параметры — в query (если не в пути).
-      const p = o.params || {};
-      Object.keys(p).forEach((k) => {
+      // Остальные переданные параметры: write → в тело, read → в query.
+      const pp = o.params || {};
+      Object.keys(pp).forEach((k) => {
         if (pOnly.includes(':' + k)) return;
-        if (p[k] != null && p[k] !== '' && !(k in query)) query[k] = p[k];
+        if (pp[k] == null || pp[k] === '') return;
+        if (takesBody) body[k] = pp[k];
+        else if (!(k in query)) query[k] = pp[k];
       });
-      return { path: pOnly, query, missing: [] };
+      return { path: pOnly, query, body, missing: [] };
     })()
     : manifest.resolvePath(entry, o.params);
   if (resolved.missing.length) {
@@ -254,10 +259,33 @@ async function call(p) {
     headers
   };
 
-  // Тело — только для методов, которые его принимают.
-  if (o.body && typeof o.body === 'object' && entry.method !== 'GET') {
-    req.payload = o.body;
-    headers['content-type'] = 'application/json';
+  // ── Тело: params (не ушедшие в путь) + явный body (главнее) ────────────
+  // Раньше тело собиралось ТОЛЬКО из o.body, а params не-GET выбрасывались —
+  // модель звала `crm_call(id, params={...})` и получала пустое тело (беседы
+  // 1275/1276, 16.12.2026). Теперь оба источника мёржатся.
+  if (takesBody) {
+    const mergedBody = Object.assign(
+      {},
+      (resolved.body && typeof resolved.body === 'object') ? resolved.body : {},
+      (o.body && typeof o.body === 'object') ? o.body : {}
+    );
+    if (Object.keys(mergedBody).length) {
+      req.payload = mergedBody;
+      headers['content-type'] = 'application/json';
+    }
+  }
+
+  // ── Проверка за собой (16.12.2026) ─────────────────────────────────────
+  // Мимир не видит кода и ошибки валидации: роут отвечает 200 даже когда
+  // тело потеряно (`save_draft` вместо `finalize_reject`). Поэтому для
+  // write-адресов харнесс сам читает состояние до/после и добавляет вердикт.
+  // Это код, а не просьба «быть внимательнее» к модели.
+  const readback = (method !== 'GET' && method !== 'HEAD' && !o.noReadback)
+    ? resolveReadback(entry, resolved.path)
+    : null;
+  let beforeSnap = null;
+  if (readback && readback.mode === 'same-path') {
+    try { beforeSnap = await readJson(server, readback.path, o.token); } catch (_) { beforeSnap = null; }
   }
 
   let resp;
@@ -272,7 +300,7 @@ async function call(p) {
 
   const status = Number(resp && resp.statusCode) || 0;
   const clipped = clipBody(resp && resp.body, o.limit);
-  const ok = status >= 200 && status < 400;
+  let ok = status >= 200 && status < 400;
 
   let text = clipped.body;
   if (!ok) {
@@ -286,7 +314,129 @@ async function call(p) {
     }
   }
 
-  return { ok, status, text, truncated: clipped.truncated, entry };
+  // ── Вердикт проверки ───────────────────────────────────────────────────
+  let verified = null;
+  let verifyNote = '';
+  if (readback && ok) {
+    try {
+      const verdict = await verifyWrite({
+        server, token: o.token, readback, beforeSnap,
+        respBody: resp && resp.body, status
+      });
+      verified = verdict.verified;
+      verifyNote = verdict.note;
+      if (verdict.verified === false) {
+        // 200, но состояние не изменилось — это не «готово» (16.12.2026,
+        // верификатор L3: правило распространяется на ЛЮБОЙ write, не
+        // только ядро). Раньше модель писала РП «сохранил», а адрес
+        // отвечал 200 без эффекта. Если эффект на самом деле в другой
+        // таблице — модель/РП увидят предупреждение и перепроверят, но
+        // выдать это за «сделано» нельзя.
+        ok = false;
+        text = 'ВНИМАНИЕ: сервер ответил ' + status + ', но проверка не подтвердила '
+          + 'изменение (' + verdict.note + '). НЕ отчитывайся «готово» — '
+          + 'скажи РП, что действие не подтвердилось, и проверь карточку.\n' + text;
+      } else if (verdict.verified === true) {
+        text = text + '\n\n[проверка: ' + verdict.note + ']';
+      } else if (verdict.note) {
+        text = text + '\n\n[проверка не выполнена: ' + verdict.note + ']';
+      }
+    } catch (e) {
+      verifyNote = 'ошибка проверки: ' + String(e && e.message || 'ошибка').slice(0, 120);
+      text = text + '\n\n[проверка не выполнена: ' + verifyNote + ']';
+    }
+  }
+
+  return { ok, status, text, truncated: clipped.truncated, entry, verified, verifyNote };
+}
+
+/** GET JSON из Fastify: возвращает { ok, status, json, text } или null. */
+async function readJson(server, url, token) {
+  try {
+    const r = await server.inject({
+      method: 'GET',
+      url,
+      headers: { authorization: 'Bearer ' + (token || '') }
+    });
+    const st = Number(r && r.statusCode) || 0;
+    if (st < 200 || st >= 300) return null;
+    let json = null;
+    try { json = JSON.parse(String(r.body || '')); } catch (_) { return null; }
+    return { status: st, json };
+  } catch (_) { return null; }
+}
+
+/** Достать значение по пути вида `review.analysis_finalized_at`. */
+function getPath(obj, dotted) {
+  if (!obj || typeof obj !== 'object') return undefined;
+  return String(dotted || '').split('.').reduce((acc, k) => (acc == null ? undefined : acc[k]), obj);
+}
+
+/**
+ * Как проверить write-адрес.
+ * Возможные виды:
+ *   • same-path — GET того же пути до и после, сравнение;
+ *   • idFrom — id из ответа записи → GET `/.../:id` и проверка, что объект есть;
+ *   • нет — проверка не выполняется честно.
+ */
+function resolveReadback(entry, concretePath) {
+  if (entry && entry.readback && typeof entry.readback === 'object') {
+    const rb = Object.assign({ mode: 'same-path', strict: true }, entry.readback);
+    // Явное правило без пути читает тот же адрес, что и write.
+    if (rb.mode === 'same-path' && !rb.path) rb.path = concretePath;
+    return rb;
+  }
+  // Ядро без явного readback и адреса каталога: если по тому же пути есть
+  // GET — сравниваем до/после. Строго для ЛЮБОГО write (16.12.2026,
+  // п.7 плана и вердикт L3): 200 без эффекта — не «готово».
+  if (concretePath) {
+    const g = manifest.findByPath('GET', concretePath);
+    if (g) return { mode: 'same-path', path: concretePath, changedField: null, strict: true };
+  }
+  return null;
+}
+
+/**
+ * Сверка эффекта write-вызова.
+ * @returns {Promise<{verified:(boolean|null), note:string}>}
+ */
+async function verifyWrite(p) {
+  const { server, token, readback, beforeSnap, respBody } = p;
+  const rb = readback || {};
+
+  if (rb.mode === 'same-path') {
+    const path = rb.path || '';
+    if (!path) return { verified: null, note: 'нет пути для чтения' };
+    const after = await readJson(server, path, token);
+    if (!after) return { verified: null, note: 'GET ' + path + ' не ответил 2xx' };
+    if (rb.changedField) {
+      const was = beforeSnap ? getPath(beforeSnap.json, rb.changedField) : undefined;
+      const now = getPath(after.json, rb.changedField);
+      const same = JSON.stringify(was) === JSON.stringify(now);
+      return same
+        ? { verified: false, note: 'поле ' + rb.changedField + ' не изменилось' }
+        : { verified: true, note: rb.changedField + ' изменилось' };
+    }
+    if (!beforeSnap) return { verified: null, note: 'не удалось прочитать состояние до записи' };
+    const same = JSON.stringify(beforeSnap.json) === JSON.stringify(after.json);
+    return same
+      ? { verified: false, note: 'состояние по адресу не изменилось' }
+      : { verified: true, note: 'изменение подтверждено' };
+  }
+
+  if (rb.mode === 'idFrom') {
+    let parsed = null;
+    try { parsed = JSON.parse(String(respBody || '')); } catch (_) { parsed = null; }
+    const id = getPath(parsed, rb.idFrom);
+    if (id == null || id === '') {
+      return { verified: false, note: 'в ответе нет id («' + rb.idFrom + '») — запись не создана' };
+    }
+    const after = await readJson(server, String(rb.path || '').replace(':id', encodeURIComponent(String(id))), token);
+    if (!after) return { verified: false, note: 'созданная запись id=' + id + ' не читается' };
+    return { verified: true, note: 'запись id=' + id + ' найдена' };
+  }
+
+  return { verified: null, note: 'нет правила проверки' };
 }
 
 /**

@@ -2,7 +2,7 @@
 // Shell caching + Push Notifications + Offline Support + Background Sync
 // Session 15: PWA + Push Actions + Badge + Offline
 
-const SHELL_VERSION = '20.28.1094';
+const SHELL_VERSION = '20.28.1113';
 const CACHE_NAME = `asgard-crm-shell-${SHELL_VERSION}`;
 // API-кэш ПРИВЯЗАН к версии. Раньше было фиксированное имя
 // `asgard-crm-api-v2`, и это давало вечный кэш: имя не менялось между

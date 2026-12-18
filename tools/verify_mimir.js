@@ -43,7 +43,10 @@ const SUITES = [
   ['почта из чата и честный отказ', 'tests/mimir-mail.test.js'],
   ['исход подтверждения и честность отказов', 'tests/mimir-confirm-honesty.test.js'],
   ['права отчётов', 'tests/mimir-report-scope.test.js'],
-  ['колонки и SUBTOTAL', 'tests/mimir-report-xlsx.test.js']
+  ['колонки и SUBTOTAL', 'tests/mimir-report-xlsx.test.js'],
+  ['общая папка офиса', 'tests/mimir-shared-drive.test.js'],
+  ['прогресс OCR в ленте', 'tests/mimir-ocr-progress.test.js'],
+  ['честный поиск, обдумывание и UX', 'tests/mimir-honest-search-and-ux.test.js']
 ];
 
 const results = [];

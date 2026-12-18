@@ -890,10 +890,12 @@ function drainSseBuffer(buffer) {
 
 /* ─── Мелкие блоки ────────────────────────────────────────────────────────── */
 
-/** Свернуть ход при первом токене ответа, если РП сам не раскрывал блок. */
+/** Свернуть ход при первом токене ответа, если РП сам не раскрывал блок.
+ *  17.12.2026: НЕ сворачиваем — РП просил видеть мысли до и во время ответа.
+ *  Блок закроется в конце хода (finishThink). */
 function collapseThinkOnAnswerStart(think, hadAnswerBefore) {
   if (!think || hadAnswerBefore || think.touched) return;
-  think.open = false;
+  // оставляем think.open как есть
 }
 
 /** Есть ли в сообщении видимый след работы агента (не пустой think). */
@@ -1211,6 +1213,10 @@ const MOBILE_ACTIONS = {
   get_call_summary: 'Смотрю сводку звонков',
   reserve_stock: 'Резервирую МТР на складе',
   issue_stock: 'Выдаю МТР со склада',
+  // Общая папка офиса (17.12.2026)
+  list_shared_drive: 'Смотрю общую папку офиса',
+  write_shared_file: 'Записываю файл в общую папку',
+  edit_shared_file: 'Правлю файл в общей папке',
 };
 
 /**
@@ -2211,6 +2217,26 @@ export default function Mimir() {
           }
           return false;
         }
+        case 'progress': {
+          // Живой прогресс OCR скана (17.12.2026): «стр. N из M» в строке
+          // действия, чтобы РП видел, что работа идёт, а не зависла.
+          if (Array.isArray(think.flow)) {
+            const done = Number(obj.done) || 0;
+            const total = Number(obj.total) || 0;
+            if (total > 0) {
+              for (let i = think.flow.length - 1; i >= 0; i -= 1) {
+                const f = think.flow[i];
+                if (f && f.kind === 'act' && f.tool === obj.tool && f.running) {
+                  f.text = obj.text || `Распознаю скан: стр. ${done} из ${total}`;
+                  f.progress = { done, total };
+                  break;
+                }
+              }
+            }
+          }
+          paint();
+          return true;
+        }
         case 'tool': {
           if (!Array.isArray(think.flow)) think.flow = [];
           if (obj.status === 'running') {
@@ -2916,24 +2942,44 @@ export default function Mimir() {
             <p className="text-[11px] mb-1.5" style={{ color: 'var(--text-tertiary)' }}>Созданные в этом чате</p>
             <div className="flex gap-2">
               {createdFiles.map((f) => (
-                <button
+                <div
                   key={f.url}
-                  type="button"
-                  className="shrink-0 rounded-xl px-3 py-2 text-left spring-tap"
+                  className="shrink-0 rounded-xl px-3 py-2 text-left"
                   style={{
                     background: 'var(--bg-primary)',
                     border: '0.5px solid var(--border-norse)',
                     maxWidth: 180,
                   }}
-                  onClick={() => openAgentFile(f.url, true)}
                 >
-                  <span className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    className="text-left spring-tap flex items-center gap-1.5 w-full"
+                    onClick={() => openAgentFile(f.url, true)}
+                  >
                     <FileText size={14} style={{ color: 'var(--gold)' }} />
                     <span className="text-[12px] truncate" style={{ color: 'var(--text-primary)' }}>
                       {f.download_name || f.name || 'файл'}
                     </span>
-                  </span>
-                </button>
+                  </button>
+                  <div className="flex gap-1.5 mt-1">
+                    <button
+                      type="button"
+                      className="text-[11px] px-2 py-0.5 rounded-md spring-tap"
+                      style={{ color: 'var(--gold)', border: '0.5px solid var(--gold)' }}
+                      onClick={() => openAgentFile(f.download_url || f.url, false)}
+                    >
+                      Скачать
+                    </button>
+                    <button
+                      type="button"
+                      className="text-[11px] px-2 py-0.5 rounded-md spring-tap"
+                      style={{ color: 'var(--text-secondary)', border: '0.5px solid var(--border-norse)' }}
+                      onClick={() => openAgentFile(f.url, true)}
+                    >
+                      Открыть
+                    </button>
+                  </div>
+                </div>
               ))}
             </div>
           </div>

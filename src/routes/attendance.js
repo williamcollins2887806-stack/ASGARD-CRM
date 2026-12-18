@@ -30,6 +30,37 @@ const { findEmployeePhoto } = require('../services/attendance/photo');
 const TZ_OFFSET_MIN = Number(process.env.ATTENDANCE_TZ_OFFSET_MIN || 180); // UTC+3
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+function normFio(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function mapStandCandidates(db, workId, candidates) {
+  const { rows } = await db.query(
+    `SELECT e.id, e.fio
+       FROM employee_assignments ea
+       JOIN employees e ON e.id = ea.employee_id AND e.is_active = TRUE
+      WHERE ea.work_id = $1 AND ea.is_active = TRUE`,
+    [workId]
+  );
+  const byName = new Map();
+  for (const row of rows) {
+    const key = normFio(row.fio);
+    if (!key) continue;
+    const list = byName.get(key) || [];
+    list.push(Number(row.id));
+    byName.set(key, list);
+  }
+  return (candidates || []).map((c) => {
+    const ids = byName.get(normFio(c && c.name)) || [];
+    if (ids.length !== 1) return c;
+    return { ...c, employee_id: ids[0], stand_employee_id: c.employee_id };
+  });
+}
+
 async function routes(fastify) {
   const db = fastify.db;
   const log = fastify.log;
@@ -112,17 +143,18 @@ async function routes(fastify) {
     return rows[0] || null;
   }
 
-  /** Активная отметка за день (для дубля). */
-  async function existingMarkToday(employeeId, workId, dateStr) {
-    const { from, to } = dayWindow(dateStr, TZ_OFFSET_MIN);
+  /** Приход уже есть в этой открытой смене. Следующая смена в тот же день — новая отметка. */
+  async function existingMarkThisShift(employeeId, workId, shiftId) {
+    if (!shiftId) return null;
     const { rows } = await db.query(
       `SELECT id, client_uuid, status, captured_at
          FROM attendance_marks
         WHERE employee_id = $1 AND work_id = $2
-          AND captured_at >= $3 AND captured_at < $4
-          AND status IN ('accepted', 'needs_review', 'alco_required', 'alco_positive')
+          AND shift_id = $3
+          AND kind = 'checkin'
+          AND status IN ('accepted', 'alco_required', 'alco_positive')
         LIMIT 1`,
-      [employeeId, workId, from, to]
+      [employeeId, workId, shiftId]
     );
     return rows[0] || null;
   }
@@ -180,7 +212,7 @@ async function routes(fastify) {
     }
     if (second && gap < margin) {
       return { decision: 'AMBIGUOUS', top, second, gap, threshold, margin,
-        reason: 'Два сотрудника похожи — нужен ручной выбор' };
+        reason: 'Совпадение неуверенное — нужна повторная проверка' };
     }
     return { decision: 'MATCH', top, second, gap, threshold, margin, reason: null };
   }
@@ -241,27 +273,60 @@ async function routes(fastify) {
     const work = await getWork(workId);
     if (!work || work.deleted_at) return reply.code(404).send({ error: 'Работа не найдена' });
 
+    // Кадр считается в вектор, сравнение идёт только с шаблонами бригады
+    // в attendance_faces. Их создают из фото анкеты CRM. Галерея стенда
+    // /face/ в допуск на смену не входит.
     const form = new FormData();
-    form.append('model_id', modelId);
+    form.append('employee_id', '0');
+    form.append('model_ids', 'arcface-r50-112');
     form.append('photo', new Blob([photoBuffer]), 'frame.jpg');
 
+    let embedded;
     try {
-      const result = await faceRequest('/identify-mbf', { body: form });
-      return {
-        model_id: modelId,
-        decision: result.decision,
-        top: (result.candidates || [])[0] || null,
-        candidates: (result.candidates || []).slice(0, 3),
-        quality: result.quality || null,
-        reason: result.reason || null,
-        timings: result.timings || {},
-      };
+      embedded = await faceRequest('/enroll-from-crm', { body: form });
     } catch (e) {
       if (e.code === 'FACE_NOT_CONFIGURED') {
         return reply.code(503).send({ error: 'face_service_unavailable', detail: 'Ядро не настроено' });
       }
+      if (e.status === 422) {
+        const detail = e.detail || {};
+        const reasons = detail.reasons || detail.detail || detail.errors;
+        const text = Array.isArray(reasons) ? reasons.join(' ') : (reasons || 'Лицо не найдено в кадре');
+        return {
+          model_id: 'arcface-r50-112',
+          decision: 'NO_FACE',
+          top: null,
+          candidates: [],
+          reason: String(text),
+        };
+      }
       return reply.code(503).send({ error: 'face_service_unavailable', detail: e.detail || e.message });
     }
+
+    const model = embedded.models && embedded.models['arcface-r50-112'];
+    if (!model || !model.vector_b64) {
+      return {
+        model_id: 'arcface-r50-112',
+        decision: 'NO_FACE',
+        top: null,
+        candidates: [],
+        reason: (embedded.errors || []).join(' ') || 'Лицо не найдено в кадре',
+      };
+    }
+
+    const matched = await matchVector({
+      workId,
+      modelId: 'arcface-r50-112',
+      vector: Buffer.from(model.vector_b64, 'base64'),
+    });
+    const pack = (row) => (row ? { employee_id: row.employee_id, fio: row.fio, score: row.score } : null);
+    return {
+      model_id: 'arcface-r50-112',
+      decision: matched.decision,
+      top: pack(matched.top),
+      candidates: [pack(matched.top), pack(matched.second)].filter(Boolean),
+      reason: matched.reason,
+    };
   });
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -503,16 +568,28 @@ async function routes(fastify) {
       });
     }
 
-    // 4. Дубль за день
+    // 4. Дубль только внутри открытой смены. Закрытая смена сегодняшний приход не держит.
+    const open = await openShift(workId);
     if (kind === 'checkin') {
-      const dup = await existingMarkToday(employeeId, workId, capturedDate);
+      const dup = await existingMarkThisShift(employeeId, workId, open ? open.id : null);
+      if (dup && dup.status === 'alco_required') {
+        return {
+          client_uuid: clientUuid,
+          duplicate: true,
+          status: 'alco_required',
+          error_code: 'alco_required',
+          reason: 'Алкотест уже назначен — нужен результат',
+          mark_id: dup.id,
+          alco: { required: true, result: null, fallback: null },
+        };
+      }
       if (dup) {
         return saveMark({
           clientUuid, employeeId, workId, assignmentId, source, kind, capturedAt, skew,
           geo: { lat: raw.geo_lat, lng: raw.geo_lng, accuracy: raw.geo_accuracy, mock: raw.mock_location_flag },
           geoVerdict: null, face: null, alco: null, raw,
           status: 'duplicate', errorCode: 'already_marked',
-          reason: 'Сотрудник уже отмечен сегодня — новая запись не создана',
+          reason: 'Сотрудник уже отмечен в этой смене — новая запись не создана',
           extra: { existing_mark_id: dup.id, existing_status: dup.status },
         });
       }
@@ -574,12 +651,13 @@ async function routes(fastify) {
       reason = faceResult.reason || 'Лицо не совпало с бригадой';
     } else if (faceResult.decision === 'AMBIGUOUS') {
       status = 'needs_review'; errorCode = 'face_ambiguous';
-      reason = faceResult.reason || 'Два сотрудника похожи — нужен ручной выбор';
+      reason = faceResult.reason || 'Совпадение неуверенное — нужна повторная проверка';
     } else if (faceResult.decision === 'NO_FACE') {
       status = 'needs_review'; errorCode = 'face_missing';
       reason = 'Лицо не найдено в кадре';
     } else if (geo.verdict === 'outside' || geo.verdict === 'low_accuracy'
-      || geo.verdict === 'no_coords' || geo.verdict === 'mock') {
+      || geo.verdict === 'mock'
+      || (geo.verdict === 'no_coords' && source !== 'tablet')) {
       status = 'needs_review';
       errorCode = `geo_${geo.verdict}`;
       reason = {
@@ -723,6 +801,13 @@ async function routes(fastify) {
     };
   }
 
+  function fitFaceNumber(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return null;
+    const clamped = Math.min(99.9999, Math.max(-99.9999, n));
+    return Number(clamped.toFixed(4));
+  }
+
   /** Сохранить сырую отметку. Возвращает { mark, status, reason }. */
   async function saveMark({ clientUuid, employeeId, workId, assignmentId, source, kind,
     capturedAt, skew, geo, geoDistance, geoVerdict, face, alco, raw, status, errorCode, reason, extra }) {
@@ -746,8 +831,8 @@ async function routes(fastify) {
         geo.lat ?? null, geo.lng ?? null, geo.accuracy ?? null, geoDistance ?? null,
         geoVerdict || null, !!geo.mock,
         face ? face.decision : null,
-        face && face.score !== null && face.score !== undefined ? Number(face.score.toFixed(4)) : null,
-        face && face.margin !== null && face.margin !== undefined ? Number(face.margin.toFixed(4)) : null,
+        fitFaceNumber(face && face.score),
+        fitFaceNumber(face && face.margin),
         face ? face.model_id || null : null,
         !!(alco && alco.required), alco ? alco.result : null,
         alco ? alco.seedId : null, alco ? alco.counter : null,
@@ -1045,7 +1130,9 @@ async function routes(fastify) {
     }
 
     const { rows } = await db.query(
-      `SELECT id, employee_id, work_id, status, alco_required, alco_result, captured_at
+      `SELECT id, employee_id, work_id, assignment_id, source,
+              status, alco_required, alco_result, captured_at,
+              geo_lat, geo_lng, geo_accuracy, field_checkin_id
          FROM attendance_marks WHERE id = $1`,
       [markId]
     );
@@ -1071,33 +1158,35 @@ async function routes(fastify) {
     }
 
     const newStatus = result === 'drunk' ? 'alco_positive' : 'accepted';
+    const errorCode = result === 'drunk' ? 'alco_positive' : null;
     await db.query(
       `UPDATE attendance_marks
           SET alco_result = $2, alco_face_verified = TRUE, status = $3,
-              error_code = CASE WHEN $2 = 'drunk' THEN 'alco_positive' ELSE NULL END,
+              error_code = $4,
               updated_at = NOW()
         WHERE id = $1`,
-      [markId, result, newStatus]
+      [markId, result, newStatus, errorCode]
     );
 
     let blockExpires = null;
     if (result === 'drunk') {
-      const { rows: blk } = await db.query(
-        `INSERT INTO attendance_blocks (employee_id, work_id, reason, source_mark_id, starts_at, expires_at)
-         VALUES ($1, $2, 'alco', $3, NOW(), NOW() + INTERVAL '24 hours')
-         ON CONFLICT (employee_id) WHERE lifted_at IS NULL DO NOTHING
-         RETURNING expires_at`,
-        [m.employee_id, m.work_id, m.id]
-      ).catch(async () => {
-        // Если частичный индекс не совпал с ON CONFLICT — вставляем напрямую.
-        return await db.query(
+      const { rows: openBlock } = await db.query(
+        `SELECT expires_at FROM attendance_blocks
+          WHERE employee_id = $1 AND lifted_at IS NULL AND expires_at > NOW()
+          ORDER BY expires_at DESC LIMIT 1`,
+        [m.employee_id]
+      );
+      if (openBlock.length) {
+        blockExpires = openBlock[0].expires_at;
+      } else {
+        const { rows: blk } = await db.query(
           `INSERT INTO attendance_blocks (employee_id, work_id, reason, source_mark_id, starts_at, expires_at)
            VALUES ($1, $2, 'alco', $3, NOW(), NOW() + INTERVAL '24 hours')
            RETURNING expires_at`,
           [m.employee_id, m.work_id, m.id]
         );
-      });
-      blockExpires = blk[0] ? blk[0].expires_at : null;
+        blockExpires = blk[0] ? blk[0].expires_at : null;
+      }
     } else {
       // «Трезв» — отметку можно материализовать.
       const mat = await brigade.materializeCheckin(db, {

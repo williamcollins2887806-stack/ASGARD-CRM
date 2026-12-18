@@ -116,11 +116,20 @@ const MIME_BY_EXT = {
 /* ─────────────────────────── извлечение текста ─────────────────────────── */
 
 /** PDF: текстовый слой, при его отсутствии — OCR (общий контур почты). */
-async function textFromPdf(fullPath, fileName) {
+async function textFromPdf(fullPath, fileName, onProgress) {
   const ocr = require('./pdf-ocr');
-  const res = await ocr.ocrPdfPath(fullPath, fileName, { dpi: 200, retryEmptyDpi: 0 });
+  const res = await ocr.ocrPdfPath(fullPath, fileName, {
+    dpi: 200, retryEmptyDpi: 0,
+    // Прогресс страниц OCR для ленты чата (17.12.2026).
+    onProgress: typeof onProgress === 'function' ? onProgress : undefined
+  });
   const text = String((res && res.text) || '').trim();
-  return { text, engine: 'pdf' };
+  // engine: был ли текст из текстового слоя или получен OCR-ом. Раньше всегда
+  // возвращали 'pdf' — и Мимир после распознавания скана говорил РП
+  // «текстовый слой есть» (17.12.2026). Источник лежит в diagnostics.source.
+  const src = String((res && res.diagnostics && res.diagnostics.source) || '').toLowerCase();
+  const engine = (src === 'text_layer') ? 'pdf' : 'pdf_ocr';
+  return { text, engine };
 }
 
 /** Картинка: OCR скана (tesseract/RouterAI — как в почтовом intake). */
@@ -408,7 +417,37 @@ async function textFromArchive(buf, fileName, depth) {
 }
 
 /** Ядро: буфер + имя → текст. Вынесено, чтобы архив мог рекурсивно позвать. */
-async function extractFromBuffer(buf, fileName, depth = 0) {
+/**
+ * Текст документа с кэшем по (путь, размер, mtime).
+ *
+ * ── Зачем (17.12.2026, живой тест OCR) ───────────────────────────────────
+ * Скан без текстового слоя (15 стр.) распознавался ~110 с. После чтения
+ * `read_file` модель вызывала `find_in_document` по тому же имени — тот шёл
+ * через `loadDocumentText` и, когда `ocr_text` в базе пуст, снова гонял
+ * vision-OCR с нуля. Один разговор — два полных OCR.
+ *
+ * Теперь `loadDocumentText` кэширует извлечённый текст на 40 файлов (тот же
+ * кэш, что у `extractForPreviewCached`), а `find_in_document` для найденного
+ * файла на диске (uploads/agent_files) читает через кэширующий
+ * `extractForPreviewCached`. OCR файла выполняется один раз в процессе.
+ *
+ * @param {string} fullPath
+ * @param {string} fileName
+ * @returns {Promise<{ok:boolean, text:string, engine:string, ext:string|null,
+ *   sniffed:string|null, reason?:string}>}
+ */
+async function extractTextCached(fullPath, fileName, onProgress) {
+  const extract = require('./invoice-doc-text');
+  if (typeof extract.extractForPreviewCached === 'function') {
+    return extract.extractForPreviewCached(fullPath, fileName, onProgress);
+  }
+  if (typeof extract.extractInvoiceFileText === 'function') {
+    return extract.extractInvoiceFileText(fullPath, fileName, onProgress);
+  }
+  return { ok: false, text: '', engine: 'none', error: 'экстрактор текста недоступен' };
+}
+
+async function extractFromBuffer(buf, fileName, depth = 0, onProgress) {
   const ext = fileExt(null, fileName);
   const sign = sniffKind(buf);
   const diag = { ext: ext || null, sniffed: sign || null };
@@ -421,7 +460,7 @@ async function extractFromBuffer(buf, fileName, depth = 0) {
     const tmp = path.join(os.tmpdir(), `invpdf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.pdf`);
     try {
       await fsp.writeFile(tmp, buf);
-      const r = await textFromPdf(tmp, fileName);
+      const r = await textFromPdf(tmp, fileName, onProgress);
       return { ok: !!r.text, text: r.text, engine: r.engine, ...diag };
     } finally {
       try { await fsp.unlink(tmp); } catch (_) {}
@@ -507,7 +546,7 @@ async function extractFromBuffer(buf, fileName, depth = 0) {
  * @returns {Promise<{ok:boolean, text:string, engine:string, ext:string|null,
  *   sniffed:string|null, reason?:string, message?:string}>}
  */
-async function extractInvoiceFileText(fullPath, fileName) {
+async function extractInvoiceFileText(fullPath, fileName, onProgress) {
   let buf;
   try {
     const st = await fsp.stat(fullPath);
@@ -522,7 +561,7 @@ async function extractInvoiceFileText(fullPath, fileName) {
   const name = fileName || path.basename(String(fullPath || ''));
   let r;
   try {
-    r = await extractFromBuffer(buf, name, 0);
+    r = await extractFromBuffer(buf, name, 0, onProgress);
   } catch (e) {
     return fail('extract_error', e && e.message);
   }
@@ -715,14 +754,14 @@ async function renderDocumentPreviewPng(fullPath, fileName) {
  * Текст для превью с кэшем по (путь, размер, mtime).
    640| * Превью открывают многократно, а разбор Excel/OCR стоит секунды.
  */
-async function extractForPreviewCached(fullPath, fileName) {
+async function extractForPreviewCached(fullPath, fileName, onProgress) {
   let key = String(fullPath);
   try {
     const st = await fsp.stat(fullPath);
     key = `${fullPath}|${st.size}|${Math.round(st.mtimeMs)}`;
     const hit = textCache.get(key);
     if (hit) return hit;
-    const r = await extractInvoiceFileText(fullPath, fileName);
+    const r = await extractInvoiceFileText(fullPath, fileName, onProgress);
     if (textCache.size >= TEXT_CACHE_MAX) {
       const first = textCache.keys().next().value;
       if (first) textCache.delete(first);
@@ -737,6 +776,7 @@ async function extractForPreviewCached(fullPath, fileName) {
 module.exports = {
   extractInvoiceFileText,
   extractForPreviewCached,
+  extractTextCached,
   renderDocumentPreviewPng,
   renderTextPreviewPng,
   messageFor,

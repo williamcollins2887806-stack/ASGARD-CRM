@@ -331,7 +331,7 @@
       '.mca-ctx-sep{color:var(--t3)}',
       '.mca-ctx-chev{display:flex;transition:transform .15s;color:var(--t3)}',
       '.mca-ctx.is-open .mca-ctx-chev{transform:rotate(180deg);color:var(--gold)}',
-      '.mca-ctx-pop{position:absolute;top:34px;right:0;width:400px;max-width:80vw;z-index:5;',
+      '.mca-ctx-pop{position:absolute;top:34px;right:0;width:400px;max-width:80vw;z-index:60;',
       'border:1px solid var(--brd);border-radius:11px;background:var(--bg1);padding:11px 12px;',
       'box-shadow:0 10px 34px rgba(0,0,0,.34)}',
       '.mca-ctx-pop-h{font-size:11.5px;font-weight:650;color:var(--t1);margin-bottom:8px}',
@@ -348,6 +348,14 @@
       '.mca-ctx-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;',
       'white-space:nowrap;color:var(--t1)}',
       '.mca-ctx-size{flex-shrink:0;color:var(--t3);font-variant-numeric:tabular-nums}',
+      // Кнопки в выпадающем списке «Созданные» (17.12.2026): без стилей они
+      // выглядели системными серыми кнопками, а «Скачать» не было вообще.
+      '.mca-ctx-btn{flex-shrink:0;padding:3px 9px;border-radius:7px;font-size:11px;',
+      'font-weight:600;font-family:inherit;cursor:pointer;line-height:1.5;',
+      'border:1px solid var(--brd);background:var(--bg2);color:var(--t2);transition:.15s}',
+      '.mca-ctx-btn:hover{border-color:var(--gold);color:var(--gold);background:var(--gold-bg)}',
+      '.mca-ctx-dl{border-color:var(--gold);color:var(--gold)}',
+      '.mca-ctx-dl:hover{background:var(--gold);color:var(--gold-fg,#1a1000)}',
       '.mca-ctx-pop-f{margin-top:8px;font-size:10.5px;color:var(--t3);line-height:1.5}',
       '.mca-iconbtn{width:31px;height:31px;border-radius:8px;display:flex;align-items:center;',
       'justify-content:center;cursor:pointer;border:1px solid var(--brd);',
@@ -726,7 +734,17 @@
       'border:1px solid var(--brd-m);border-radius:8px;background:transparent;',
       'color:var(--t2)}',
       '.mca-q-send:hover{border-color:var(--gold);color:var(--gold)}',
-      '.mca-q-done{font-size:12px;color:var(--t3);font-style:italic}',      // ── Кнопка режима подтверждений (02.12.2026) ─────────────────────────
+      '.mca-q-done{font-size:12px;color:var(--t3);font-style:italic}',
+      // ── Вопрос в ленте и док-блок у поля ввода (16.12.2026) ────────────
+      // В ленте — только текст вопроса (реплика Мимира). Варианты выбора
+      // привязаны к низу чата, над инпутом; после ответа блок исчезает.
+      '.mca-q-ask{margin:6px 0 2px;padding:9px 12px;border-left:2px solid var(--gold);',
+      'background:var(--bg2);border-radius:0 8px 8px 0;color:var(--t1);',
+      'font-size:12.5px;line-height:1.5}',
+      '.mca-qdock{margin:0 0 8px;padding:10px 12px;border:1px solid var(--brd-m);',
+      'border-radius:12px;background:var(--bg2)}',
+      '.mca-qdock-title{font-size:12.5px;font-weight:600;color:var(--t1);',
+      'line-height:1.5;margin-bottom:8px}',
       // Была голым текстом без иконки. Теперь: иконка щита + подпись,
       // цвет = уровень безопасности (зелёный спрашивает, красный — нет).
       '.mca-cmode{display:flex;align-items:center;gap:6px;padding:5px 10px;',
@@ -918,6 +936,11 @@
     // Режим подтверждений (этап 29): приходит с сервера, по умолчанию «спросит».
     confirmMode: 'always',
     sending: false,
+    // ── Поколение активного чата (16.12.2026) ───────────────────────────
+    // Инкрементируется при смене беседы. Старый стрим/поллинг видит, что
+    // поколение другое, и перестаёт писать в новую ленту — иначе ответ
+    // старого чата прилетал в открытый новый.
+    gen: 0,
     // ── Режим скролла (18.11.2026) ────────────────────────────────────────
     // true — тянемся за текстом (РП у низа); false — РП ушёл читать выше,
     // и стрим его не дёргает. Ставится обработчиком scroll на ленте.
@@ -977,7 +1000,9 @@
     lastDocTool: null,
     // Полка созданных файлов беседы (рядом с тендерными docs).
     createdFiles: [],
-    filesOpen: false
+    filesOpen: false,
+    // Раскрыта ли группа «Файлы (N)» в ленте (17.12.2026).
+    fileGroupOpen: false
   };
 
   function $(sel, host) { return (host || S.root || document).querySelector(sel); }
@@ -1232,7 +1257,8 @@
         return '<div class="mca-ctx-row">'
           + '<span class="mca-ctx-name" title="' + esc(name) + '">' + esc(name) + '</span>'
           + (f.size ? '<span class="mca-ctx-size">' + esc(shortChars(f.size)) + '</span>' : '')
-          + '<button type="button" class="mca-ctx-open" data-mca-created-open="' + idx + '">Открыть</button>'
+          + '<button type="button" class="mca-ctx-btn mca-ctx-dl" data-mca-created-dl="' + idx + '">Скачать</button>'
+          + '<button type="button" class="mca-ctx-btn mca-ctx-open" data-mca-created-open="' + idx + '">Открыть</button>'
           + '</div>';
       }).join('')
       + '</div></div>';
@@ -1517,7 +1543,9 @@
       // Вопрос приходит узлом `question`, а не текстом: рисуем карточку с
       // вариантами прямо в потоке, чтобы она пережила и живую ленту, и F5.
       if (f.kind === 'question') {
-        out.push(questionHtml(f, th));
+        // Вопрос рисуется в ленте как реплика Мимира отдельно (см. renderFeed),
+        // а варианты — док-блоком над полем ввода (16.12.2026). Внутри
+        // свёрнутого блока «Думал» вопрос не дублируем.
         continue;
       }
       if (!f.text) continue;
@@ -1554,44 +1582,83 @@
   }
 
   /**
-   * Карточка вопроса с вариантами (этап 30, чек-лист).
+   * Вопрос Мимира в ленте (16.12.2026).
    *
-   * Зачем карточкой, а не абзацем: свободный ответ на «какой метод?» половину
-   * раз не парсится, а РП всё равно выбирает из двух-трёх. Варианты рисуем
-   * кнопками; «свой вариант» — полем, чтобы не запирать в наши формулировки.
-   * Состояние выбора живёт в `f.answered`, поэтому после F5 карточка уже
-   * не предлагается повторно.
+   * ── Что изменилось ──────────────────────────────────────────────────────
+   * Раньше карточка с вариантами жила в ленте хода. Заказчик: «блок вопросов
+   * нужно привязать к низу чата где инпут и кнопка отправить, и когда я
+   * ответил блок пропадает; в чате остаётся только вопрос и мой ответ».
    *
-   * @param {object} f — узел ленты {kind:'question', question, options, answered}
-   * @param {object} th — ход целиком (нужен его `answered` от сервера)
+   * Теперь в ленте — только текст вопроса (как реплика Мимира), а выбор
+   * вариантов рисуется док-блоком над полем ввода (см. `questionDockHtml`).
+   * Ответ РП уходит обычным сообщением — он и есть «мой ответ» в чате.
+   *
+   * @param {object} f — узел ленты {kind:'question', question}
    * @returns {string} разметка
    */
-  function questionHtml(f, th) {
+  function questionHtml(f) {
+    var q = String((f && f.question) || '').trim();
+    if (!q) return '';
+    return '<div class="mca-q-ask">' + esc(q) + '</div>';
+  }
+
+  /**
+   * Док-блок активного вопроса над полем ввода.
+   *
+   * Показывает варианты последнего неотвеченного вопроса из живого хода
+   * (`S.think.flow`) или из истории (`S.messages[].steps`). После ответа
+   * блок исчезает: вопрос уже отвечен, а сам ответ лежит в ленте сообщением.
+   *
+   * @returns {string} разметка или ''
+   */
+  function activeQuestion() {
+    // 1) Живой ход: последний неотвеченный question в потоке.
+    if (S.think && Array.isArray(S.think.flow)) {
+      for (var i = S.think.flow.length - 1; i >= 0; i -= 1) {
+        var f = S.think.flow[i];
+        if (f && f.kind === 'question' && !f.answered) return f;
+      }
+    }
+    // 2) История: шаги последнего ответа ассистента.
+    var msgs = S.messages || [];
+    for (var mi = msgs.length - 1; mi >= 0; mi -= 1) {
+      var m = msgs[mi];
+      if (!m || m.role === 'user' || !Array.isArray(m.steps)) continue;
+      for (var si = m.steps.length - 1; si >= 0; si -= 1) {
+        var st = m.steps[si];
+        if (st && st.kind === 'question' && !st.answered) return st;
+      }
+      break; // смотрим только последний ответ ассистента
+    }
+    return null;
+  }
+
+  function questionDockHtml() {
+    var f = activeQuestion();
+    if (!f) return '';
     var opts = Array.isArray(f.options) ? f.options : [];
-    var answered = !!(f.answered || (th && th.questionAnswered));
-    var head = '<div class="mca-q">'
-      + '<div class="mca-q-title">' + esc(f.question || 'Уточнение') + '</div>';
-    if (answered) {
-      return head + '<div class="mca-q-done">Ответ принят: '
-        + esc(f.answer || '') + '</div></div>';
+    var h = '<div class="mca-qdock" data-mca-qdock>'
+      + '<div class="mca-qdock-title">' + esc(f.question || 'Уточнение') + '</div>';
+    if (opts.length) {
+      h += '<div class="mca-q-opts">';
+      for (var i = 0; i < opts.length; i += 1) {
+        var o = opts[i] || {};
+        h += '<button type="button" class="mca-q-opt"'
+          + ' data-mca-qopt="' + esc(String(o.value || '')) + '">'
+          + '<span class="mca-q-lbl">' + esc(String(o.label || o.value || '')) + '</span>'
+          + (o.hint ? '<span class="mca-q-hint">' + esc(String(o.hint)) + '</span>' : '')
+          + '</button>';
+      }
+      h += '</div>';
     }
-    var body = '<div class="mca-q-opts">';
-    for (var i = 0; i < opts.length; i += 1) {
-      var o = opts[i] || {};
-      body += '<button type="button" class="mca-q-opt"'
-        + ' data-mca-qopt="' + esc(String(o.value || '')) + '">'
-        + '<span class="mca-q-lbl">' + esc(String(o.label || o.value || '')) + '</span>'
-        + (o.hint ? '<span class="mca-q-hint">' + esc(String(o.hint)) + '</span>' : '')
-        + '</button>';
-    }
-    body += '</div>';
     if (f.allow_custom !== false) {
-      body += '<div class="mca-q-own">'
+      h += '<div class="mca-q-own">'
         + '<input class="mca-q-input" data-mca-qinput placeholder="Свой вариант…" />'
         + '<button type="button" class="mca-q-send" data-mca-qsend>Отправить</button>'
         + '</div>';
     }
-    return head + body + '</div>';
+    h += '</div>';
+    return h;
   }
 
   /**
@@ -2795,11 +2862,26 @@
     if (!settled) return;
     // Перечитываем историю: сервер дописал в неё факт решения
     // («Подтверждено действие …»), и лента должна совпадать с базой.
+    // ── Не теряем metadata при перечитывании (16.12.2026, вердикт L3) ──
+    // Раньше здесь строились «плоские» {role, content}: steps/files/blocks/
+    // sid терялись — мысли и карточки файлов пропадали после подтверждения.
+    // Теперь тем же маппером, что openChat, и с сохранением sid (поллинг
+    // обновляет строку по id, а не плодит дубли).
     if (S.active && S.active.conversation_id) {
       try {
         var h = await apiJson(API + '/history?conversation_id=' + S.active.conversation_id);
         S.messages = ((h && h.messages) || []).map(function (m) {
-          return { role: m.role === 'user' ? 'user' : 'assistant', content: m.content || '' };
+          var md = (m.metadata && typeof m.metadata === 'object') ? m.metadata : {};
+          return {
+            role: m.role === 'user' ? 'user' : 'assistant',
+            sid: Number(m.id) || 0,
+            content: m.content || '',
+            steps: Array.isArray(md.steps) ? md.steps : null,
+            stepsMs: Number(md.ms) || 0,
+            stepsPartial: md.partial === true,
+            files: Array.isArray(md.files) ? md.files : null,
+            blocks: Array.isArray(md.blocks) ? md.blocks : null
+          };
         });
       } catch (_) { /* истории нет — оставляем ленту как есть */ }
       renderFeed();
@@ -2859,24 +2941,22 @@
       // История важна: РП вышел из чата и вернулся — работа должна быть видна,
       // а не только финальный ответ (этап 30.1, 01.12.2026).
       var think = '';
+      // Вопросы Мимира из истории: рисуем их текстом в ленте (реплика
+      // Мимира), как и в живом ходе (16.12.2026: «в чате остаётся только
+      // вопрос и мой ответ»).
+      var histQuestionHtml = '';
       if (i === S.messages.length - 1 && S.think) {
+        // Вопросы живого хода — в ленту текстом (варианты — в док-блоке).
+        var liveQs = (S.think.flow || []).filter(function (f) { return f && f.kind === 'question'; });
+        histQuestionHtml = liveQs.map(function (f) { return questionHtml(f); }).join('');
         think = thinkBlockHtml(S.think);
       } else if (Array.isArray(m.steps) && m.steps.length) {
+        var histQuestions = m.steps.filter(function (f) { return f && f.kind === 'question'; });
+        histQuestionHtml = histQuestions.map(function (f) { return questionHtml(f); }).join('');
         think = thinkBlockHtml({
           flow: m.steps.map(function (f) {
             if (f.kind === 'say') return { kind: 'say', text: f.text };
-            // Вопрос карточкой переживает F5: восстанавливаем как есть, с
-            // отметкой «ответ принят», если в истории есть ответ.
-            if (f.kind === 'question') {
-              return {
-                kind: 'question',
-                question: f.question,
-                options: Array.isArray(f.options) ? f.options : [],
-                allow_custom: f.allow_custom !== false,
-                answered: !!f.answered,
-                answer: f.answer || ''
-              };
-            }
+            if (f.kind === 'question') return { kind: 'question', question: f.question };
             return {
               kind: 'act',
               tool: f.tool,
@@ -2888,8 +2968,8 @@
                 ? '+' + Math.round(Number(f.chars) / 1000) + ' тыс.' : null
             };
           }),
-          done: true,
-          open: false,
+          done: !m.stepsPartial,
+          open: !!m.stepsPartial,
           ms: m.stepsMs || 0
         });
       }
@@ -3002,6 +3082,7 @@
         + '<div class="mca-av mca-av--ai">ᛗ</div>'
         + '<div class="mca-body">'
         + think
+        + histQuestionHtml
         + cards
         + answerStart
         + blocksHtml
@@ -3180,6 +3261,11 @@
     ];
     host.innerHTML = '<div class="mca-compose-in">'
       + '<div data-mca-attach-box></div>'
+      // ── Док-блок вопроса (16.12.2026) ────────────────────────────────
+      // Заказчик: «блок вопросов нужно привязать к низу чата где инпут и
+      // кнопка отправить, и когда я ответил блок пропадает». В ленте остаётся
+      // только вопрос (реплика Мимира) и ответ РП обычным сообщением.
+      + questionDockHtml()
       // ── Плашка занятости (15.12.2026) ────────────────────────────────
       // Второй клиент/вкладка получает 409 и подхватывает чужой прогон.
       // Без плашки РП видел просто тишину и не понимал, идёт ли ответ.
@@ -3557,6 +3643,30 @@
       renderFeed();
       return true;
     }
+    // ── Прогресс долгого инструмента (17.12.2026) ───────────────────────
+    // OCR скана на 15–40 страниц идёт минутами; сервер шлёт `progress` после
+    // каждого батча страниц. Строка действия в ленте («Распознаю скан»)
+    // обновляется на «Распознаю скан · стр. 4 из 15», чтобы РП видел, что
+    // работа идёт, а не зависла.
+    if (obj.type === 'progress') {
+      if (S.think) {
+        var prDone = Number(obj.done) || 0;
+        var prTotal = Number(obj.total) || 0;
+        if (prTotal > 0) {
+          var prText = String(obj.text || ('Распознаю скан: стр. ' + prDone + ' из ' + prTotal));
+          var prAct = null;
+          for (var pi = S.think.flow.length - 1; pi >= 0; pi -= 1) {
+            var pf = S.think.flow[pi];
+            if (pf && pf.kind === 'act' && pf.tool === obj.tool && pf.running) { prAct = pf; break; }
+          }
+          if (prAct) {
+            prAct.text = prText;
+            prAct.progress = { done: prDone, total: prTotal };
+          }
+        }
+      }
+      return true;
+    }
     if (obj.type === 'tool') {
       // ── Шаг инструмента ───────────────────────────────────────────────
       // Зачем: РП видит, что Мимир реально вызвал (get_smeta,
@@ -3619,17 +3729,19 @@
     if (obj.type === 'question') {
       // ── Чек-лист вариантов (этап 30) ───────────────────────────────────
       // Модель задала уточняющий вопрос через `ask_options`. Сервер уже
-      // остановил ход, поэтому здесь только положить карточку в ленту —
-      // ответ РП уйдёт следующим сообщением, как обычная реплика.
+      // остановил ход, поэтому здесь только положить вопрос в ленту, а
+      // варианты показать док-блоком над полем ввода (16.12.2026).
       if (S.think) {
         S.think.flow.push({
           kind: 'question',
           question: obj.question || '',
           options: Array.isArray(obj.options) ? obj.options : [],
-          allow_custom: obj.allow_custom !== false
+          allow_custom: obj.allow_custom !== false,
+          answered: false
         });
       }
       renderFeed();
+      renderCompose();
       scrollFeed(true);
       return true;
     }
@@ -3748,7 +3860,21 @@
         S.messages[aiIdx].steps = S.think.flow.slice();
         S.messages[aiIdx].think = S.think;
       }
+    } else {
+      // Вопрос из истории (F5): помечаем отвеченным, чтобы док не вернулся.
+      (S.messages || []).forEach(function (m) {
+        if (!Array.isArray(m.steps)) return;
+        m.steps.forEach(function (st) {
+          if (st && st.kind === 'question' && !st.answered) {
+            st.answered = true;
+            st.answer = text;
+          }
+        });
+      });
     }
+    // Вопрос отвечен — док-блок над полем ввода убираем сразу (16.12.2026).
+    renderCompose();
+    renderFeed();
     var ta = $('[data-mca-input]');
     if (ta) ta.value = text;
     await doSend();
@@ -3760,6 +3886,16 @@
     if (!ta) return;
     var text = String(ta.value || '').trim();
     if (!Array.isArray(S.attachments)) S.attachments = [];
+
+    // ── Новый чат — своя лента и свой стрим (16.12.2026) ─────────────────
+    // РП: «не могу создать ещё один чат, пока Мимир не ответил в другом».
+    // S.busyNote/поллинг/стрим были глобальными: композер блокировался чужим
+    // прогоном. При смене беседы (openChat/newPersonalChat) поколение
+    // инкрементируется — старый стрим перестаёт писать в новую ленту.
+    var myGen = S.gen || 0;
+    function stillCurrent() {
+      return (S.gen || 0) === myGen;
+    }
 
     // Только годные файлы уходят модели; строки с ошибкой остаются видны,
     // чтобы РП понял, почему их файл не в деле.
@@ -3902,7 +4038,8 @@
       if (obj.type === 'delta' && obj.text) {
         var hadAns = !!full;
         full += obj.text;
-        if (!hadAns && S.think && !S.think.touched) S.think.open = false;
+        // Мысли НЕ сворачиваем в момент начала ответа (17.12.2026):
+        // РП просил видеть рассуждения до и во время ответа. Свернём в конце хода.
         return 'delta';
       }
       // Предупреждения и финальный очищенный текст (В3, 18.11.2026).
@@ -3911,7 +4048,6 @@
         if (meta.text != null) {
           var hadAnsMeta = !!full;
           full = meta.text;
-          if (!hadAnsMeta && full && S.think && !S.think.touched) S.think.open = false;
         }
         return 'delta';
       }
@@ -3921,7 +4057,7 @@
         // ссылка на узел ответа устаревает: сбрасываем, иначе следующие
         // чанки писались бы в оторванный от документа элемент.
         if (obj.type !== 'tool') answerEl = null;
-        return obj.type === 'tool' ? 'delta' : '';
+        return (obj.type === 'tool' || obj.type === 'progress') ? 'delta' : '';
       }
       if (obj.type === 'error') return 'error';
       return '';
@@ -4003,6 +4139,7 @@
       while (true) {
         var chunk = await reader.read();
         if (chunk.done) break;
+        if (!stillCurrent()) { try { reader.cancel(); } catch (_) {} return; }
         buf += dec.decode(chunk.value, { stream: true });
         var parts = buf.split('\n\n');
         buf = parts.pop();
@@ -4021,12 +4158,22 @@
           }
         }
       }
+      // Пользователь успел уйти в другой чат — не трогаем его ленту.
+      if (!stillCurrent()) return;
 
       // Готово: блок сворачивается, появляется панель действий.
       if (S.think) {
         S.think.done = true;
         S.think.open = false;
         S.think.ms = Date.now() - S.think.t0;
+      }
+      // ── Док-блок вопроса после хода (16.12.2026) ──────────────────────
+      // Если модель остановилась на ask_options, ход завершился вопросом.
+      // renderCompose покажет варианты над полем ввода; после ответа РП
+      // блок исчезнет, а в ленте останется только вопрос и его ответ.
+      if (Array.isArray(S.think && S.think.flow)
+          && S.think.flow.some(function (f) { return f && f.kind === 'question' && !f.answered; })) {
+        renderCompose();
       }
       S.messages[aiIdx].content = full;
       // Rich-блоки SSE → в сообщение: после F5 они придут из metadata.blocks,
@@ -4086,6 +4233,9 @@
         }, 2500);
       }
     } finally {
+      // Поколение сменилось (РП ушёл в другой чат) — не трогаем чужую
+      // занятость и чужую ленту: у нового чата свой стрим.
+      if (!stillCurrent()) return;
       S.sending = false;
       var sb = $('[data-mca-send]');
       if (sb) sb.disabled = false;
@@ -4235,6 +4385,9 @@
   async function openChat(key) {
     var c = S.chats.filter(function (x) { return x.key === key; })[0];
     if (!c) return;
+    // Переключение чата обрывает привязку старого стрима/поллинга к ленте
+    // (16.12.2026): новый чат должен быть рабочим, пока в другом идёт ответ.
+    resetActiveRun();
     S.active = c;
     S.think = null;
     // Карточка и её итог принадлежат одному чату: при переключении не
@@ -4250,6 +4403,7 @@
     S.concerns = {};
     S.ctxOpen = false;
     S.filesOpen = false;
+    S.fileGroupOpen = false;
     S.createdFiles = [];
     // Карта прошлого объекта не должна мелькать в шапке нового чата.
     S.ctxInfo = null;
@@ -4284,6 +4438,10 @@
           // была: реплики мыслей и строки действий.
           steps: Array.isArray(md.steps) ? md.steps : null,
           stepsMs: Number(md.ms) || 0,
+          // 16.12.2026: шаги, записанные ПО ХОДУ хода (partial=true), — чтобы
+          // при возврате в чат или опросе был виден лог мыслей, а не только
+          // плашка «Мимир отвечает». Раньше steps появлялись лишь в конце.
+          stepsPartial: md.partial === true,
           files: Array.isArray(md.files) ? md.files : null,
           blocks: Array.isArray(md.blocks) ? md.blocks : null
         };
@@ -4299,6 +4457,8 @@
         m.content = sp.text;
       });
       renderFeed();
+      // Док-блок неотвеченного вопроса из истории (16.12.2026).
+      renderCompose();
       // ── Отметить прочитанным + подхватить идущий прогон (18.11.2026) ──
       // РП открыл чат — значит прочитал всё, что в нём было. Кружок снимаем.
       markRead(c.conversation_id);
@@ -4331,6 +4491,7 @@
     if (S.pollTimer) { clearTimeout(S.pollTimer); S.pollTimer = null; }
     if (S.pollConv && S.pollConv !== cid) S.pollConv = null;
     S.pollConv = cid;
+    var myGen = S.gen || 0;
     var startedAt = Date.now();
     // ── Лимит ожидания: 30 мин, а не 3 (15.12.2026) ────────────────────
     // Прогоны на проде шли 6–12 минут (беседа 1272: 368 с, 694 с; Андросов:
@@ -4359,6 +4520,7 @@
         content: m.content || '',
         steps: Array.isArray(md.steps) ? md.steps : null,
         stepsMs: Number(md.ms) || 0,
+        stepsPartial: md.partial === true,
         files: Array.isArray(md.files) ? md.files : null,
         blocks: Array.isArray(md.blocks) ? md.blocks : null
       };
@@ -4375,6 +4537,8 @@
     }
 
     function tick() {
+      // Поколение сменилось — РП в другом чате, опрос старого прекращаем.
+      if ((S.gen || 0) !== myGen) return;
       if (!S.active || Number(S.active.conversation_id) !== cid) return;
       if (Date.now() - startedAt > MAX_MS) {
         S.busyNote = null;
@@ -4430,7 +4594,33 @@
     S.pollTimer = setTimeout(tick, 1500);
   }
 
+  /**
+   * Сбросить занятость активной ленты при смене чата (16.12.2026).
+   *
+   * ── Зачем ──────────────────────────────────────────────────────────────
+   * Жалоба РП: «не могу создать ещё один чат, пока Мимир не ответил в
+   * другом чате». `S.sending`, `S.busyNote`, таймер поллинга и `S.think`
+   * были общими на весь чат-виджет. Новый чат наследовал чужой «ответ идёт»,
+   * кнопка отправки оставалась погашенной, а старый стрим писал в новую
+   * ленту. У каждого чата теперь своё поколение (`S.gen`), а при
+   * переключении занятость снимается.
+   */
+  function resetActiveRun() {
+    S.gen = (S.gen || 0) + 1;
+    if (S.pollTimer) { clearTimeout(S.pollTimer); S.pollTimer = null; }
+    S.pollConv = null;
+    S.sending = false;
+    S.busyNote = null;
+    S.busyUntil = 0;
+    S.think = null;
+    S.replyQueue = [];
+  }
+
   async function newPersonalChat(prefillTitle) {
+    // Новый чат — новая лента и новый стрим (16.12.2026). Раньше глобальные
+    // S.sending/S.busyNote/поллинг другого чата не давали создать и отправить
+    // сообщение, пока Мимир не ответит в старом.
+    resetActiveRun();
     S.active = {
       key: 'new:' + Date.now(),
       conversation_id: null,
@@ -4592,6 +4782,12 @@
         S.fileMenuKey = null;
         renderFeed();
       }
+      if (ev.target.closest('[data-mca-file-group]')) {
+        ev.preventDefault();
+        S.fileGroupOpen = !S.fileGroupOpen;
+        renderFeed();
+        return;
+      }
       var dlBtn = ev.target.closest('[data-mca-art-dl]');
       if (dlBtn) {
         ev.preventDefault();
@@ -4632,6 +4828,17 @@
         S.filesOpen = !S.filesOpen;
         S.ctxOpen = false;
         renderHead();
+        return;
+      }
+      var createdDl = ev.target.closest('[data-mca-created-dl]');
+      if (createdDl) {
+        var di = Number(createdDl.getAttribute('data-mca-created-dl'));
+        var df = (S.createdFiles || [])[di];
+        if (df && df.url) {
+          if (!S.artifacts._created) S.artifacts._created = [];
+          S.artifacts._created[0] = df;
+          downloadArtifact('_created:0');
+        }
         return;
       }
       var createdBtn = ev.target.closest('[data-mca-created-open]');

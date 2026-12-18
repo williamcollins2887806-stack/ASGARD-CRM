@@ -1301,6 +1301,12 @@ function TermsTab({ fields, setField, cpContracts = [], cpMatch = null }) {
     }, 320);
   };
 
+  const pickContractDate = (c) => {
+    const raw = c?.contract_date || c?.signed_date || c?.start_date || '';
+    const s = String(raw).slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+  };
+
   const checkContract = async (num) => {
     setField('contract_number', num);
     if (!num || num.length < 2) { setContractHits([]); setContractState(''); return; }
@@ -1313,7 +1319,12 @@ function TermsTab({ fields, setField, cpContracts = [], cpMatch = null }) {
       const res = await api.get(`/payment-invoices/contract-search?q=${encodeURIComponent(num)}&limit=5`);
       const items = res?.items || [];
       setContractHits(items);
-      if (items.length === 1) setField('contract_id', items[0].id);
+      if (items.length === 1) {
+        const hit = items[0];
+        setField('contract_id', hit.id);
+        const d = pickContractDate(hit);
+        if (d) setField('contract_date', d);
+      }
       setContractState(items.length ? 'found' : 'none');
     } catch {
       setContractHits([]);
@@ -1456,9 +1467,10 @@ function TermsTab({ fields, setField, cpContracts = [], cpMatch = null }) {
                     key={c.id}
                     type="button"
                     onClick={() => {
+                      const d = pickContractDate(c);
                       setField('contract_id', c.id);
                       setField('contract_number', c.number);
-                      setField('contract_date', c.contract_date ? String(c.contract_date).slice(0, 10) : null);
+                      if (d) setField('contract_date', d);
                       setContractState('found');
                     }}
                     className="text-left spring-tap rounded-lg px-1.5 py-1"
@@ -1468,7 +1480,7 @@ function TermsTab({ fields, setField, cpContracts = [], cpMatch = null }) {
                       № {c.number}{hit ? ' ✓' : ''}
                     </span>
                     <span className="text-[10px] c-tertiary block truncate">
-                      {[c.subject, c.contract_date ? String(c.contract_date).slice(0, 10) : null].filter(Boolean).join(' · ') || '—'}
+                      {[c.subject, pickContractDate(c) || 'без даты'].filter(Boolean).join(' · ') || '—'}
                     </span>
                   </button>
                 );
@@ -1488,14 +1500,35 @@ function TermsTab({ fields, setField, cpContracts = [], cpMatch = null }) {
               <button
                 key={c.id}
                 type="button"
-                onClick={() => { setField('contract_id', c.id); setField('contract_number', c.number); setContractHits([]); }}
+                onClick={() => {
+                  const d = pickContractDate(c);
+                  setField('contract_id', c.id);
+                  setField('contract_number', c.number);
+                  if (d) setField('contract_date', d);
+                  setContractHits([]);
+                  setContractState('found');
+                }}
                 className="text-[11px] c-blue block py-0.5 spring-tap"
               >
                 ✓ {c.number} — {c.counterparty_name || 'найден в CRM'}
+                {pickContractDate(c) ? ` · ${pickContractDate(c)}` : ' · без даты'}
               </button>
             ))}
           </div>
         )}
+        <div className="mt-1.5">
+          <label className="input-label">Дата договора</label>
+          <input
+            type="date" className="input-field"
+            value={fields.contract_date || ''}
+            onChange={(e) => setField('contract_date', e.target.value || null)}
+          />
+          {fields.contract_id && !fields.contract_date && (
+            <p className="text-[10.5px] mt-1" style={{ color: 'var(--gold)' }}>
+              В карточке договора даты нет — заполните вручную
+            </p>
+          )}
+        </div>
         {fields.contract_id
           ? <p className="text-[10.5px]" style={{ color: 'var(--green)' }}>Договор найден в CRM</p>
           : contractState === 'checking'

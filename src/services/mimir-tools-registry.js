@@ -154,6 +154,18 @@ const TOOLS = [
     since: '16.12.2026',
   },
   {
+    name: 'close_analysis',
+    description: 'Закрыть анализ тендера тем же PUT, что кнопка «Закрыть анализ»; мёржит report_json и перечитывает карточку (факт: analysis_finalized_at).',
+    tables: ['tender_rp_reviews', 'tender_analysis_checklists'],
+    since: '16.12.2026',
+  },
+  {
+    name: 'read_contract',
+    description: 'Структурный контракт адреса CRM по коду роута: поля тела, роли, коды ошибок. Код в ответ не попадает. Только чтение.',
+    tables: [],
+    since: '16.12.2026',
+  },
+  {
     name: 'find_in_document',
     description: 'Найти фрагмент в документах по строке или регулярке с контекстом.',
     tables: ['documents', 'doc_registry'],
@@ -314,6 +326,14 @@ const TOOLS = [
     description: 'Остатки на складе: что есть, сколько, где; режим «ниже минимума».',
     tables: ['products', 'stock', 'warehouses'],
     since: REGISTRY_SINCE,
+  },
+  {
+    name: 'search_market',
+    description: 'Поиск по витрине склада: номенклатура (products) и единицы оборудования '
+      + '(equipment) — наличие, склад, цена, паспорта, серийники.',
+    tables: ['products', 'equipment', 'equipment_categories', 'warehouses', 'stock', 'market_passports', 'price_records'],
+    since: '2026-12-17',
+    note: 'Только чтение. Один инструмент на оба реестра — техника живёт в equipment, не в products.',
   },
   {
     name: 'get_price_history',
@@ -812,6 +832,31 @@ const TOOLS = [
     tables: [],
     since: '2026-12-07',
     note: 'Только экран: данные достаются обычными инструментами, здесь передаётся готовый блок.',
+  },
+  // ─── Общая папка офиса (17.12.2026) ─────────────────────────────────────
+  // \\192.168.22.10\WorkFolder, доступна всем рабочим ролям. Таблица
+  // shared_drive_index (V569) используется поиском list_shared_drive(query).
+  {
+    name: 'list_shared_drive',
+    description: 'Содержимое общей папки офиса (листинг папки) или поиск файла по всему диску '
+      + 'по имени через индекс shared_drive_index. Только чтение.',
+    tables: ['shared_drive_index'],
+    since: '2026-12-17',
+    note: 'Листинг через SMB-мост, поиск — ILIKE по индексу V569. Доступна всем рабочим ролям.',
+  },
+  {
+    name: 'write_shared_file',
+    description: 'Создать или перезаписать файл в общей папке офиса (txt/csv/xlsx/docx/pdf и др.).',
+    tables: [],
+    since: '2026-12-17',
+    note: 'WRITE: shared-drive-ops.writeFile, jail shared-drive-fs, копия .bak при перезаписи.',
+  },
+  {
+    name: 'edit_shared_file',
+    description: 'Изменить файл в общей папке: docx/xlsx (office-edit), текст (find/replace), PDF (пересборка).',
+    tables: [],
+    since: '2026-12-17',
+    note: 'WRITE: shared-drive-ops.editFile, jail shared-drive-fs, копия .bak перед правкой.',
   },
 ];
 

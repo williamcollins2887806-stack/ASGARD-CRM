@@ -1208,6 +1208,27 @@ function InvoicesTab({ items, toPay, busy, onDecide, focusApproved = false }) {
                     И если есть РП или ответственный — показать».
                     Текст собирает сервер (spendLabel), поэтому десктоп и телефон
                     печатают одно и то же. */}
+                {/* D-576 (17.12.2026, заказчик): директор на телефоне смотрит
+                    вкладку «Согласования» (/director-approvals), а не
+                    «Очередь оплаты» — баннер СРОЧНО нужен и здесь. */}
+                {inv.is_urgent && (
+                  <div
+                    style={{
+                      marginTop: 7, padding: '6px 10px', borderRadius: 8,
+                      background: 'color-mix(in srgb, var(--err, #c8293b) 16%, transparent)',
+                      borderLeft: '3px solid var(--err, #c8293b)',
+                      fontSize: 12, fontWeight: 800, color: 'var(--err, #c8293b)',
+                    }}
+                  >
+                    ⚡ СРОЧНО!!!!
+                  </div>
+                )}
+                {/* D-576: «согласовать до» — до срока оплаты. */}
+                {inv.approval_deadline && (
+                  <div style={{ marginTop: 6, fontSize: 11.5, fontWeight: 700, color: 'var(--err, #c8293b)' }}>
+                    Согласовать до {String(inv.approval_deadline).slice(0, 10).split('-').reverse().join('.')}
+                  </div>
+                )}
                 {inv.spend && (
                   <div
                     className="flex items-center flex-wrap"
@@ -1577,6 +1598,9 @@ function InvoiceDetailSheet({ invoice, busy, payTiming: payTimingProp, onPayTimi
       ? ['Договор', `${pay.contract_basis_number}${pay.contract_missing ? ' · нет в CRM' : ' · есть в CRM'}`]
       : null,
     pay.work_hint ? ['Объект', `${pay.work_hint}${pay.work_id ? '' : ' · не привязан'}`] : null,
+    pay.approval_deadline
+      ? ['Согласовать до', String(pay.approval_deadline).slice(0, 10).split('-').reverse().join('.')]
+      : null,
     ['Срок оплаты', formatPayDueForDir(pay)],
     (pay.initiator_intent && intentRu(pay.initiator_intent))
       ? ['Просьба инициатора', intentRu(pay.initiator_intent)]
@@ -1604,6 +1628,18 @@ function InvoiceDetailSheet({ invoice, busy, payTiming: payTimingProp, onPayTimi
 
           {!loading && (
             <>
+              {pay.is_urgent && (
+                <div
+                  className="rounded-2xl px-3.5 py-2.5"
+                  style={{
+                    background: 'color-mix(in srgb, var(--err, #c8293b) 16%, transparent)',
+                    border: '1px solid color-mix(in srgb, var(--err, #c8293b) 45%, transparent)',
+                    fontSize: 13, fontWeight: 800, color: 'var(--err, #c8293b)',
+                  }}
+                >
+                  ⚡ СРОЧНО!!!! — счёт помечен инициатором
+                </div>
+              )}
               {isRequest && (
                 <div className="rounded-2xl px-4 py-3" style={{ background: 'color-mix(in srgb, #7c3aed 12%, var(--bg-surface))', border: '0.5px solid color-mix(in srgb, #7c3aed 35%, transparent)' }}>
                   <p style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)' }}>Это заявка, не счёт</p>
@@ -2219,6 +2255,18 @@ function InvoicesToPaySection({ list, onOpen, highlight = false }) {
         >
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
+              {inv.is_urgent && (
+                <div
+                  className="inline-block"
+                  style={{
+                    marginBottom: 5, padding: '3px 8px', borderRadius: 6,
+                    background: 'color-mix(in srgb, var(--err, #c8293b) 16%, transparent)',
+                    fontSize: 11, fontWeight: 800, color: 'var(--err, #c8293b)',
+                  }}
+                >
+                  ⚡ СРОЧНО!!!!
+                </div>
+              )}
               <p style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.2 }}>
                 {inv.supplier_name || `Счёт #${inv.id}`}
               </p>

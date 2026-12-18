@@ -215,6 +215,10 @@ async function myInvoices(db, user, opts = {}) {
               -- V483: за чей счёт доставка — иначе в «Моих заявках» нечего показать.
               pi.delivery_payer, pi.delivery_payer_note, pi.delivery_payer_source,
             pi.initiator_intent, pi.pp_number, pi.payee_requisites,
+            /* D-576 (16.12.2026): дедлайн согласования и ручная метка «Срочный».
+               Без этих колонок телефон («Мои заявки» → /api/my-requests) не видел
+               баннер СРОЧНО и не сортировал срочные первыми. */
+            pi.is_urgent, pi.approval_deadline,
             /* 04.12.2026 (заказчик): «ни инициатор ни директор не видят
                платёжки». Колонки платёжки существовали (V540), но в «Мои
                заявки» не отдавались вовсе: инициатор видел «Оплачен» и не мог
@@ -275,6 +279,12 @@ async function myInvoices(db, user, opts = {}) {
        LEFT JOIN users pmu ON pmu.id = w.pm_id
        ${where}
       ORDER BY
+        /* D-576 (16.12.2026): срочные счета — первыми в «Моих заявках»,
+           независимо от этапа. Раньше сортировка шла только по статусу,
+           и срочный счёт тонул среди остальных. ВАЖНО: COALESCE на ОБА
+           слагаемых — иначе false OR NULL = NULL, а в Postgres NULL при
+           DESC идёт ПЕРВЫМ и обычные счета обгоняли срочные. */
+        (COALESCE(pi.is_urgent, false) OR COALESCE(pi.initiator_intent, '') = 'urgent') DESC,
         CASE pi.status WHEN 'awaiting_invoice' THEN 0 WHEN 'awaiting_dir' THEN 1
                        WHEN 'pending_payment' THEN 2 WHEN 'rejected' THEN 3
                        WHEN 'paid' THEN 4 ELSE 5 END,
@@ -313,6 +323,11 @@ async function myInvoices(db, user, opts = {}) {
     if (!lines && Array.isArray(x.line_items_json)) lines = x.line_items_json.length;
     const base = { ...x };
     delete base.line_items_json;
+    // D-576: отдаём телефону то же, что десктопу — метку «Срочный» и дату
+    // «согласовать до». Без этих строк телефон не видел баннер СРОЧНО.
+    base.is_urgent = x.is_urgent === true || x.initiator_intent === 'urgent';
+    base.approval_deadline = x.approval_deadline || null;
+    base.has_approval_deadline = !!x.approval_deadline;
     // D-561: показываем фактический срок — из заявки, иначе из реестра документов.
     base.due_date = x.due_date || x.payment_due_at || null;
     delete base.payment_due_at;

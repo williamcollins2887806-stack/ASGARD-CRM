@@ -393,7 +393,7 @@ async function autoWorkExpense(db, payment, docRow) {
        370 575). Сумму берём из журнала платежей; если журнала нет — сумму счёта. */
     let expenseAmount = num(payment.amount);
     try {
-      const partsSvc = require('./payment-parts');
+      const partsSvc = require('../services/payment-parts');
       const journal = await partsSvc.listPartPayments(db, payment.id);
       if (journal.length) {
         const paid = journal.reduce((s, p) => s + (Number(p.amount) || 0), 0);
@@ -991,7 +991,7 @@ async function routes(fastify) {
       q = await db.query(
         status === 'awaiting_dir'
           ? `${base} WHERE pi.status=$1
-             ORDER BY (COALESCE(pi.is_urgent, false) OR pi.initiator_intent='urgent') DESC,
+             ORDER BY (COALESCE(pi.is_urgent, false) OR COALESCE(pi.initiator_intent,'') = 'urgent') DESC,
                       COALESCE(pi.approval_deadline, DATE '9999-12-31') ASC,
                       COALESCE(pi.due_date, d.payment_due_at, DATE '9999-12-31') ASC,
                       pi.id DESC LIMIT $2`

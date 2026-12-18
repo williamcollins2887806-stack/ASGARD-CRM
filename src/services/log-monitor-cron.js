@@ -88,6 +88,11 @@ const NOISE_RE = new RegExp([
   // D-442: пустой хвост `[FolderSorter] Error:` (ImapFlow без message) —
   // fingerprint LogMonitor 22.11. AI classification error НЕ глушим.
   '\\[FolderSorter\\]\\s*Error:\\s*$',
+  // D-578: shared-drive — права кэша и краткий обрыв SMB-моста не будят админа.
+  '\\[shared-drive/render\\][^\\n]*(?:EACCES|нет прав на кэш|CACHE_EACCES)',
+  '\\[shared-drive/list\\] SMB-мост не ответил',
+  // IMAP Already logged out уже глушим выше; дубль без JSON-обёртки:
+  'IMAP Already logged out \\(handled\\)',
   // ВАЖНО: `Reply was already sent` и `ERR_HTTP_HEADERS_SENT` НЕ глушим.
   // Это серверные ошибки (двойной ответ), и гейт tests/fastify-onsend-guard.test.js
   // реально ловит их причину — значит ночное уведомление не будет вечным шумом,

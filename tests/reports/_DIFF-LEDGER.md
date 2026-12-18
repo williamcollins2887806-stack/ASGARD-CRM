@@ -16553,3 +16553,45 @@ tar БЕЗ `--delete` именно по этой причине — повтор
 **Статус:** данные прода приведены к факту (370 575 ₽ оплачено, вторая часть снята).
 Код продуктовой части D-577 написан и проверен на клоне, но **не задеплоен** — ждёт
 команды пользователя. Миграция `V568` на прод **не накатана**.
+
+---
+
+## D-578 — Логи 100ч (13–17.12): OverdueCron 42P10, STT circuit, rp-review 404, shared-drive, TimeoutStop (17.12.2026)
+
+**Окно логов:** 13.12 ~10:20 → 17.12 10:20 MSK. L40=165, L50=905; из них 871 L50 на 16.12
+(каскад `Connection terminated` / pool timeout при **38 рестартах** asgard-crm за день).
+
+**Ушли с прошлого разбора (12.12):**
+- шторм `whisper failed` / STT (баланс RouterAI пополнен);
+- JWT в URL SSE (сериализатор `req` уже на проде);
+- `hasPaymentFacts is not a function` (закрыто D-569 14.12).
+
+**Что сделано 17.12:**
+
+1. **OverdueCron 42P10 (D-544)** — на прод выкачен
+   `ON CONFLICT (dedup_key) WHERE (dedup_key IS NOT NULL AND dedup_key <> '')`.
+   SQL-probe INSERT с тем же WHERE прошёл (id 1139521, затем удалён).
+2. **STT circuit breaker** в `src/services/job-queue.js`:
+   - `provider_error` / whisper failed снова **считают** attempts (баг шторма:
+     откат attempts→0 давал delay всегда 10с);
+   - funds/402 → delay 15–60 мин + circuit 30 мин на `transcribe`;
+   - DB pool errors → backoff 5→60с;
+   - юнит `tests/unit/jobqueue-stt-circuit.test.js` — 11/11 PASS на проде.
+3. **rp-review:** `ensureReview` проверяет существование тендера → 404
+   `TENDER_NOT_FOUND` без INSERT (проверено: `GET /api/tenders/1/rp-review` → 404).
+4. **shared-drive:** на прод наложен точечный патч (ensureCacheDir + warn на EACCES/SMB).
+   Локальный файл с `shared-drive-fs` на прод **не** лить — модуля на проде нет
+   (первая попытка уронила сервис, откат из snapshot, затем surgical patch).
+5. **TimeoutStopSec=45** в drop-in `timeout.conf` / `timeout-stop.conf`
+   (было 5–30с → рваный stop при серии деплоев 16.12).
+6. **IMAP** `Already logged out` → warn в unhandledRejection + imap client handler.
+7. **openWork:** guard в `pm_works.js` + shell `20.28.1108`.
+
+**Деплой:** точечный, один рестарт на батч. Снимки:
+`/root/snapshots/asgard-crm-pre-d544-overdue-*`,
+`/root/snapshots/asgard-crm-pre-d578-*`.
+Прод: `v20.28.1108`, service active.
+
+**Статус:** FIXED на проде (overdue/STT/rp-review/shared-drive/imap/shell/TimeoutStop).
+Верификатору — по желанию повторный прогон логов через 24ч: 0× OverdueCron 42P10,
+0× FK tender_rp_reviews на /tenders/1, нет шторма STT.

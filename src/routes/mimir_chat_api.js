@@ -109,7 +109,9 @@ function confirmTitle(name) {
     make_report_any: 'Сделать отчёт',
     export_query_xlsx: 'Выгрузить Excel из запроса',
     make_obs_letter: 'Сделать письмо ОБС',
-    enrich_customer: 'Дополнить данные заказчика'
+    enrich_customer: 'Дополнить данные заказчика',
+    write_shared_file: 'Записать файл в общую папку',
+    edit_shared_file: 'Изменить файл в общей папке'
   };
   return map[name] || ('Выполнить: ' + String(name || 'инструмент'));
 }
@@ -630,6 +632,25 @@ function confirmDetails(name, args) {
     return { summary: 'Дополнить данные заказчика', lines };
   }
 
+  // ── Общая папка офиса (17.12.2026) ──────────────────────────────────
+  if (name === 'write_shared_file' || name === 'edit_shared_file') {
+    if (a.path) add('Файл', String(a.path));
+    if (name === 'edit_shared_file') {
+      if (a.find != null && String(a.find) !== '') {
+        add('Найти', String(a.find).slice(0, 120));
+        add('Заменить на', String(a.replace == null ? '' : a.replace).slice(0, 120));
+      }
+      if (a.cell) add('Ячейка', String(a.cell));
+      if (a.append != null && String(a.append) !== '') add('Дописать', String(a.append).slice(0, 100) + '…');
+      if (a.content != null && !a.find) add('Новое содержимое', String(a.content).length + ' симв.');
+    } else {
+      if (a.content != null) add('Содержимое', String(a.content).length + ' симв.');
+      if (Array.isArray(a.rows)) add('Строк', String(a.rows.length));
+      if (a.overwrite === true) add('Перезапись', 'да (.bak)');
+    }
+    return { summary: confirmTitle(name), lines };
+  }
+
   return {
     summary: confirmTitle(name),
     lines
@@ -669,7 +690,7 @@ const TOOL_ITERATIONS = parseInt(process.env.MIMIR_TOOL_ITERATIONS || '12', 10);
  * По истечении дедлайна ход не падает: запускается принудительный финал
  * без инструментов — модель отвечает по уже собранным данным.
  */
-const TURN_BUDGET_MS = parseInt(process.env.MIMIR_TURN_BUDGET_MS || '180000', 10);
+const TURN_BUDGET_MS = parseInt(process.env.MIMIR_TURN_BUDGET_MS || '240000', 10);
 
 /**
  * Сколько раз один и тот же вызов (tool + аргументы) можно повторить.
@@ -975,16 +996,14 @@ function reasoningFallback(text) {
     if (!s) continue;
     // Обрывок нумерации: ни одной буквы — это не мысль.
     if (!/[A-Za-zа-яА-ЯёЁ]/.test(s)) continue;
-    // Полностью английский сегмент — не мысль для РП (см. выше).
-    if (!/[а-яёА-ЯЁ]/.test(s)) continue;
-    // ── Мягкий порог вместо жёсткого (12.12.2026) ────────────────────────
-    // 0.15, а не 0.25 из `looksRussian`. Живой прогон: «Почему: в смете/CRM
-    // 80% ложных отклонений — из-за единиц и аналогов» даёт ~0.5 кириллицы
-    // и должен остаться, а «First: verify the price list (сопоставимая
-    // выборка) — match our nomenclature…» даёт ~0.13 и в ленте лишний.
-    const cyr = (s.match(/[а-яё]/gi) || []).length;
-    const lat = (s.match(/[a-z]/gi) || []).length;
-    if (cyr / (cyr + lat) < 0.15) continue;
+    // ── Английская мысль БОЛЬШЕ НЕ ВЫБРАСЫВАЕТСЯ (17.12.2026) ────────────
+    // Заказчик: «куда-то пропадают рассуждения; пусть они будут в любом
+    // случае, даже на английском — главное, чтобы были». С effort=max
+    // модель часто думает целиком по-английски, и жёсткий фильтр кириллицы
+    // оставлял блок «Думаю» пустым. Теперь fallback пропускает мысль на
+    // любом языке, вырезая только цитаты промпта и служебные директивы
+    // («Format: bullets», «Explain that…»). Флаг fallback на фронте рисует
+    // такую строку приглушённо, как техническую мысль.
     if (looksLikePromptLeak(s)) continue;
     if (looksLikeMetaTalk(s)) continue;
     kept.push(s);
@@ -1117,6 +1136,66 @@ function extractConcerns(text) {
   // заканчивался «воздухом».
   const cleaned = keep.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\s+$/g, '');
   return { text: cleaned, concerns };
+}
+
+/**
+ * Убрать из ответа РП технические отписки и внутреннюю кухню (17.12.2026).
+ *
+ * Требование заказчика: «он не с админом общается, а с пользователем — им
+ * такое не нужно знать». Из переписки 1232 в ответ ушли абзацы:
+ *
+ *   «Служебная проверка: записи не было. Я не менял данные — все вызовы
+ *    были GET…»
+ *   «Повторное чтение всё же сделал… GET /api/warehouse/market/search → total: 7»
+ *   «Попытка открыть карточку через GET /api/stock/product/4114/card → 404»
+ *
+ * Это не ответ на вопрос, а отчёт о вызовах. Вырезаем ТОЛЬКО явные
+ * техно-абзацы (служебная проверка, перечень HTTP-вызовов, «ничего не
+ * записано/не изменено», «все вызовы были GET»), чтобы не задеть полезный
+ * текст с упоминанием адреса в контексте инструкции пользователю.
+ *
+ * @param {string} text — ответ модели
+ * @returns {string} очищенный текст
+ */
+function stripTechNoise(text) {
+  const src = String(text || '');
+  if (!src) return src;
+  // Абзацы (разделённые пустой строкой) — удаляем целиком, если абзац
+  // состоит из служебной отписки. Строки не рвём, чтобы не крошить ответ.
+  const paras = src.split(/\n{2,}/);
+  const noise = [
+    /служебн\w*[\s-]*проверк/i,
+    /записи\s+не\s+было/i,
+    /я\s+не\s+менял\s+данн/i,
+    /все\s+вызовы\s+были\s+GET/i,
+    /ничего\s+не\s+записан/i,
+    /ничего\s+не\s+изменен/i,
+    /подтверждать\s+нечего/i,
+    /повторное\s+чтение\s+всё\s+же\s+сделал/i,
+    /(?:^|\s)GET\s+\/api\//i,
+    /(?:^|\s)POST\s+\/api\//i,
+    /(?:^|\s)PUT\s+\/api\//i,
+    /(?:^|\s)PATCH\s+\/api\//i,
+    /(?:^|\s)DELETE\s+\/api\//i,
+    /→\s*404\b/,
+    /статус[е]?\s+404\b/i
+  ];
+  function isNoise(p) {
+    const low = String(p || '').trim();
+    if (!low) return false;
+    let hits = 0;
+    for (const re of noise) if (re.test(low)) hits += 1;
+    // Один явный маркер «служебная проверка / записи не было» — уже шум;
+    // 2+ менее явных совпадения (GET /api + 404) — тоже шум.
+    if (/служебн\w*[\s-]*проверк|записи\s+не\s+было|я\s+не\s+менял\s+данн|все\s+вызовы\s+были\s+GET/i.test(low)) return true;
+    return hits >= 2;
+  }
+  const kept = paras.filter((p) => !isNoise(p));
+  if (!kept.length) return src;
+  const out = kept.join('\n\n').trim();
+  // Если от ответа остались только обрывки — лучше не отдавать шум, чем
+  // пустоту: возвращаем исходный текст, если очистка убрала почти всё.
+  return out || src;
 }
 /** Сколько живёт запрос на подтверждение, мс. Час — с запасом на «отошёл». */
 const CONFIRM_TTL_MS = 60 * 60 * 1000;
@@ -1530,8 +1609,11 @@ async function runAfterConfirm(p) {
   messages.push({
     role: 'user',
     content: 'Действие «' + confirmTitle(tool) + '» выполнено. '
-      + 'Коротко скажи РП, что сделано (с числами и id из результата), '
-      + 'и что предлагаешь дальше. Если нужно ещё действие — попроси инструмент.'
+      + 'ПРЕЖДЕ ЧЕМ отвечать РП: проверь фактическое состояние (verify_card_write '
+      + 'или повторное чтение нужного адреса), что запись реально легла. '
+      + 'Затем коротко скажи РП, что сделано (с числами и id из результата), '
+      + 'и что предлагаешь дальше. Если нужно ещё действие — попроси инструмент. '
+      + 'Если проверка показала, что запись не легла — скажи это прямо, не пиши «готово».'
   });
 
   const tools = agentTools.getToolDefinitions()
@@ -1722,47 +1804,67 @@ async function touchChatRun(db, log, runId, patch) {
  * @param {object} [log]
  * @returns {Promise<{interrupted:number}>}
  */
-async function resumeStaleRuns(db, log) {
+/**
+ * Знать, жив ли прогон (16.12.2026).
+ *
+ * ── Почему переделано ────────────────────────────────────────────────
+ * В `mimir_chat_runs.pid` пишется `pg_backend_pid()` — PID соединения
+ * Postgres, а не процесса Node. Проверять его через `process.kill` нельзя:
+ * PID Postgres почти всегда существует (другое соединение того же пула),
+ * поэтому мёртвый прогон выглядел живым.
+ *
+ * Достоверный признак для одного процесса Node — `RUNNING_CONVERSATIONS`:
+ * захват делается синхронно до первого await и снимается в finally. Если
+ * прогон в таблице `running`, а его беседы НЕТ в локе (или runId другой) —
+ * прогон мёртв: процесс перезапустили (деплой 17:15:09, прогон 439) или
+ * ход оборвался.
+ *
+ * @param {object} row — строка mimir_chat_runs
+ * @returns {boolean}
+ */
+function runIsAlive(row) {
+  const convId = Number(row && row.conversation_id) || 0;
+  const runId = Number(row && row.id) || 0;
+  if (!convId) return false;
+  const lock = RUNNING_CONVERSATIONS.get(convId);
+  if (!lock) return false;
+  // У лока может ещё не быть runId в самый первый момент старта, но если
+  // runId уже записан — должен совпадать с этим прогоном.
+  if (lock.runId != null && Number(lock.runId) !== runId) return false;
+  return true;
+}
+
+/**
+ * Найти зависшие прогоны и пометить их `interrupted` (без сброса локов).
+ * Используется и на старте сервиса, и периодическим sweeper'ом.
+ */
+async function sweepStaleRuns(db, log) {
   const logger = log || { warn: () => {}, info: () => {} };
-  // Жёсткий потолок возраста. Прогон чата — это 8 итераций модели, минуты.
-  // Час без единого обновления означает, что процесс мёртв или завис в
-  // провайдере; держать такую запись `running` вечно нельзя — по ней нельзя
-  // отличить «идёт разбор» от «сервер упал утром».
+  // Жёсткий потолок возраста: прогон чата — минуты. Час без обновления
+  // означает, что либо завис в провайдере, либо это остаток прошлого процесса.
   const HARD_STALE_MIN = 60;
-
-  // Процесс новый — идущих прогонов в этом Node быть не может. Сбрасываем
-  // in-memory лок, иначе беседа, где ответ оборвался рестартом, навсегда
-  // отдавала бы 409 и «Мимир отвечает» без конца.
-  RUNNING_CONVERSATIONS.clear();
-
   try {
     const r = await db.query(
       `SELECT id, pid, started_at, updated_at, conversation_id,
               EXTRACT(EPOCH FROM (NOW() - updated_at)) / 60 AS stale_min
          FROM mimir_chat_runs
-        WHERE status = 'running'
-          AND updated_at < NOW() - INTERVAL '5 minutes'`
+        WHERE status = 'running'`
     );
     const dead = [];
     for (const row of r.rows || []) {
-      const pid = Number(row.pid) || 0;
-      let alive = false;
-      if (pid > 0) {
-        try { process.kill(pid, 0); alive = true; } catch (_) { alive = false; }
-      }
-      // pid равен нашему процессу — прогон живёт в этом же Node, не трогаем.
-      if (pid > 0 && pid === Number(process.pid)) alive = true;
-      const tooOld = Number(row.stale_min) > HARD_STALE_MIN;
-      if (!alive || tooOld) dead.push(row.id);
+      const staleMin = Number(row.stale_min) || 0;
+      // Жив только если этот процесс реально держит лок беседы на этот runId.
+      let isDead = !runIsAlive(row);
+      if (staleMin > HARD_STALE_MIN) isDead = true;
+      if (isDead) dead.push(row.id);
     }
 
     // ── Висящие `awaiting_user`/`awaiting_confirm` (15.12.2026) ──────────
-    // Проверка чистила только `running`. Строка 420 (беседа 1272) осталась
-    // `awaiting_user` с 15.12 15:11 и висела вечно: `/history` считал беседу
-    // «в работе», а прогона уже не было. Порог — тот же час без обновлений.
+    // Порог — час без обновлений. Подтверждения живут в памяти процесса:
+    // после рестарта карточка уже не сработает.
     try {
       const stuck = await db.query(
-        `SELECT id FROM mimir_chat_runs
+        `SELECT id, conversation_id FROM mimir_chat_runs
           WHERE status IN ('awaiting_user','awaiting_confirm')
             AND updated_at < NOW() - INTERVAL '60 minutes'`
       );
@@ -1792,16 +1894,16 @@ async function resumeStaleRuns(db, log) {
 
     // ── Пустые assistant-строки этих прогонов (15.12.2026) ───────────────
     // Placeholder создаётся на старте хода. Если процесс умер, он остаётся
-    // ПУСТЫМ НАВСЕГДА: РП видит пустой пузырь и не понимает, был ответ или
-    // нет. Найдено 11 бесед с такими строками (1216, 1227, 1232, 1238,
-    // 1244, 1247, 1248, 1249, 1269, 1270, 1272).
-    //
-    // Пишем честный текст, а не удаляем строку: удаление сдвинуло бы
-    // нумерацию и разошлось бы с тем, что уже видел РП.
+    // ПУСТЫМ НАВСЕГДА. Пишем честный текст, а не удаляем строку.
     const convIds = Array.from(new Set((upd.rows || [])
       .map((row2) => Number(row2.conversation_id)).filter(Boolean)));
     if (convIds.length) {
       try {
+        // ── Заполняем пустой ответ и при сохранённых частичных шагах ─────
+        // 16.12.2026: мысли (metadata.steps) теперь пишутся по ходу хода,
+        // поэтому у оборванного прогона metadata уже не '{}'. Раньше условие
+        // `metadata = '{}'` не срабатывало, и строка оставалась пустой.
+        // Не трогаем только те, у которых есть хоть какой-то текст.
         const filled = await db.query(
           `UPDATE mimir_messages
               SET content = 'Ответ прерван перезапуском сервиса — данные и файлы '
@@ -1809,7 +1911,6 @@ async function resumeStaleRuns(db, log) {
             WHERE conversation_id = ANY($1::bigint[])
               AND role = 'assistant'
               AND COALESCE(content, '') = ''
-              AND COALESCE(metadata, '{}'::jsonb) IN ('{}'::jsonb)
             RETURNING id`,
           [convIds]
         );
@@ -1823,12 +1924,20 @@ async function resumeStaleRuns(db, log) {
 
     return { interrupted: n };
   } catch (e) {
-    // Нет таблицы — журнал не подключён, это не повод шуметь на старте.
+    // Нет таблицы — журнал не подключён, это не повод шуметь.
     if (String(e.code || '') !== '42P01') {
-      logger.warn('[mimir-chat] resumeStaleRuns: ' + e.message);
+      logger.warn('[mimir-chat] sweepStaleRuns: ' + e.message);
     }
     return { interrupted: 0 };
   }
+}
+
+async function resumeStaleRuns(db, log) {
+  // Процесс новый — идущих прогонов в этом Node быть не может. Сбрасываем
+  // in-memory лок, иначе беседа, где ответ оборвался рестартом, навсегда
+  // отдавала бы 409 и «Мимир отвечает» без конца.
+  RUNNING_CONVERSATIONS.clear();
+  return sweepStaleRuns(db, log);
 }
 
 module.exports = async function mimirChatRoutes(fastify, opts) {
@@ -2554,22 +2663,35 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
             ORDER BY id DESC LIMIT 1`, [convId]
         );
         if (r.rows[0]) {
-          inProgress = true;
-          runStep = r.rows[0].step != null ? Number(r.rows[0].step) : null;
-          runId = Number(r.rows[0].id) || null;
-          runStartedAt = r.rows[0].started_at || null;
-          // awaiting_user — Мимир ответил и ждёт РП, а не «печатает».
-          if (String(r.rows[0].status) === 'awaiting_user') {
-            inProgress = false;
+          // ── Только живые прогоны (16.12.2026) ──────────────────────────
+          // Запись в таблице может остаться `running` после рестарта: прогон
+          // 439 (беседа 1278) провисел так 27 минут, и клиент показывал
+          // «Мимир отвечает · шаг 3…» без мыслей. Живость — это захват
+          // беседы в ЭТОМ процессе: лок снимается в finally и теряется при
+          // рестарте. `awaiting_confirm` тоже требует лок (карта
+          // подтверждений в памяти).
+          const status = String(r.rows[0].status) || '';
+          const held = RUNNING_CONVERSATIONS.has(convId);
+          let alive = false;
+          if (held) {
+            const lock = RUNNING_CONVERSATIONS.get(convId) || {};
+            alive = lock.runId == null || Number(lock.runId) === Number(r.rows[0].id);
+          } else if (status === 'awaiting_confirm') {
+            // Подтверждение живёт в памяти процесса; без лока оно протухло.
+            alive = false;
+          }
+          if (alive) {
+            inProgress = true;
+            runStep = r.rows[0].step != null ? Number(r.rows[0].step) : null;
+            runId = Number(r.rows[0].id) || null;
+            runStartedAt = r.rows[0].started_at || null;
+            // awaiting_user — Мимир ответил и ждёт РП, а не «печатает».
+            if (status === 'awaiting_user') {
+              inProgress = false;
+            }
           }
         }
       } catch (_) { /* нет журнала прогонов — признак просто не отдаём */ }
-      // Лок в памяти точнее таблицы: если прогон уже освободил лок, но
-      // запись в БД ещё `running` (обновление в finally), считаем свободным.
-      if (inProgress && RUNNING_CONVERSATIONS.size
-          && !RUNNING_CONVERSATIONS.has(convId)) {
-        // Не перебиваем: таблица может знать о прогоне другого процесса.
-      }
 
       return {
         ok: true,
@@ -3703,6 +3825,9 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
         'формулировками писем. Отвечай по-русски, коротко и по делу.',
         'Числа не выдумывай: если данных нет — скажи прямо.',
         'Все рассуждения веди только на русском — их видит РП.',
+        'Регламент: сначала проверь — потом отвечай. После любой записи',
+        'проверь фактическое состояние (verify_card_write / повторное чтение)',
+        'и только потом говори «сделано»; не подтвердилось — скажи прямо.',
         filesBlock,
         // Личный чат — главный источник офтопа: сюда приходят «просто
         // поговорить». Ограничение темы здесь нужнее всего.
@@ -3964,6 +4089,43 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       if (clientGone) return;
       try { reply.raw.write('data: ' + JSON.stringify(obj) + '\n\n'); } catch (_) {}
     };
+    // ── Сохранение мыслей по ходу хода (16.12.2026) ─────────────────────
+    // Раньше `metadata.steps` писался ТОЛЬКО в конце хода. При рестарте
+    // сервиса (деплой 17:15:09, прогон 439) или обрыве беседа показывала
+    // «Мимир отвечает · шаг 3…» без единой мысли: в БД строк-шагов не было.
+    // Теперь каждый новый шаг ленты вливается в metadata.steps (дебаунс
+    // 800 мс, чтобы не писать на каждый чанк reasoning).
+    let stepsSaveTimer = null;
+    let stepsDirty = false;
+    // ── Лента шагов хода (этап 30.1) ─────────────────────────────────────
+    // Объявлена ДО persistStepsSoon: таймер обращается к ней через 800 мс,
+    // а раньше объявление стояло ниже — в момент запуска таймера переменная
+    // была в temporal dead zone и сыпался ReferenceError (прогон 17.12.2026,
+    // живой тест OCR на скане паспорта).
+    const flowForHistory = [];
+    const turnStartedAt = Date.now();
+    const persistStepsSoon = () => {
+      if (!conversationId || !assistantMessageId) return;
+      stepsDirty = true;
+      if (stepsSaveTimer) return;
+      stepsSaveTimer = setTimeout(async () => {
+        stepsSaveTimer = null;
+        if (!stepsDirty || !Array.isArray(flowForHistory) || !flowForHistory.length) return;
+        stepsDirty = false;
+        try {
+          await db.query(
+            `UPDATE mimir_messages
+                SET metadata = COALESCE(metadata, '{}'::jsonb)
+                    || jsonb_build_object('steps', $2::jsonb, 'ms', $3::int, 'partial', true)
+              WHERE id = $1`,
+            [assistantMessageId,
+              JSON.stringify(flowForHistory.slice(0, 200)),
+              Math.max(0, Math.round(Date.now() - turnStartedAt))]
+          );
+        } catch (_) { /* журнал мыслей не должен валить ответ */ }
+      }, 800);
+      if (stepsSaveTimer.unref) stepsSaveTimer.unref();
+    };
     send({ type: 'start', model: mimirChat.MODEL, conversation_id: conversationId });
 
     // ── Живой индикатор вместо пустого блока (12.12.2026, вариант А) ────
@@ -4104,7 +4266,7 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
         // systemForModel, а не system: в него уже вклеено резюме прошлой
         // части диалога. Без этого сжатая история исчезла бы из промпта.
         system: systemForModel,
-        maxTokens: 16000,
+        maxTokens: 32000,
         temperature: 0.3,
         model: mimirChat.MODEL,
         // ── Reasoning ВСЕГДА включён (дефект 17.11.2026) ─────────────────
@@ -4113,7 +4275,19 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
         // Требование РП: «нажимаю на думал — не вижу его мыслей». Теперь
         // рассуждение идёт всегда, провайдер отдаёт его первым (~1,1 с), и
         // блок живёт: печатается рассуждение, дописываются шаги.
-        reasoning: { enabled: true },
+        //
+        // ── Глубина обдумывания: effort=max (17.12.2026) ─────────────────
+        // Заказчик: «Мимир отвечает первое, что попалось, а Cursor думает».
+        // RouterAI поддерживает `reasoning.effort` (low/medium/high/max):
+        // замер на проде — на сложном вопросе max дал ~5,7 тыс. токенов
+        // рассуждения против 620 у одного `enabled:true`. Поэтому включаем
+        // максимальный уровень. Бюджет ответа поднят до 32k: при малом
+        // max_tokens max-рассуждение съедает весь бюджет и content пустой
+        // (замер: 4000 токенов → contentLen=0).
+        reasoning: {
+          enabled: true,
+          effort: process.env.MIMIR_REASONING_EFFORT || 'max'
+        },
         // Чат — интерактив (15.12.2026): получает слот AI_SEMAPHORE раньше
         // фонового OCR. Иначе ответ РП ждал, пока разбирается паспорт.
         priority: 'interactive'
@@ -4130,12 +4304,15 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       // Копим то же, что видит РП в чате: реплики мыслей и строки действий.
       // Уйдёт в mimir_messages.metadata.steps, чтобы после выхода из чата и
       // F5 работа была видна, а не только финальный ответ.
-      const flowForHistory = [];
-      const turnStartedAt = Date.now();
+      // `flowForHistory` и `turnStartedAt` объявлены выше (до persistStepsSoon).
       let sayBuf = '';
       // Последняя отправленная фраза: не даём отправить её повторно, когда
       // соседние куски потока складываются в тот же текст.
       let saySent = '';
+      // Начался ли видимый ответ (первый delta). Нужен, чтобы перед первой
+      // буквой ответа сбросить накопленные мысли: иначе они прилетали в ленту
+      // ПОСЛЕ ответа (жалоба «до ответа не вижу рассуждений, а после вижу»).
+      let answerStarted = false;
 
       /** Сбросить накопленный текст мыслей в ленту целой фразой. */
       const flushSay = (all) => {
@@ -4183,24 +4360,9 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           return;
         }
 
-        // В ленту уходит только русская фраза. DeepSeek вперемешку с русским
-        // выдаёт английские куски («Need to know what statuses mean», «Let's
-        // count: 89+44…»), и РП читал мешанину. Раньше проверяли ОДИН чанк:
-        // английский проходил, если кириллица была где-то в середине, а
-        // русский кусок с латиницей в начале — отбрасывался.
-        //
-        // Теперь режем фразу: английские предложения и ведущие латинские
-        // префиксы отбрасываются, русская часть остаётся (см. `russianOnly`).
-        //
-        // ── Если русского не осталось — не молчим (12.12.2026) ───────────
-        // На сложном вопросе модель думает по-английски целиком, и фильтр
-        // оставлял от 1118 символов 36. Блок «Думаю» пустел, и РП видел
-        // «Думаю… / Готовлю ответ…» — это и было «стрим пропал». Поэтому
-        // второй проход: та же фраза без цитат промпта, но на любом языке.
-        //
-        // Служебную директиву («Explain that…», «Format: bullets») режем в
-        // обоих проходах: она проходит русский фильтр, если в ней есть
-        // кириллица, и это не мысль о задаче.
+        // ── В ленту уходит русская фраза; если её нет — мысль на любом
+        // языке (17.12.2026: заказчик просил не терять рассуждения даже
+        // на английском). fallback=true рисует строку приглушённо.
         let clean = russianOnly(t);
         let fallback = false;
         if (clean) clean = dropMetaSegments(clean);
@@ -4213,6 +4375,7 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
         saySent = clean;
         flowForHistory.push({ kind: 'say', text: clean.slice(0, 2000), fallback });
         send({ type: 'reasoning', text: clean, fallback });
+        persistStepsSoon();
       };
 
       /**
@@ -4255,6 +4418,29 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       // SSE `artifact` + metadata.blocks — отдельно от карточек файлов.
       const blocksForHistory = [];
       let answered = false;
+      // ── Регламент «проверь за собой, потом ответ» (16.12.2026) ─────────
+      // Заказчик: «что пока он сам не проверит, что всё записано и сделано
+      // и смотрел там, где нужно, он пользователю не даёт ответ».
+      //
+      // Промпт уже требует проверять, но модель забывает. Здесь — жёсткий
+      // гейт в коде: если в ходе был write (кроме отправки наружу/удаления,
+      // где проверять нечего), а чтения-проверки ПОСЛЕ него не было — не
+      // отдаём финальный текст РП, а возвращаем модели шаг с требованием
+      // проверить. Если и после этого нет проверки — честно предупреждаем
+      // РП в ответе, что запись не подтверждена.
+      const VERIFY_READ_TOOLS = new Set([
+        'verify_card_write', 'get_analysis', 'get_smeta', 'get_work', 'card_fields',
+        'get_checklist', 'read_contract', 'list_files', 'list_documents',
+        'list_shared_drive', 'read_file'
+      ]);
+      // Write, для которых read-back уже встроен в crm_call (строка
+      // «[проверка: ...]») — это тоже проверка, отдельный вызов не нужен.
+      const SELF_VERIFIED_WRITES = new Set(['crm_call', 'close_analysis']);
+      let wroteInTurn = null;       // имя последнего write за ход
+      let verifiedAfterWrite = false; // была ли проверка/read-back ПОСЛЕ него
+      let verifyNudgeSent = false;  // уже просили проверить один раз
+      const isVerifyRead = (tool) => VERIFY_READ_TOOLS.has(tool);
+
       // Сквозной бюджет base64 на изображения за весь ход. Иначе несколько
       // `read_file mode=pages` подряд дают суммарно больше лимита запроса,
       // и он падает уже после «страницы переданы».
@@ -4276,7 +4462,10 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       //      Реальный дефект: `find_in_document` 37 раз в одном ходе,
       //      `query_data` 22 раза.
       const toolCallsSeen = new Map();   // `${tool}|${md5(args)}` → count
-      const turnDeadline = Date.now() + TURN_BUDGET_MS;
+      // Результаты уже выполненных в ходе чтений — для повтора без
+      // повторного OCR/чтения (17.12.2026, см. ниже).
+      const toolResultsSeen = new Map(); // `${tool}|${md5(args)}` → resultStr
+      let turnDeadline = Date.now() + TURN_BUDGET_MS;
       for (let iter = 0; iter < TOOL_ITERATIONS; iter++) {
         if (cancelled) break;
         if (Date.now() > turnDeadline) {
@@ -4297,6 +4486,9 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
         const stream = await aiProvider.stream(Object.assign({}, baseStreamOpts, {
           messages, tools
         }));
+        // Каждая итерация — свой ответ: мысли, накопленные в этой итерации,
+        // должны быть сброшены ДО первой буквы её текста (17.12.2026).
+        answerStarted = false;
         let calls = null;
         let textOut = '';
         for await (const chunk of aiProvider.parseStream(stream, provName)) {
@@ -4320,6 +4512,14 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           } else if (chunk.type === 'text' && chunk.content) {
             // Текст идёт в ленту сразу: РП не должен ждать инструментов молча.
             lastOutputAt = Date.now();
+            // ── Мысли — ДО ответа (17.12.2026) ───────────────────────────
+            // Всё, что успело накопиться в sayBuf к первой букве ответа,
+            // отдаём СЕЙЧАС. Раньше хвост мыслей ждал следующего tool-call
+            // или конца хода и появлялся в ленте после ответа.
+            if (!answerStarted) {
+              answerStarted = true;
+              flushSay(true);
+            }
             textOut += chunk.content;
             full += chunk.content;
             send({ type: 'delta', text: chunk.content });
@@ -4328,7 +4528,31 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           }
         }
         if (cancelled) break;
-        if (!calls || !calls.length) { answered = true; break; }
+        if (!calls || !calls.length) {
+          // ── Гейт регламента (16.12.2026) ──────────────────────────────
+          // Модель собралась отвечать, но в этом ходе был write без
+          // проверки после него. Не отдаём «готово» — возвращаем один шаг:
+          // просим проверить фактическое состояние. Если она уже отвечала
+          // так (verifyNudgeSent) — пропускаем, но пометим ответ честно.
+          if (wroteInTurn && !verifiedAfterWrite && !verifyNudgeSent
+              && Date.now() < turnDeadline) {
+            verifyNudgeSent = true;
+            messages.push({ role: 'assistant', content: textOut || null });
+            messages.push({
+              role: 'user',
+              content: '[СЛУЖЕБНО] Перед ответом РП ты выполнил изменение «'
+                + String(wroteInTurn).slice(0, 60)
+                + '», но НЕ проверил, что оно реально записалось. '
+                + 'Вызови проверку (verify_card_write по tender_id / session_uid или '
+                + 'повторное чтение нужного адреса) и только потом отвечай РП. '
+                + 'Если проверка покажет, что не записалось — скажи это прямо.'
+            });
+            textOut = '';
+            continue;
+          }
+          answered = true;
+          break;
+        }
 
         // Ассистентское сообщение с вызовами — часть протокола: без него
         // провайдер отвергнет парные role='tool' и ответ прилетит 400.
@@ -4396,6 +4620,15 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
                   { tool: name, mode: confirmMode },
                   '[mimir-chat] действие выполнено без подтверждения (режим пользователя)'
                 );
+                // Регламент: запись была — проверка после неё обязательна.
+                // crm_call/close_analysis делают read-back сами (в directStr
+                // придёт «[проверка: ...]» или «ВНИМАНИЕ: ... не подтвердила»).
+                if (isVerifyRead(name)) {
+                  if (wroteInTurn) verifiedAfterWrite = true;
+                } else if (!SELF_VERIFIED_WRITES.has(name)) {
+                  wroteInTurn = name;
+                  verifiedAfterWrite = false;
+                }
                 // ── TDZ fix (пакет F / run #293): historyLines не существует.
                 // Результат должен уйти в messages — иначе модель не видит tool
                 // и ReferenceError рвал режим «без подтверждения».
@@ -4510,6 +4743,45 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
             }
           }
 
+          // ── ПРАВКА 17.12.2026 (живой тест OCR на скане паспорта) ─────────
+          // Скан без текстового слоя (15 стр.) распознавался ~110 с, после
+          // чего модель дважды вызвала read_file на ТОТ ЖЕ файл (второй раз
+          // «на всякий случай»): 140 с + 140 с = 280 с, 3-минутный бюджет
+          // хода (проверяется между шагами) истёк — и Мимир не успел
+          // вызвать send_file: «Файл в чат не отправлен».
+          //
+          // Лечение: если ИМЕННО ТАКОЙ вызов уже успешно выполнен в этом ходе
+          // и результат вернулся без «не удалось», повтор не исполняем —
+          // отдаём прежний результат из памяти. Скан читается один раз,
+          // бюджет остаётся на отправку. Дедуп-счётчик выше ловит только
+          // 3-й повтор; это — первый повтор дорогого чтения.
+          let cachedRepeat = null;
+          // Ключ повтора чтения — по ФАЙЛУ (путь/имя) и offset, а не по всему
+          // JSON аргументов: модель повторно зовёт read_file с чуть другими
+          // полями (source/name), и точный md5 не совпадал. 17.12.2026.
+          const readKey = (name === 'read_file' || name === 'list_shared_drive')
+            ? name + '|' + String(
+              (args && (args.path || args.name || args.id || args.query || '')) || ''
+            ) + '|' + String((args && args.offset) || 0) + '|' + String((args && args.mode) || 'text')
+            : '';
+          if (readKey) {
+            const prev = toolResultsSeen.get(readKey);
+            if (prev != null && prev.length > 40 && !/^не удалось/.test(prev)) {
+              cachedRepeat = prev;
+            }
+          }
+          if (cachedRepeat != null) {
+            request.log.info({ tool: name, iter }, '[mimir-chat] повторное чтение — отдан кэш хода');
+            messages.push({
+              role: 'tool',
+              tool_call_id: tc.id,
+              content: capToolResult(cachedRepeat)
+                + '\n[этот же файл уже прочитан в этом ходе — используй данные выше, не читай заново]'
+            });
+            send({ type: 'tool', name, status: 'done', chars: cachedRepeat.length, cached: true });
+            continue;
+          }
+
           // Перед действием закрываем накопленную фразу-реплику: иначе в
           // ленте действие окажется до мысли, которая к нему привела.
           // БЕЗ принудительного режима: если последнее слово недописано, оно
@@ -4519,19 +4791,105 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           flushSay();
           flowForHistory.push({ kind: 'act', tool: name, status: 'running', text: name });
           send({ type: 'tool', name, status: 'running' });
+          persistStepsSoon();
           let result;
+          const toolStartedAt = Date.now();
           try {
             // conversationId — для каталога файлов беседы (search_files):
             // модель не должна знать/подставлять его сама, роут передаёт
             // проверенное значение.
+            //
+            // onProgress — живой прогресс долгого чтения (OCR скана: «стр. N
+            // из M»). Событие `progress` уходит в ленту сразу, не дожидаясь
+            // конца инструмента (17.12.2026).
+            let lastProgressAt = 0;
             result = await agentTools.executeTool(db, request.user, name, args || {},
-              { fastify, token: authTokenFromReq(request), conversationId });
+              {
+                fastify, token: authTokenFromReq(request), conversationId,
+                onProgress: (p) => {
+                  const now = Date.now();
+                  const stage = String((p && p.stage) || '');
+                  // Не чаще раза в 0.7 с (батч идёт 15–25 с, но на быстрых
+                  // файлах событий могло быть много).
+                  if (stage !== 'done' && now - lastProgressAt < 700) return;
+                  lastProgressAt = now;
+                  const done = Number(p && p.done) || 0;
+                  const total = Number(p && p.total) || 0;
+                  if (!total) return;
+                  send({
+                    type: 'progress',
+                    tool: name,
+                    stage: stage || 'page',
+                    done,
+                    total,
+                    page: Number(p && p.page) || done,
+                    name: String((p && p.name) || '').slice(0, 120),
+                    text: stage === 'render'
+                      ? 'Готовлю скан к распознаванию (' + total + ' стр.)'
+                      : 'Распознаю скан: стр. ' + done + ' из ' + total
+                  });
+                }
+              });
           } catch (e) {
             // Причина — в текст: пустой результат модель примет за
             // «данных нет» и сочинит цифру.
             result = 'не удалось: ' + (e && e.message ? e.message : 'неизвестная ошибка');
           }
           const resultStr = String(result == null ? '' : result);
+          // ── Долгий инструмент не съедает бюджет хода (17.12.2026) ──────
+          // OCR скана на 15 страниц идёт ~110 с. Раньше дедлайн хода (180 с
+          // от старта) после такого чтения уже истёк — модель не успевала
+          // вызвать send_file и отвечала «файл не отправлен». Теперь после
+          // инструмента дольше 30 с ходу гарантируется ещё минимум 90 с
+          // на оставшиеся шаги (отправка файла, ответ).
+          const toolMs = Date.now() - toolStartedAt;
+          if (toolMs > 30000) {
+            turnDeadline = Math.max(turnDeadline, Date.now() + 90000);
+          }
+          // Запоминаем результат чтения — повтор в этом ходе отдаём из
+          // памяти, без повторного OCR (17.12.2026). Ключ — по файлу+offset.
+          if (readKey) {
+            toolResultsSeen.set(readKey, resultStr);
+          }
+          // ── Учёт регламента «запись → проверка» (16.12.2026) ──────────
+          // Сначала учёт «проверяющего» чтения: если мы уже писали в этом
+          // ходе, любое чтение подтверждающего набора закрывает требование.
+          //
+          // ── ДЕФЕКТ 17.12.2026: чтение через crm_call считалось записью ──
+          // `crm_call` умеет и GET, и POST. Ветка ниже ставила wroteInTurn
+          // для ЛЮБОГО crm_call без строки «[проверка: ...]» — а её у GET
+          // не бывает. В итоге после обычного поиска по складу гейт регламента
+          // слал модели «[СЛУЖЕБНО] ты выполнил изменение crm_call, но не
+          // проверил», и РП получал служебную отписку «записи не было» вместо
+          // ответа. Теперь пишущим считается только crm_call с write-действием.
+          if (isVerifyRead(name)) {
+            if (wroteInTurn) verifiedAfterWrite = true;
+          } else if (name === 'crm_call') {
+            const crmIsWrite = agentTools.isWriteCall(name, args);
+            if (crmIsWrite) {
+              // write-вызов crm_call проверяет себя сам read-back'ом:
+              // успех несёт «[проверка: ...]», провал — «ВНИМАНИЕ: ...».
+              const selfVerified = /\[проверка:/.test(resultStr);
+              if (selfVerified) {
+                if (wroteInTurn) verifiedAfterWrite = true;
+              } else {
+                wroteInTurn = name;
+                verifiedAfterWrite = false;
+              }
+            }
+            // чтение через crm_call записью не является — регламент не трогаем
+          } else if (name === 'close_analysis') {
+            const selfVerified = /\[проверка:/.test(resultStr);
+            if (selfVerified) {
+              if (wroteInTurn) verifiedAfterWrite = true;
+            } else {
+              wroteInTurn = name;
+              verifiedAfterWrite = false;
+            }
+          } else if (agentTools.isWriteCall(name, args)) {
+            wroteInTurn = name;
+            verifiedAfterWrite = false;
+          }
           // Событие «готово» отправляем ПОСЛЕ разбора результата: у страниц
           // PDF в нём есть число переданных изображений, и фронт может
           // показать «передано N страниц» вместо «8000 символов».
@@ -4740,6 +5098,9 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       // В историю (saveText ниже) уходит уже очищенный текст: иначе при
       // перечитывании чата плашка дублировалась бы как обычная строка.
       const analyzed = extractConcerns(full);
+      // Убираем технические отписки («служебная проверка», перечни GET /api,
+      // «ничего не записано») — РП видит ответ по делу, а не отчёт о вызовах.
+      analyzed.text = stripTechNoise(analyzed.text);
       // Дубли имён документов сервер видит сам — это находка без модели:
       // «два документа с одинаковым именем — возможно дубль». Считаем всегда,
       // независимо от того, поставила ли модель свои маркеры.
@@ -4766,6 +5127,18 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
         request.log.warn({ err: e.message }, '[mimir-chat] concern duplicates');
       }
       if (analyzed.concerns.length) full = analyzed.text;
+      else if (analyzed.text && analyzed.text !== full) full = analyzed.text;
+      // ── Регламент не выполнен (16.12.2026) ─────────────────────────────
+      // Модель сделала запись, ей напомнили проверить, но она так и не
+      // проверила. Не отдаём «готово» без слова правды: жёлтая плашка
+      // «Замечание по данным» прямо говорит РП перепроверить результат.
+      const hadQ = Array.isArray(flowForHistory)
+        && flowForHistory.some((f) => f && f.kind === 'question');
+      if (wroteInTurn && !verifiedAfterWrite && !pendingConfirm && !hadQ) {
+        concerns.push('Запись «' + String(wroteInTurn).slice(0, 60)
+          + '» выполнена, но Мимир не подтвердил её проверкой — '
+          + 'перепроверьте результат в карточке.');
+      }
       if (concerns.length) concerns.forEach((c) => send({ type: 'concern', text: c }));
 
       send({
@@ -4923,12 +5296,12 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
             try {
               await patchAsst(
                 `UPDATE mimir_messages SET metadata = COALESCE(metadata, '{}'::jsonb)
-                        || jsonb_build_object('steps', $2::jsonb, 'ms', $3::int)
+                        || jsonb_build_object('steps', $2::jsonb, 'ms', $3::int, 'partial', false)
                   WHERE id = (SELECT id FROM mimir_messages
                                WHERE conversation_id = $1 AND role = 'assistant'
                                ORDER BY id DESC LIMIT 1)`,
                 `UPDATE mimir_messages SET metadata = COALESCE(metadata, '{}'::jsonb)
-                        || jsonb_build_object('steps', $2::jsonb, 'ms', $3::int)
+                        || jsonb_build_object('steps', $2::jsonb, 'ms', $3::int, 'partial', false)
                   WHERE id = $1`,
                 [
                   JSON.stringify(flowForHistory.slice(0, 200)),
@@ -4988,6 +5361,7 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       });
     } finally {
       clearInterval(idleTimer);
+      if (stepsSaveTimer) { clearTimeout(stepsSaveTimer); stepsSaveTimer = null; }
       // Лок беседы снимаем ВСЕГДА: иначе после любой ошибки чат навсегда
       // останется «занятым» и второй клиент будет получать 409.
       releaseConversationLock();
@@ -5387,6 +5761,7 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
 // Плагин-функция регистрируется Fastify, поэтому вешать свойства на неё —
 // обычный приём: так же отдаёт свои хелперы pm-duty (`module.exports.*`).
 module.exports.resumeStaleRuns = resumeStaleRuns;
+module.exports.sweepStaleRuns = sweepStaleRuns;
 // Разборщики ответов вынесены наружу для проверки без живого провайдера:
 // vision ломается молча (модель просто «не видит» картинок), поэтому
 // границы — лимит страниц, отсев не-страниц — должны быть проверяемы.

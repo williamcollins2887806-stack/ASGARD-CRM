@@ -52,6 +52,7 @@ const STAGE_META = {
 /** Фильтры-чипы по этапам. */
 const STAGE_FILTERS = [
   { id: 'all', label: 'Все' },
+  { id: 'urgent', label: 'Срочные' },
   { id: 'dir', label: 'У директора' },
   { id: 'buh', label: 'Ждут оплаты' },
   { id: 'draft', label: 'Черновики' },
@@ -179,6 +180,8 @@ export default function MyRequests() {
 
   const filtered = useMemo(() => {
     if (filter === 'all') return invoices;
+    // D-576: чип «Срочные» — только помеченные срочными (метка инициатора).
+    if (filter === 'urgent') return invoices.filter((x) => x.is_urgent === true);
     // D-560: чип «Возвращены» — из отдельного реестра (серверный фильтр,
     // полный охват), а не из обрезанной общей выборки.
     if (filter === 'rejected') {

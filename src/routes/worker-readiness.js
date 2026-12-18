@@ -24,7 +24,7 @@ const READINESS_ROLES = ['ADMIN', 'HR', 'HR_MANAGER', 'DIRECTOR_GEN', 'DIRECTOR_
 const VIEW_ROLES      = ['ADMIN', 'HR', 'HR_MANAGER', 'PM', 'HEAD_PM', 'DIRECTOR_GEN', 'DIRECTOR_COMM', 'DIRECTOR_DEV', 'TO', 'HEAD_TO', 'OFFICE_MANAGER'];
 
 const EMPTY_GROUPS = {
-  on_site: 0, approved: 0, ready: 0, not_ready: 0,
+  on_site: 0, in_brigade: 0, approved: 0, ready: 0, not_ready: 0,
   unknown: 0, archive: 0, planned: 0, on_mlsp: 0,
 };
 
@@ -91,6 +91,28 @@ async function routes(fastify, options) {
     const onSiteByEmp = {};
     for (const a of assignments) {
       if (!onSiteByEmp[a.employee_id]) onSiteByEmp[a.employee_id] = a;
+    }
+
+    // «На объекте» — только тот, кто отметился на открытой смене и ещё не закрыл её.
+    // Назначение в бригаду само по себе — «В бригаде».
+    const presentByEmp = {};
+    if (Object.keys(onSiteByEmp).length) {
+      const { rows: present } = await db.query(`
+        SELECT DISTINCT m.employee_id
+          FROM attendance_marks m
+          JOIN attendance_shifts s ON s.id = m.shift_id AND s.closed_at IS NULL
+         WHERE m.employee_id = ANY($1::int[])
+           AND m.kind = 'checkin'
+           AND m.status = 'accepted'
+           AND NOT EXISTS (
+             SELECT 1 FROM attendance_marks r
+              WHERE r.employee_id = m.employee_id
+                AND r.shift_id = m.shift_id
+                AND r.kind = 'recheck'
+                AND r.status = 'accepted'
+           )
+      `, [empIds]);
+      for (const row of present) presentByEmp[row.employee_id] = true;
     }
 
     // «Начало работ» для тех, кто на объекте — дата ПЕРВОЙ смены на этом объекте
@@ -278,7 +300,7 @@ async function routes(fastify, options) {
       let approved_info = null;
 
       if (onSiteByEmp[e.id]) {
-        effective_status = 'on_site';
+        effective_status = presentByEmp[e.id] ? 'on_site' : 'in_brigade';
         const _work_id = onSiteByEmp[e.id].work_id;
         on_site_info = {
           work_id:    _work_id,

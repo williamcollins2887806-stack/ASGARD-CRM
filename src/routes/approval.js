@@ -477,7 +477,7 @@ async function routes(fastify) {
          -- первыми, затем по дате «согласовать до» (ближайшие выше), потом
          -- по сроку оплаты. Прежняя сортировка V404 ставила наверх всё
          -- «оплата сразу» — это больше не приоритет согласования.
-         (COALESCE(pi.is_urgent, false) OR pi.initiator_intent = 'urgent') DESC,
+         (COALESCE(pi.is_urgent, false) OR COALESCE(pi.initiator_intent, '') = 'urgent') DESC,
          COALESCE(pi.approval_deadline, DATE '9999-12-31') ASC,
          COALESCE(pi.due_date, d.payment_due_at, DATE '9999-12-31') ASC,
          pi.created_at ASC

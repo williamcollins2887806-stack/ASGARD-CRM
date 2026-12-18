@@ -140,12 +140,58 @@ function fakeServer(status, body) {
   });
 
   await check('по path с методом PUT', async () => {
-    const srv = fakeServer(200, '{}');
+    // Read-back строгий: GET до/после должен различаться, иначе 200 без
+    // эффекта считается неподтверждённым. Фейк отдаёт «до» и «после»
+    // разные состояния — как настоящий роут.
+    const seen = [];
+    let gets = 0;
+    const srv = {
+      seen,
+      inject: async (req) => {
+        seen.push(req);
+        if (req.method === 'GET') {
+          gets += 1;
+          return { statusCode: 200, body: JSON.stringify(gets === 1 ? { task: { title: 'old' } } : { task: { title: 'x' } }) };
+        }
+        return { statusCode: 200, body: '{}' };
+      }
+    };
     const r = await harness.call({ server: srv, token: 't', path: '/api/tasks/42', method: 'PUT', body: { title: 'x' } });
-    assert.ok(r.ok, 'PUT не прошёл: ' + r.error);
-    assert.strictEqual(srv.seen[0].method, 'PUT');
-    assert.strictEqual(srv.seen[0].url, '/api/tasks/42');
-    assert.ok(srv.seen[0].payload, 'тело не передано');
+    assert.ok(r.ok, 'PUT не прошёл: ' + r.text.slice(0, 120));
+    const put = srv.seen.filter((x) => x.method === 'PUT')[0];
+    assert.ok(put, 'PUT не отправлен: ' + srv.seen.map((x) => x.method).join(','));
+    assert.strictEqual(put.url, '/api/tasks/42');
+    assert.ok(put.payload, 'тело не передано');
+    assert.strictEqual(r.verified, true, 'read-back должен подтвердить изменение');
+  });
+
+  await check('params не-GET уходят в тело запроса, а не теряются', async () => {
+    const srv = fakeServer(200, '{"task":{"id":7}}');
+    const r = await harness.call({
+      server: srv, token: 't', id: 'tasks.create',
+      params: { title: 'Позвонить', assignee_id: 3469, deadline: '2026-12-20' }
+    });
+    assert.ok(r.ok, 'вызов не прошёл: ' + r.error);
+    const post = srv.seen.filter((x) => x.method === 'POST')[0];
+    assert.ok(post, 'POST не отправлен');
+    assert.ok(post.payload && post.payload.title === 'Позвонить', 'title не в теле: ' + JSON.stringify(post.payload));
+    assert.strictEqual(post.payload.deadline, '2026-12-20', 'deadline не в теле');
+    assert.strictEqual(post.payload.assignee_id, 3469, 'assignee_id не в теле');
+  });
+
+  await check('finalize уходит с finalize=true в теле', async () => {
+    const srv = fakeServer(200, '{}');
+    await harness.call({
+      server: srv, token: 't', id: 'pm-duty.rp-review.finalize',
+      params: { id: 2265, decision: 'reject', finalize: true, mode: 'analysis', reject_reason: 'нет объёмов' },
+      noReadback: true
+    });
+    const put = srv.seen.filter((x) => x.method === 'PUT')[0];
+    assert.ok(put, 'PUT не отправлен');
+    assert.strictEqual(put.payload.finalize, true, 'finalize не в теле: ' + JSON.stringify(put.payload));
+    assert.strictEqual(put.payload.decision, 'reject');
+    assert.strictEqual(put.payload.mode, 'analysis');
+    assert.ok(!('id' in put.payload), 'id не должен уходить в тело');
   });
 
   await check('по сгенерированному id из каталога', async () => {

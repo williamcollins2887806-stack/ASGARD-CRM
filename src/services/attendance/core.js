@@ -284,9 +284,16 @@ function bufferToVector(buf) {
 /** Косинус между L2-нормализованными векторами = скалярное произведение. */
 function cosine(a, b) {
   let s = 0;
+  let na = 0;
+  let nb = 0;
   const n = Math.min(a.length, b.length);
-  for (let i = 0; i < n; i += 1) s += a[i] * b[i];
-  return s;
+  for (let i = 0; i < n; i += 1) {
+    s += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  if (na === 0 || nb === 0) return 0;
+  return s / Math.sqrt(na * nb);
 }
 
 module.exports = {

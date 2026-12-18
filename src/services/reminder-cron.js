@@ -498,7 +498,7 @@ async function sendDailyDigests(db, log) {
       if (ins.rowCount) fresh.push({ ...it, log_id: ins.rows[0].id });
     }
     if (!fresh.length) continue;
-    const u = (await db.query(`SELECT id, name, email FROM users WHERE id=$1`, [userId])).rows[0];
+    const u = (await db.query(`SELECT id, name, email, role FROM users WHERE id=$1`, [userId])).rows[0];
     if (!u || !u.email) {
       // нет почты — снимаем лог, чтобы не «съесть» задачу навсегда
       await db.query(`DELETE FROM doc_reminder_log WHERE id = ANY($1::int[])`, [fresh.map((f) => f.log_id)]);
@@ -508,6 +508,14 @@ async function sendDailyDigests(db, log) {
       const label = f.invoice_number ? `Счёт ${f.invoice_number}` : `Документ #${f.doc_id}`;
       const dueTxt = f.due_date ? `до ${fmtDateRu(f.due_date)}` : '';
       const overdue = f.due_date && String(f.due_date).slice(0, 10) < todayIso();
+      /* D-577 (16.12.2026, заказчик): письмо про «срок оплаты» получил
+         закупщик Баринов (роль PROC) с инструкцией «Карточка документа →
+         «В очередь оплаты» → после платежа «Отметить оплачено»». Очередь оплаты
+         ему недоступна (роли ADMIN/BUH/DIRECTOR_*), и «что делать» было
+         непонятно. Теперь для тех, кто НЕ платит, текст нейтральный:
+         «срок оплаты наступил — оплату проводит бухгалтерия», без кнопки
+         «В очередь оплаты». Инструкция для бухгалтерии/директора осталась. */
+      const canPay = ['ADMIN', 'BUH'].includes(String(u.role || '')) || /^DIRECTOR/.test(String(u.role || ''));
       // D-302 (заказчик 20.10.2026): «в письме по каждому нужно указывать,
       // что и где нужно сделать — а то непонятно, что нужно сделать
       // пользователю». Раньше был только тип («💳 срок оплаты») — это
@@ -524,7 +532,14 @@ async function sendDailyDigests(db, log) {
       } else if (f.kind === 'pay_due') {
         kindTxt = 'срок оплаты';
         // Просрочка и предстоящая оплата — разные действия.
-        if (overdue) {
+        if (!canPay) {
+          // D-577: получатель не платит (закупщик/офис/склад/РП) — его задача
+          // только знать, что срок наступил. Бухгалтерия оплачивает сама.
+          action = overdue
+            ? 'Срок оплаты истёк — оплату проводит бухгалтерия'
+            : 'Срок оплаты наступил — оплату проводит бухгалтерия';
+          where = 'Ничего отмечать не нужно. Если статус оплаты важен — смотрите карточку документа в реестре.';
+        } else if (overdue) {
           action = 'Оплатить сегодня и отметить оплату';
           where = 'Карточка документа → «В очередь оплаты» → после платежа «Отметить оплачено» (или через очередь бухгалтерии)';
         } else {

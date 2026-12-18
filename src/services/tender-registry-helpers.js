@@ -224,6 +224,15 @@ async function ensureReview(db, tenderId, actorUserId) {
     }
     return r.rows[0];
   }
+  // D-578: не INSERT при отсутствии тендера — иначе FK tender_rp_reviews_tender_id_fkey
+  // на GET /api/tenders/1/rp-review (битая ссылка/тест) засоряет warn-лог.
+  const tender = await db.query('SELECT id FROM tenders WHERE id = $1', [tenderId]);
+  if (!tender.rows[0]) {
+    const err = new Error('Тендер не найден');
+    err.statusCode = 404;
+    err.code = 'TENDER_NOT_FOUND';
+    throw err;
+  }
   // Empty shell row — ownership назначается при первой записи дежурного/хозяина
   // ON CONFLICT: параллельные GET не должны ронять 500 (duplicate tender_id)
   try {
@@ -235,6 +244,12 @@ async function ensureReview(db, tenderId, actorUserId) {
     `, [tenderId]);
     return r.rows[0];
   } catch (err) {
+    if (err && err.code === '23503') {
+      const e = new Error('Тендер не найден');
+      e.statusCode = 404;
+      e.code = 'TENDER_NOT_FOUND';
+      throw e;
+    }
     if (err && (err.code === '23505' || /on conflict/i.test(String(err.message || '')))) {
       r = await db.query('SELECT * FROM tender_rp_reviews WHERE tender_id = $1', [tenderId]);
       if (r.rows[0]) return r.rows[0];

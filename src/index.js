@@ -1066,6 +1066,19 @@ fastify.register(require('./routes/staff-documents'), { prefix: '/api/staff' });
 fastify.register(require("./routes/employee_collections"), { prefix: "/api/employee-collections" });
 fastify.register(require('./routes/notifications'), { prefix: '/api/notifications' });
 fastify.register(require('./routes/files'), { prefix: '/api/files' });
+// Общая папка офиса (\\192.168.22.10\WorkFolder) через FUSE-мост asgard-share.
+// Путь — SHARED_DRIVE_ROOT, иначе роуты отвечают 503, а не 500.
+fastify.register(require('./routes/shared-drive'), { prefix: '/api/shared-drive' });
+// OCR-контур сканов (V570): tesseract → ИИ → переименование.
+// Стартует сам, если enabled=1 в shared_drive_ocr_settings.
+try {
+  const { ScanOcrWorker } = require('./services/scan-ocr-worker');
+  const scanOcrWorker = new ScanOcrWorker(fastify.db, fastify.log);
+  fastify.addHook('onReady', async () => { scanOcrWorker.start(); fastify.log.info('[ScanOCR] Background worker started'); });
+  fastify.addHook('onClose', async () => { scanOcrWorker.stop(); });
+} catch (scanOcrErr) {
+  fastify.log.warn('[ScanOCR] Init skipped: ' + scanOcrErr.message);
+}
 fastify.register(require('./routes/settings'), { prefix: '/api/settings' });
 fastify.register(require('./routes/reports'), { prefix: '/api/reports' });
 fastify.register(require('./routes/mimir'), { prefix: '/api/mimir' });
@@ -1112,6 +1125,12 @@ fastify.register(require('./routes/permits'), { prefix: '/api/permits' });
 // карточка сотрудника не могла отметить бумажное согласие — роуты существуют,
 // но снаружи недоступны (404 на /api/attendance-admin/*).
 fastify.register(require('./routes/attendance-admin'), { prefix: '/api/attendance-admin' });
+// D-576-fix (16.12.2026): внешняя синхронизация с GitHub откатила локальный
+// index.js и убрала две регистрации, которые ЕСТЬ на проде (роуты attendance.js
+// и attendance-review.js существуют). Без них /api/attendance и /api/pm/attendance
+// — 404. Возвращаем, иначе заливка source-файла уронит их.
+fastify.register(require('./routes/attendance'), { prefix: '/api/attendance' });
+fastify.register(require('./routes/attendance-review'), { prefix: '/api/pm/attendance' });
 fastify.register(require('./routes/nd'), { prefix: '/api/nd' }); // электронные наряды-допуски (РП / справочник)
 fastify.register(require('./routes/chat_groups'), { prefix: '/api/chat-groups' });
 // Единый справочник контактов (V504): офис / рабочие / контрагенты для вкладки дока Хугинн.
@@ -1803,6 +1822,19 @@ try {
   fastify.addHook('onReady', async () => {
     if (typeof mimirChatApi.resumeStaleRuns !== 'function') return;
     await mimirChatApi.resumeStaleRuns(fastify.db, fastify.log);
+    // ── Периодический sweeper (16.12.2026) ──────────────────────────────
+    // Раньше проверка была ТОЛЬКО на старте: прогон, умерший от рестарта
+    // через 30 секунд после запуска (деплой 17:15:09, беседа 1278), висел
+    // `running` до следующего рестарта — беседа показывала «Мимир отвечает»
+    // без ответа, а новый чат не создавался. Теперь раз в 2 минуты снимаем
+    // прогоны с мёртвым pid.
+    if (typeof mimirChatApi.sweepStaleRuns === 'function') {
+      const timer = setInterval(() => {
+        mimirChatApi.sweepStaleRuns(fastify.db, fastify.log).catch(() => {});
+      }, 2 * 60 * 1000);
+      if (timer.unref) timer.unref();
+      fastify.addHook('onClose', async () => { clearInterval(timer); });
+    }
   });
 } catch (cronErr) {
   fastify.log.warn('[MimirChatRuns] Init skipped: ' + cronErr.message);
@@ -2981,6 +3013,14 @@ process.on('SIGTERM', () => shutdown(0));
 
 // Prevent silent crashes from unhandled rejections
 process.on('unhandledRejection', (reason) => {
+  const msg = String((reason && reason.message) || reason || '');
+  // D-578: ImapFlow logout/reauth race → «Already logged out». Синк живой,
+  // UnhandledRejection L50 только шумит (log-monitor уже глушит, процесс — нет).
+  if (/Already logged out/i.test(msg)) {
+    fastify.log.warn({ err: reason instanceof Error ? reason : new Error(msg) },
+      'IMAP Already logged out (handled)');
+    return;
+  }
   fastify.log.error({ err: reason instanceof Error ? reason : new Error(String(reason)) },
     'Unhandled Promise Rejection');
 });

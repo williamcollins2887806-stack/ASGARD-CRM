@@ -740,12 +740,13 @@ window.AsgardPmWorksPage=(function(){
   }
   // openWork объявлен внутри render (замыкание на settings/layout).
   // Раньше return { openWork } на уровне IIFE давал ReferenceError и
-  // AsgardPmWorksPage вообще не создавался.
+  // AsgardPmWorksPage вообще не создавался (client-error «openWork is not defined»
+  // с doc-hub при v20.28.1070 — D-578).
   let _openWork = null;
   async function openWorkExported(id) {
-    if (typeof _openWork === 'function') return _openWork(id);
-    // Ещё не заходили на /pm-works — откроем страницу, потом карточку.
     try {
+      if (typeof _openWork === 'function') return await _openWork(id);
+      // Ещё не заходили на /pm-works — откроем страницу, потом карточку.
       if (window.AsgardRouter && typeof AsgardRouter.go === 'function') {
         AsgardRouter.go('/pm-works');
       } else {
@@ -755,9 +756,13 @@ window.AsgardPmWorksPage=(function(){
       while (typeof _openWork !== 'function' && Date.now() - started < 4000) {
         await new Promise((r) => setTimeout(r, 50));
       }
-      if (typeof _openWork === 'function') return _openWork(id);
-    } catch (_) { /* fall through */ }
-    toast('Работы', 'Не удалось открыть карточку — зайдите в «Мои работы»', 'err');
+      if (typeof _openWork === 'function') return await _openWork(id);
+    } catch (e) {
+      console.warn('[pm_works] openWorkExported:', e && e.message);
+    }
+    if (typeof toast === 'function') {
+      toast('Работы', 'Не удалось открыть карточку — зайдите в «Мои работы»', 'err');
+    }
   }
 
   async function render({layout,title}){

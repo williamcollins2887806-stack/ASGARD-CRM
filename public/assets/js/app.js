@@ -352,6 +352,9 @@ console.log('[ASGARD] Global period functions loaded');
     {r:"/contracts",l:"Реестр договоров",d:"Договоры: реквизиты, счета, письма, акты, скан",roles:["ADMIN","OFFICE_MANAGER","BUH","TO","HEAD_TO","PM","HEAD_PM",...DIRECTOR_ROLES],i:"proxies",p:"contracts",g:"resources"},
     {r:"/seals",l:"Реестр печатей",d:"Учёт и передача",roles:["ADMIN","OFFICE_MANAGER",...DIRECTOR_ROLES],i:"proxies",p:"seals",g:"resources"},
     {r:"/proxies",l:"Доверенности",d:"Реестр и бланки",roles:["ADMIN","OFFICE_MANAGER",...DIRECTOR_ROLES],i:"proxies",p:"proxies",g:"resources"},
+    // Общая папка офиса: \\192.168.22.10\WorkFolder через FUSE-мост asgard-share.
+    // Доступ всем авторизованным (решение владельца), запись — ADMIN/OFFICE_MANAGER.
+    {r:"/shared-drive",l:"Общая папка",d:"Файлы офиса: тендеры, проекты, документы",roles:ALL_ROLES,i:"backup",p:"shared_drive",g:"resources"},
 
     // ── ПЕРСОНАЛ ──
     {r:"/personnel",l:"Дружина",d:"Сотрудники",roles:["ADMIN","HR","HR_MANAGER","PM","HEAD_PM","TO","HEAD_TO","OFFICE_MANAGER",...DIRECTOR_ROLES],i:"workers",p:"personnel",g:"personnel"},
@@ -2417,6 +2420,8 @@ var _setupPinKeypad = null;
     AsgardRouter.add("/telephony", ()=>AsgardTelephonyPage.render({layout, title:"Телефония"}), {auth:true, roles:["ADMIN","TO","HEAD_TO","PM","HEAD_PM",...DIRECTOR_ROLES]});
     AsgardRouter.add("/call-reports", ()=>AsgardCallReportsPage.render({layout, title:"Аналитика звонков"}), {auth:true, roles:["ADMIN",...DIRECTOR_ROLES]});
     AsgardRouter.add("/proxies", ()=>AsgardProxiesPage.render({layout, title:"Доверенности"}), {auth:true, roles:["ADMIN","OFFICE_MANAGER",...DIRECTOR_ROLES]});
+    // Общая папка офиса — проводник (FUSE-мост asgard-share → /api/shared-drive).
+    AsgardRouter.add("/shared-drive", ({query})=>AsgardSharedDrivePage.render({layout, title:"Общая папка", query}), {auth:true, roles:ALL_ROLES});
     AsgardRouter.add("/travel", ()=>AsgardTravelPage.render({layout, title:"Логистика дружины"}), {auth:true, roles:["ADMIN","OFFICE_MANAGER","HR","HR_MANAGER","PM",...DIRECTOR_ROLES]});
     AsgardRouter.add("/user-requests", ()=>AsgardUserRequestsPage.render({layout, title:"Заявки на регистрацию"}), {auth:true, roles:["ADMIN"]});
     AsgardRouter.add("/analytics", ()=>{ location.hash = "#/kpi-works"; }, {auth:true, roles:["ADMIN",...DIRECTOR_ROLES]});

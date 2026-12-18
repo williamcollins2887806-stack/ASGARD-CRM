@@ -48,6 +48,29 @@ window.AsgardPaymentBatch = (function () {
   }
   const money2 = (v) => (Number(v || 0)).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₽';
 
+  /** Дата договора из ответа API. contract-search / counterparty-contracts
+   *  отдают `contract_date` (= COALESCE(signed_date, start_date)); старый
+   *  пикер читал signed_date/start_date напрямую → дата никогда не подставлялась. */
+  function contractDateOf(c) {
+    if (!c) return null;
+    const raw = c.contract_date || c.signed_date || c.start_date || '';
+    const s = String(raw).slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+  }
+
+  /** Применить дату договора к полям черновика. Есть в карточке — пишем;
+   *  нет — не затираем уже введённое/распознанное, ставим флаг для подсказки. */
+  function applyContractDate(it, dateOrNull) {
+    if (!it.fields) it.fields = {};
+    const d = dateOrNull ? String(dateOrNull).slice(0, 10) : null;
+    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+      it.fields.contract_date = d;
+      it.contractDateMissing = false;
+    } else {
+      it.contractDateMissing = true;
+    }
+  }
+
   const STATUS_LABEL = { upload: 'Загрузка', ocr: 'Распознавание', ready: 'Готов', error: 'Ошибка' };
   const TAB_LABEL = { main: 'Счёт', terms: 'Условия', items: 'Позиции', review: 'Проверка' };
 
@@ -802,7 +825,14 @@ window.AsgardPaymentBatch = (function () {
           </label>
           ${ctype === 'contract' ? `
             ${field('Номер договора', 'contract_number', f.contract_number, 'text', { placeholder: 'например ДП-2025/14' })}
-            ${field('Дата договора', 'contract_date', f.contract_date, 'date')}
+            ${field('Дата договора', 'contract_date', f.contract_date, 'date', {
+              help: (!f.contract_date && (f.contract_id || it.contractDateMissing))
+                ? 'В карточке договора даты нет — заполните вручную'
+                : undefined
+            })}
+            ${!f.contract_date && (f.contract_id || it.contractDateMissing)
+              ? '<span class="pbm-warn-line">В карточке договора даты нет — заполните вручную</span>'
+              : ''}
             <div class="pbm-f pbm-f--wide">
               <button type="button" class="pbm-btn pbm-btn--ghost pbm-btn--sm" data-contract-pick>
                 ${f.contract_id ? '✓ Договор выбран — сменить' : 'Выбрать договор из базы'}
@@ -817,8 +847,16 @@ window.AsgardPaymentBatch = (function () {
         <div class="pbm-sec__h"><span>Сроки</span></div>
         <div class="pbm-grid">
           ${field('Срок оплаты', 'payment_due_at', f.payment_due_at, 'date', { help: 'Когда должны оплатить по договору' })}
+          ${field('Согласовать до', 'approval_deadline', f.approval_deadline, 'date', { help: 'Дата, к которой директор должен согласовать счёт (D-576)' })}
           ${field('Срок ожидания СФ', 'sf_due_at', f.sf_due_at, 'date', { help: 'Когда ждём закрывающий документ' })}
           ${field('Услуга оказана', 'service_done_at', f.service_done_at, 'date')}
+          <label class="pbm-f">
+            <span class="pbm-f__l">Срочный счёт</span>
+            <label style="display:flex;gap:8px;align-items:center;padding:8px 0;font-weight:700;color:var(--err,#c8293b)">
+              <input type="checkbox" data-f="is_urgent" ${f.is_urgent === true ? 'checked' : ''} style="width:18px;height:18px">
+              ⚡ СРОЧНО — первым у директора
+            </label>
+          </label>
         </div>
       </div>
 
@@ -1000,6 +1038,8 @@ window.AsgardPaymentBatch = (function () {
       ['Сумма с НДС', f.amount != null ? money2(f.amount) : '—'],
       ['НДС', f.vat_rate == null ? 'без НДС' : (f.vat_rate + '% · ' + money2(f.vat_amount || 0))],
       ['Срок оплаты', f.payment_due_at || 'не указан'],
+      ['Согласовать до', f.approval_deadline || 'не указан'],
+      ['Срочный счёт', f.is_urgent ? '⚡ СРОЧНО!!!!' : '—'],
       ['Тип оплаты', f.pay_timing === 'deferred' ? 'отложенная' : 'сразу после согласования'],
       ['Основание', f.contract_number || f.basis_type || '—'],
       ['Объект', f.work_hint || '—'],
@@ -1064,6 +1104,7 @@ window.AsgardPaymentBatch = (function () {
           return;
         }
         it.fields[k] = inp.type === 'number' ? (parseFloat(inp.value) || 0) : inp.value;
+        if (k === 'contract_date' && it.fields.contract_date) it.contractDateMissing = false;
         S.dirty = true;
         // V544: график частичной оплаты собираем из двух полей первого платежа.
         if (k === 'sched_amount' || k === 'sched_date') {
@@ -1297,7 +1338,7 @@ window.AsgardPaymentBatch = (function () {
         if (!it.fields) it.fields = {};
         it.fields.contract_id = Number(b.getAttribute('data-cp-contract'));
         it.fields.contract_number = b.getAttribute('data-num') || null;
-        it.fields.contract_date = b.getAttribute('data-date') || null;
+        applyContractDate(it, b.getAttribute('data-date'));
         it.fields.contract_type = 'contract';
         it.fields.basis_type = 'contract';
         it.contractFound = true;
@@ -1526,9 +1567,7 @@ window.AsgardPaymentBatch = (function () {
         it.fields.contract_id = it.cpContractMatch.id;
         it.fields.contract_type = 'contract';
         it.fields.basis_type = 'contract';
-        if (!it.fields.contract_date && it.cpContractMatch.contract_date) {
-          it.fields.contract_date = String(it.cpContractMatch.contract_date).slice(0, 10);
-        }
+        applyContractDate(it, contractDateOf(it.cpContractMatch));
         it.contractFound = true;
       }
     } catch (_) {
@@ -1566,10 +1605,11 @@ window.AsgardPaymentBatch = (function () {
         it.contractFound = true;
         it.fields.contract_id = hit.id;
         it.fields.contract_number = hit.number || num;
-        it.fields.contract_date = String(hit.signed_date || hit.start_date || '').slice(0, 10) || f.contract_date;
+        applyContractDate(it, contractDateOf(hit));
       } else {
         it.contractFound = false;
         it.fields.contract_id = null;
+        it.contractDateMissing = false;
       }
     } catch (_) { it.contractFound = null; }
   }
@@ -1602,25 +1642,31 @@ window.AsgardPaymentBatch = (function () {
         const s = String(term || '').toLowerCase().trim();
         const hit = pool.filter((c) => !s || [c.number, c.subject, c.counterparty_name, c.customer_name]
           .filter(Boolean).join(' ').toLowerCase().includes(s));
-        listEl.innerHTML = hit.length ? hit.map((c) => `
+        listEl.innerHTML = hit.length ? hit.map((c) => {
+          const d = contractDateOf(c);
+          return `
           <button type="button" class="pbm-pick__item" data-id="${c.id}" data-num="${esc(c.number || '')}"
-                  data-date="${esc(String(c.signed_date || c.start_date || '').slice(0, 10))}">
+                  data-date="${esc(d || '')}">
             <span class="pbm-pick__n">№ ${esc(c.number || 'б/н')}</span>
-            <span class="pbm-pick__s">${esc([c.subject, c.counterparty_name || c.customer_name].filter(Boolean).join(' · ') || '—')}</span>
-          </button>`).join('') : '<div class="pbm-cp__empty">Ничего не найдено</div>';
+            <span class="pbm-pick__s">${esc([c.subject, c.counterparty_name || c.customer_name, d || 'без даты'].filter(Boolean).join(' · ') || '—')}</span>
+          </button>`;
+        }).join('') : '<div class="pbm-cp__empty">Ничего не найдено</div>';
         listEl.querySelectorAll('[data-id]').forEach((b) => {
           b.onclick = () => {
             if (!it.fields) it.fields = {};
             it.fields.contract_id = Number(b.getAttribute('data-id'));
             it.fields.contract_number = b.getAttribute('data-num');
-            it.fields.contract_date = b.getAttribute('data-date') || null;
+            applyContractDate(it, b.getAttribute('data-date'));
             it.fields.contract_type = 'contract';
             it.fields.basis_type = 'contract';
             it.contractFound = true;
             S.dirty = true;
             closeModal();
             renderWork();
-            toast('Договор выбран', 'Найден в базе — привяжется к заявке', 'ok');
+            const msg = it.contractDateMissing
+              ? 'Привязан. Даты в карточке нет — заполните вручную'
+              : 'Найден в базе — дата подставлена';
+            toast('Договор выбран', msg, it.contractDateMissing ? 'warn' : 'ok');
           };
         });
       };
@@ -1803,6 +1849,9 @@ window.AsgardPaymentBatch = (function () {
         invoice_number: d.invoice_number || '',
         invoice_date: d.invoice_date ? String(d.invoice_date).slice(0, 10) : '',
         payment_due_at: d.due_date ? String(d.due_date).slice(0, 10) : '',
+        // D-576: дедлайн согласования и «Срочный» из заявки.
+        approval_deadline: d.approval_deadline ? String(d.approval_deadline).slice(0, 10) : '',
+        is_urgent: d.is_urgent === true || d.initiator_intent === 'urgent',
         amount: d.amount != null ? Number(d.amount) : '',
         vat_amount: d.vat_amount != null ? Number(d.vat_amount) : '',
         vat_rate: d.vat_rate != null ? Number(d.vat_rate) * (Number(d.vat_rate) <= 1 ? 100 : 1) : null,
@@ -2065,6 +2114,9 @@ window.AsgardPaymentBatch = (function () {
       invoice_number: f.invoice_number || null,
       invoice_date: f.invoice_date || null,
       due_date: f.payment_due_at || null,
+      // D-576: дедлайн согласования и метка «Срочный счёт».
+      approval_deadline: f.approval_deadline || null,
+      is_urgent: f.is_urgent === true,
       vat_amount: num(f.vat_amount),
       vat_rate: num(f.vat_rate),
       amount_net: num(f.amount_net),

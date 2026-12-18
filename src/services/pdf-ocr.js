@@ -1289,6 +1289,18 @@ async function ocrPdfPath(pdfPath, originalName, opts = {}) {
     }
   }
 
+  // Скан на 15 страниц рендерится pdftoppm ~85 с — это самая долгая часть
+  // до начала OCR. Сообщаем РП, что работа идёт и сколько всего страниц.
+  // Число страниц берём дешёвым pdf-parse (он уже вызывался выше для слоя).
+  if (typeof opts.onProgress === 'function') {
+    try {
+      const layerInfo = await _tryTextLayer(pdfPath);
+      const total = Number(layerInfo && layerInfo.pages) || opts.maxPages || 0;
+      if (total > 0) {
+        opts.onProgress({ stage: 'render', done: 0, total, page: 0, name: String(originalName || '') });
+      }
+    } catch (_) { /* прогресс не должен ломать OCR */ }
+  }
   const { tmpDir, pages } = await _pdfToPages(pdfPath, opts.maxPages || OCR_MAX_PAGES, dpi);
   const pageDiag = [];
   try {
@@ -1321,6 +1333,30 @@ async function ocrPdfPath(pdfPath, originalName, opts = {}) {
     const batches = planPages;
     const textsByPage = {};
 
+    // ── Прогресс OCR в ленту чата (17.12.2026) ──────────────────────────
+    // Скан на 15–40 страниц распознаётся минутами; РП видел только общий
+    // индикатор и не понимал, идёт работа или всё зависло. Теперь каждый
+    // готовый батч сообщает, сколько страниц обработано из общего числа:
+    // колбэк `opts.onProgress({ done, total, page })` проброшен из цикла
+    // чата (read_file → invoice-doc-text → сюда) в SSE-событие `progress`.
+    //
+    // Считаем МНОЖЕСТВОМ готовых страниц: батчи идут в 2 потока и
+    // завершаются вразнобой — «done += batch.length» с последней страницей
+    // батча давал «стр. 9 из 15» при уже обработанной 13-й.
+    const totalPages = pages.length;
+    const doneSet = new Set();
+    const emitProgress = (extra) => {
+      if (typeof opts.onProgress !== 'function') return;
+      try {
+        opts.onProgress(Object.assign({
+          done: doneSet.size,
+          total: totalPages,
+          name: String(originalName || '')
+        }, extra || {}));
+      } catch (_) { /* прогресс не должен ломать OCR */ }
+    };
+    emitProgress({ stage: 'start', page: 0 });
+
     /**
      * Прогнать батч; при 413 (тело > 32 МБ) — разделить пополам и повторить.
      *
@@ -1344,6 +1380,8 @@ async function ocrPdfPath(pdfPath, originalName, opts = {}) {
             batch: batch.map((x) => x.page_number).join(',')
           });
         }
+        for (const p of batch) doneSet.add(p.page_number);
+        emitProgress({ stage: 'page', page: batch[batch.length - 1] && batch[batch.length - 1].page_number });
         return;
       } catch (e) {
         const tooLarge = e && (Number(e.status) === 413
@@ -1371,6 +1409,8 @@ async function ocrPdfPath(pdfPath, originalName, opts = {}) {
             pageDiag.push({ page: p.page_number, chars: 0, empty: true, error: e.message, dpi });
           }
         }
+        for (const p of batch) doneSet.add(p.page_number);
+        emitProgress({ stage: 'page', page: batch[batch.length - 1] && batch[batch.length - 1].page_number });
       }
     };
 
@@ -1412,6 +1452,7 @@ async function ocrPdfPath(pdfPath, originalName, opts = {}) {
     }
 
     const finalTexts = pages.map((p) => textsByPage[p.page_number] || ordered[p.page_number - 1] || '');
+    emitProgress({ stage: 'done', page: totalPages });
     console.log(`[OCR:pdfPath] ${originalName}: done in ${Date.now() - tAll}ms, ${pages.length} pages, ${batches.length} batches`);
     return {
       text: finalTexts.join('\n\n'),

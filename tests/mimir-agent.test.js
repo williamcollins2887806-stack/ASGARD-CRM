@@ -92,8 +92,12 @@ const DEFINITIONS = agentTools.getToolDefinitions();
 // же роутами, что кнопки в UI: `crm_discover` (каталог действий) и
 // `crm_call` (вызов). Это отменяет необходимость отдельного инструмента на
 // каждый экран — адресов в CRM 2326.
-// Число 99 → 103 (каталог файлов) → 105 (harness) → 106 (+crm_manifest_check).
-const TOOL_COUNT = 106;
+// Число 99 → 103 (каталог файлов) → 105 (harness) → 106 (+crm_manifest_check)
+// → 108 (+close_analysis, read_contract, 16.12.2026).
+// 17.12.2026: +4 — search_market (витрина склада: products + equipment) и
+// ранее добавленные в этом же релизе общая папка офиса (list_shared_drive,
+// write_shared_file, edit_shared_file — 108 → 111), плюс search_market → 112.
+const TOOL_COUNT = 112;
 // 01.12.2026: +7 инструментов этапов 24-25 — generate_image (картинки через
 // RouterAI с дневным лимитом) и шесть по складу (search_products, get_product,
 // get_stock, get_price_history, get_procurement, compare_prices). Число

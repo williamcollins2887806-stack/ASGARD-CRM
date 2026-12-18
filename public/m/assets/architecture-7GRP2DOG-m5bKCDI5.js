@@ -1,1 +1,0 @@
-import"./vendor-misc-D9rX8LnB.js";import{_t as e}from"./vendor-mermaid-hOMiy2lA.js";export{e as createArchitectureServices};

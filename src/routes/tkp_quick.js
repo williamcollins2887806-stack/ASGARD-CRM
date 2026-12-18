@@ -1259,7 +1259,7 @@ async function routes(fastify, options) {
       // Пересчитать этап: норма стала активной, часы должны появиться.
       let recalc = null;
       try {
-        const stageSvc = require('../services/tkp-quick-stages');
+        const stageSvc = require('../services/mimir-tender-stages');
         const cur = await stageSvc.loadStage(db, request.params.uid);
         const positions = (cur.state && cur.state.positions) || [];
         const catalog = await (require('../services/work-norms')).loadCatalog(db);

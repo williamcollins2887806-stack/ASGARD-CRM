@@ -181,6 +181,12 @@ async function createClient(account) {
   // Сама ошибка sync уже обрабатывается в syncAccount catch — здесь только
   // глушим bubble-up чтобы процесс не упал.
   client.on('error', (err) => {
+    const msg = String((err && err.message) || err || '');
+    // D-578: logout/reauth race внутри ImapFlow — не error-шум.
+    if (/Already logged out/i.test(msg)) {
+      console.warn(`[IMAP] Async client Already logged out account=${account.id} (handled)`);
+      return;
+    }
     console.error(`[IMAP] Async client error account=${account.id} (handled):`, err.code || err.message);
   });
 

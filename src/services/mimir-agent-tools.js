@@ -159,11 +159,27 @@ function seesAllObjects(user) {
  */
 function isWriteCall(name, args) {
   if (String(name) !== 'crm_call') return WRITE_TOOLS.has(String(name));
-  const id = String((args && args.id) || '');
+  const a = args || {};
+  const id = String(a.id || '');
+  const path = String(a.path || '').trim();
   try {
     const manifest = require('./mimir-crm-manifest');
-    const entry = manifest.getEntry(id);
-    if (!entry) return true;              // неизвестное действие — спрашиваем
+    let entry = id ? manifest.getEntry(id) : null;
+    if (!entry && path) {
+      // crm_call по прямому пути (без id): ищем в каталоге. Раньше такой
+      // вызов считался записью — GET через path давал ложную «служебную
+      // проверку» (дефект 17.12.2026: поиск по складу маркетплейса).
+      const method = String(a.method || 'GET').toUpperCase();
+      entry = manifest.findByPath(method, path);
+    }
+    if (!entry) {
+      // Без id и без пути, но с явным методом: GET/PUT/POST решаем по методу.
+      if (!id && !path && a.method) {
+        const m = String(a.method).toUpperCase();
+        return m !== 'GET' && m !== 'HEAD';
+      }
+      return true;              // неизвестное действие — спрашиваем
+    }
     return entry.write === true;
   } catch (_) {
     return true;                          // манифест не загрузился — спрашиваем
@@ -683,6 +699,30 @@ async function verifyTenderOnly(db, user, tenderId) {
     checklist.template = Array.isArray(template) ? template.length : 0;
   } catch (_) { /* карточки нет — нули честные */ }
 
+  // ── Факт закрытия анализа (16.12.2026) ────────────────────────────────
+  // Без этого «перепроверь карточку» отвечало только про чек-лист/документы,
+  // и Мимир не мог доказать, что анализ закрыт. Дефект 16.12: беседа 2265
+  // отчиталась «закрыл», а analysis_finalized_at был NULL.
+  let analysisFacts = { analysis_finalized_at: null, decision: null, reject_reason: '', reject_preset: '' };
+  try {
+    const rv = await db.query(
+      `SELECT decision, analysis_finalized_at, report_json
+         FROM tender_rp_reviews WHERE tender_id = $1
+        ORDER BY id DESC LIMIT 1`, [tenderId]);
+    const row = rv.rows[0];
+    if (row) {
+      let rj = row.report_json || {};
+      if (typeof rj === 'string') { try { rj = JSON.parse(rj); } catch (_) { rj = {}; } }
+      const snap = rj.analysis_snapshot || {};
+      analysisFacts = {
+        analysis_finalized_at: row.analysis_finalized_at || null,
+        decision: row.decision || null,
+        reject_reason: String(snap.reject_reason || rj.reject_reason || ''),
+        reject_preset: String(snap.reject_preset || rj.reject_preset || '')
+      };
+    }
+  } catch (_) { /* карточки разбора ещё нет */ }
+
   let docs = 0;
   try {
     const d = await db.query(
@@ -695,6 +735,9 @@ async function verifyTenderOnly(db, user, tenderId) {
   if (checklist.pending_call) {
     warnings.push(checklist.pending_call + ' пунктов ждут звонка заказчику');
   }
+  if (!analysisFacts.analysis_finalized_at) {
+    warnings.push('анализ НЕ закрыт: analysis_finalized_at пуст — отчёт «закрыл» будет ложным');
+  }
   warnings.push('сессии просчёта по тендеру ещё нет: позиции, МТР, бригаду и смету '
     + 'проверить нечего — их создаёт разбор (run_analysis)');
 
@@ -704,7 +747,8 @@ async function verifyTenderOnly(db, user, tenderId) {
     session_uid: null,
     stage: null,
     stage_label: null,
-    analysis_closed: false,
+    analysis_closed: !!analysisFacts.analysis_finalized_at,
+    analysis: analysisFacts,
     positions: { total: 0, no_method: 0, no_volume: 0, no_hours: 0 },
     mtr: { total: 0, no_price: 0, removed: 0 },
     crew: { roles: 0, hours_net: null },
@@ -716,6 +760,9 @@ async function verifyTenderOnly(db, user, tenderId) {
     warnings,
     message: 'Карточка тендера #' + tenderId + ': ответов ' + checklist.filled
       + ' из ' + checklist.template + ', документов ' + docs
+      + '. Анализ ' + (analysisFacts.analysis_finalized_at
+        ? 'закрыт (' + analysisFacts.decision + ')'
+        : 'НЕ закрыт')
       + '. Сессии просчёта нет — считает разбор.'
   });
 }
@@ -801,6 +848,30 @@ async function locateFileForRead(db, a, source, user) {
     pathRaw = r.rows[0].record_path || r.rows[0].recording_url;
     label = 'запись разговора #' + id;
     if (!pathRaw) return { ok: false, error: 'не найдено: у звонка #' + id + ' записи нет' };
+  } else if (src === 'shared_drive') {
+    // ── Общая папка офиса (17.12.2026) ───────────────────────────────────
+    // Доступна всем рабочим ролям (решение заказчика): Мимир читает файл
+    // по относительному пути внутри \\192.168.22.10\WorkFolder.
+    const driveFs = require('./shared-drive-fs');
+    const roleErr = driveFs.canAccessRole(user && user.role)
+      ? null
+      : 'общая папка недоступна для роли ' + String((user && user.role) || 'без роли');
+    if (roleErr) return { ok: false, error: roleErr };
+    const p = String(a.path || a.name || '').trim();
+    if (!p) {
+      return { ok: false, error: 'не удалось: нужен path — путь файла в общей папке '
+        + '(например «ObshayaAsgard/Тендеры/ТЗ.pdf»). Найди файл: list_shared_drive(query="часть имени")' };
+    }
+    try {
+      const safeDrive = await driveFs.resolveSafe(p);
+      const st = await require('fs').promises.stat(safeDrive.abs);
+      if (!st.isFile()) return { ok: false, error: 'нельзя: это папка, а не файл' };
+      return { ok: true, abs: safeDrive.abs, label: require('path').basename(safeDrive.abs) };
+    } catch (e) {
+      return { ok: false, error: 'файл не найден в общей папке — '
+        + String((e && e.message) || 'нет доступа').slice(0, 140)
+        + '. Найди файл: list_shared_drive(query="часть имени")' };
+    }
   } else if (src === 'upload_path') {
     const p = String(a.path || a.name || '').trim();
     if (!p) return { ok: false, error: 'не удалось: нужен path' };
@@ -813,7 +884,7 @@ async function locateFileForRead(db, a, source, user) {
     return { ok: true, abs: safe.abs, label: require('path').basename(safe.abs) };
   } else {
     return { ok: false, error: 'не удалось: неизвестный source «' + src + '». '
-      + 'Можно: payment_invoice, document, doc_registry, email_attachment, call, upload_path' };
+      + 'Можно: payment_invoice, document, doc_registry, email_attachment, call, upload_path, shared_drive' };
   }
 
   const safe = safeUploadPath(pathRaw, { roots: ['uploads', 'agent_files'] });
@@ -835,12 +906,14 @@ async function locateFileForRead(db, a, source, user) {
  * @param {object} a — аргументы (mode, pages)
  * @returns {Promise<string>}
  */
-async function readLocatedFile(abs, label, a) {
+async function readLocatedFile(abs, label, a, opts) {
   const fs = require('fs');
   const pathMod = require('path');
   const mode = String((a && a.mode) || 'text').toLowerCase();
   const ext = pathMod.extname(abs).toLowerCase();
   const name = String(label || pathMod.basename(abs));
+  // Прогресс OCR (страницы) — в SSE-ленту чата (17.12.2026).
+  const onProgress = (opts && typeof opts.onProgress === 'function') ? opts.onProgress : null;
 
   let buf;
   try { buf = await fs.promises.readFile(abs); } catch (e) {
@@ -848,8 +921,58 @@ async function readLocatedFile(abs, label, a) {
   }
   const size = buf.length;
 
+  // ── Страницы картинками: PDF и сканы (17.12.2026) ────────────────────
+  // Ветка добавлена для чтения файлов общей папки и любых других файлов
+  // по source (раньше mode=pages работал только в ветке документов объекта).
+  // Формат ответа — тот же {mode:'pages', pages:[{page, mime, base64}]},
+  // его разбирает extractPagesForVision в роуте чата.
+  if (mode === 'pages') {
+    const isPdf = ext === '.pdf';
+    const imageExt = !!imageMimeFor(name);
+    const isImage = !isPdf && (imageExt || /\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(name));
+    if (isImage) {
+      return imageAsVisionPage(name, abs, imageExt);
+    }
+    if (!isPdf) {
+      return 'не удалось: «' + name + '» не PDF и не картинка — mode=pages умеет PDF '
+        + '(png/jpg/webp/tif), для остальных используй mode=text.';
+    }
+    const want = Array.isArray(a && a.pages)
+      ? a.pages.map((p) => Number(p)).filter((p) => Number.isFinite(p) && p > 0)
+      : [];
+    let conv;
+    try {
+      conv = await pdfToPageFiles(abs, MAX_PAGES, PAGES_DPI);
+    } catch (e) {
+      return 'не удалось: PDF не сконвертирован (' + (e && e.message ? e.message : 'ошибка') + ')';
+    }
+    try {
+      const files = conv.pages;
+      if (!files.length) return fail('CONVERTER', 'не удалось: PDF пустой — pdftoppm не дал ни одной страницы');
+      const picked = want.length ? files.filter((f) => want.includes(f.page)) : files;
+      if (!picked.length) {
+        return 'не удалось: страниц ' + want.join(', ') + ' нет в файле (всего ' + files.length + ')';
+      }
+      const out = [];
+      for (const p of picked.slice(0, MAX_PAGES)) {
+        const pageBuf = await fsp.readFile(p.file);
+        out.push({ page: p.page, mime: 'image/png', base64: pageBuf.toString('base64') });
+      }
+      return JSON.stringify({
+        mode: 'pages',
+        name,
+        total_pages: files.length,
+        returned: out.length,
+        truncated: files.length > out.length,
+        pages: out
+      });
+    } finally {
+      await fsp.rm(conv.tmpDir, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
   // ── Текст ────────────────────────────────────────────────────────────
-  if (mode !== 'pages') {
+  {
     const offset = Math.max(0, Number(a && a.offset) || 0);
     const limit = Number(a && a.limit) > 0 ? Number(a.limit) : MAX_DOC_OUT;
     // Пагинация вместо молчаливой обрезки на 20 000 символов (15.12.2026):
@@ -871,11 +994,24 @@ async function readLocatedFile(abs, label, a) {
     // буфер, поэтому передаём файл как есть.
     try {
       const extract = require('./invoice-doc-text');
-      if (typeof extract.extractInvoiceFileText === 'function') {
-        const r = await extract.extractInvoiceFileText(abs, name);
-        const text = r && (r.ok ? r.text : (r.text || ''));
+      if (typeof extract.extractInvoiceFileText === 'function' || typeof extract.extractTextCached === 'function') {
+        // ── Кэш по файлу (17.12.2026) ──────────────────────────────────
+        // Скан на 15 страниц — ~110 с OCR. Без кэша повторный вызов
+        // (find_in_document, второе read_file) гонял vision-OCR заново.
+        const r = typeof extract.extractTextCached === 'function'
+          ? await extract.extractTextCached(abs, name, onProgress)
+          : await extract.extractInvoiceFileText(abs, name, onProgress);
+        const text = r && (typeof r.text === 'string' ? r.text : (r.ok ? r.text : ''));
         if (text && String(text).trim()) {
-          return paged(String(text), name);
+          // Помечаем источник текста: vision-OCR / image_ocr — значит скана
+          // без слоя, и модель не должна говорить «текстовый слой был».
+          // 17.12.2026: после OCR скана Мимир ответил «текстовый слой есть».
+          const eng = String((r && r.engine) || '');
+          const viaOcr = /ocr/i.test(eng);
+          const pagedOut = paged(String(text), name);
+          return viaOcr
+            ? pagedOut + '\n[текст получен через OCR скана (' + eng + '): текстового слоя в файле НЕ БЫЛО]'
+            : pagedOut;
         }
       }
     } catch (_) { /* извлечение недоступно — честно скажем */ }
@@ -906,9 +1042,10 @@ async function readLocatedFile(abs, label, a) {
  * @param {string} label — имя для карточки
  * @returns {string} JSON
  */
-function filePayload(abs, rel, label) {
+function filePayload(abs, rel, label, opts) {
   const fs = require('fs');
   const pathMod = require('path');
+  const o = opts || {};
   const name = String(label || pathMod.basename(abs)).slice(0, 200);
   const ext = pathMod.extname(abs).toLowerCase();
   let size = 0;
@@ -937,7 +1074,10 @@ function filePayload(abs, rel, label) {
 
   // Скачивание существующего файла: путь в query, чтобы не заводить роут
   // на каждый корень. Роут `file` ниже проверяет containment сам.
-  const url = '/api/mimir-chat/file?path=' + encodeURIComponent(rel);
+  // Для файлов общей папки адрес свой (/api/shared-drive/download) — его
+  // передаёт вызывающий через opts.url.
+  const url = String(o.url || '').trim()
+    || ('/api/mimir-chat/file?path=' + encodeURIComponent(rel));
 
   return JSON.stringify({
     ok: true,
@@ -5080,6 +5220,41 @@ const DEFS = [
   {
     type: 'function',
     function: {
+      name: 'search_market',
+      description: 'Поиск по витрине склада (маркетплейс): номенклатура (products) И '
+        + 'единицы оборудования (equipment) — аппараты, станки, инструмент, техника '
+        + 'со статусом «на складе/выдано/ремонт», серийными номерами, местом и паспортами. '
+        + 'Вызывай на «какая техника есть», «есть ли у нас ПРЕУС / АВД / компрессор», '
+        + '«где лежит аппарат», «сколько единиц в наличии». Возвращает kind (product|equipment), '
+        + 'id, название, наличие, склад, цену, число паспортов. ТОЛЬКО ЧТЕНИЕ.',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Название, марка, модель, серийный/инвентарный номер' },
+          kind: {
+            type: 'string',
+            enum: ['all', 'product', 'equipment'],
+            description: 'all — и товары, и оборудование (по умолчанию); equipment — только единицы техники'
+          },
+          availability: {
+            type: 'string',
+            enum: ['all', 'in_stock', 'order'],
+            description: 'in_stock — только в наличии; order — чего нет на складе; all — всё'
+          },
+          has_passports: {
+            type: 'string',
+            enum: ['all', 'yes', 'no'],
+            description: 'yes — только позиции с паспортом/документом; no — без документов'
+          },
+          limit: { type: 'integer', description: 'Сколько строк вернуть (по умолчанию 30, до 100)' }
+        },
+        required: ['query']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
       name: 'compare_prices',
       description: 'Сравнить наши закупочные цены с рынком и между поставщиками: минимум, '
         + 'максимум, разброс, кто дешевле. Вызывай, когда спрашивают «дорого ли мы покупаем», '
@@ -5112,9 +5287,11 @@ const DEFS = [
     type: 'function',
     function: {
       name: 'read_file',
-      description: 'Прочитать файл из каталога чата. Два способа: '
+      description: 'Прочитать файл из каталога чата. Три способа: '
         + '(1) source/id из каталога — source=doc|agent|chat, id=N (например doc:4725, chat:3); '
-        + '(2) по имени name внутри объекта (tender_id/pre_tender_id). '
+        + '(2) по имени name внутри объекта (tender_id/pre_tender_id); '
+        + '(3) файл из общей папки офиса — source="shared_drive" и path="путь/файл" '
+        + '(сначала найди путь через list_shared_drive). '
         + 'mode=text — распознанный текст: отдаётся частями по limit символов, документ длиннее — '
         + 'дочитывай offset, пока не придёт «[документ прочитан полностью]». '
         + 'mode=pages — страницы картинками для схем и чертежей: PDF (до 10 страниц) и сканы PNG/JPG/WEBP/TIF.',
@@ -5123,7 +5300,7 @@ const DEFS = [
         properties: {
           source: {
             type: 'string',
-            enum: ['doc', 'agent', 'chat'],
+            enum: ['doc', 'agent', 'chat', 'shared_drive'],
             description: 'Откуда читать: doc — документ объекта, agent — созданный Мимиром, chat — загруженный в чат'
           },
           id: { type: 'string', description: 'ID из каталога файлов (N из doc:4725 / chat:3) или путь для agent' },
@@ -5980,6 +6157,51 @@ const DEFS = [
             description: 'Параметры: id объекта, decision, reject_reason и другие из описания действия'
           },
           body: { type: 'object', description: 'Тело запроса для действий, меняющих данные' }
+        }
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'close_analysis',
+      description: 'Закрыть анализ тендера (решение «подаём» или «не подаём») тем же PUT, '
+        + 'что кнопка «Закрыть анализ» в модалке РП. Требует заполненного чек-листа. '
+        + 'Заполняет reject_preset/reject_reason, мёржит report_json и после записи '
+        + 'ПЕРЕЧИТЫВАЕТ карточку: возвращает analysis_finalized_at, decision, is_final. '
+        + 'Если анализ не закрылся — скажет это прямо. Требует подтверждения.',
+      parameters: {
+        type: 'object',
+        properties: {
+          tender_id: { type: 'integer', description: 'ID тендера' },
+          decision: { type: 'string', enum: ['submit', 'reject'], description: 'submit — подаём, reject — не подаём' },
+          reject_preset: {
+            type: 'string',
+            enum: ['spec', 'deadline', 'nmc', 'resources', 'other'],
+            description: 'Категория отказа (для reject): spec — не наша специализация, deadline — сроки, nmc — НМЦ/маржа, resources — нет ресурсов, other — другое'
+          },
+          reject_reason: { type: 'string', description: 'Причина отказа текстом (для reject)' },
+          summary: { type: 'string', description: 'Краткая суть разбора (если ещё не сохранена)' },
+          force: { type: 'boolean', description: 'ADMIN/HEAD_PM закрывает чужой финал — явное подтверждение перезаписи (override_as_admin). По умолчанию нет.' }
+        },
+        required: ['tender_id', 'decision']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'read_contract',
+      description: 'Структурная сводка контракта адреса CRM по коду роута: какие поля читает '
+        + 'тело запроса, какие обязательны, роли из requireRoles, коды ошибок и сообщения. '
+        + 'ТОЛЬКО ЧТЕНИЕ кода для понимания логики; исходный код в ответ не попадает. '
+        + 'Вызывай, когда не уверен, какие поля и в каком виде ждёт адрес перед crm_call.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'id действия из crm_discover' },
+          path: { type: 'string', description: 'Или путь напрямую: /api/tenders/:id/rp-review' },
+          method: { type: 'string', description: 'Метод (если path без шаблона), по умолчанию GET' }
         }
       }
     }
@@ -7021,11 +7243,11 @@ const DEFS = [
         properties: {
           source: {
             type: 'string',
-            enum: ['payment_invoice', 'document', 'doc_registry', 'email_attachment', 'call', 'upload_path', 'agent_file'],
+            enum: ['payment_invoice', 'document', 'doc_registry', 'email_attachment', 'call', 'upload_path', 'agent_file', 'shared_drive'],
             description: 'Откуда взять файл'
           },
           id: { type: 'integer', description: 'ID записи в источнике (счёт, документ, вложение)' },
-          path: { type: 'string', description: 'Путь внутри uploads/ или agent_files/ (для source=upload_path/agent_file)' },
+          path: { type: 'string', description: 'Путь внутри uploads/ или agent_files/ (для source=upload_path/agent_file) либо путь в общей папке (для source=shared_drive)' },
           payment_id: { type: 'integer', description: 'ID платежа — удобнее id для source=payment_invoice' },
           which: {
             type: 'string',
@@ -7226,6 +7448,87 @@ const DEFS = [
         required: ['product_id', 'qty', 'work_id']
       }
     }
+  },
+  // ── Общая папка офиса (17.12.2026) ─────────────────────────────────────
+  // Доступна ВСЕМ рабочим ролям (решение заказчика): чтение, запись и правка.
+  // Хранится на файловом сервере офиса (\\192.168.22.10\WorkFolder) и
+  // смонтирована в CRM как раздел «Общая папка».
+  {
+    type: 'function',
+    function: {
+      name: 'list_shared_drive',
+      description: 'Показать содержимое общей папки офиса или найти файл по всему диску. '
+        + 'Два режима: '
+        + '(1) без query — листинг папки path (по умолчанию корень; например "ObshayaAsgard/Тендеры"); '
+        + '(2) с query — поиск по именам файлов по ВСЕМУ диску (индекс, сотни тысяч файлов). '
+        + 'Вызывай на «что лежит в общей папке», «найди договор в общей папке», '
+        + '«есть ли ТЗ на шаре» — прежде чем говорить «файла нет». ТОЛЬКО ЧТЕНИЕ.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'Папка внутри общей папки (пусто — корень)' },
+          query: { type: 'string', description: 'Поиск по имени файла по всему диску (минимум 2 символа)' },
+          ext: { type: 'string', description: 'Фильтр по расширению при поиске, например "pdf" или "docx,xlsx"' },
+          scope: { type: 'string', description: 'Ограничить поиск папкой, например "ObshayaAsgard/Тендеры"' },
+          limit: { type: 'integer', description: 'Сколько строк вернуть (по умолчанию 100 для листинга, 30 для поиска)' }
+        }
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'write_shared_file',
+      description: 'Создать или перезаписать файл в общей папке офиса. '
+        + 'Форматы: txt, csv, md, json, html, xml, log, xlsx, docx, pdf. '
+        + 'Для xlsx передавай rows (массив строк, первая — заголовки) или content; '
+        + 'для docx/pdf — content (текст); для любой замены байт-в-байт — base64. '
+        + 'Существующий файл не затирается молча: нужен overwrite=true (кладут .bak). '
+        + 'Вызывай на «сохрани отчёт в общую папку», «положи файл на шару». Требует подтверждения РП.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'Путь файла в общей папке, например "ObshayaAsgard/отчёты/итоги.xlsx"' },
+          content: { type: 'string', description: 'Текстовое содержимое (для docx/pdf/xlsx — тоже)' },
+          rows: {
+            type: 'array',
+            description: 'Для xlsx: массив строк таблицы, первая — заголовки',
+            items: { type: 'array', items: {} }
+          },
+          sheet: { type: 'string', description: 'Имя листа для xlsx' },
+          base64: { type: 'string', description: 'Готовые байты файла в base64 (точная замена)' },
+          overwrite: { type: 'boolean', description: 'Перезаписать существующий файл (с копией .bak)' }
+        },
+        required: ['path']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'edit_shared_file',
+      description: 'Изменить файл в общей папке офиса. '
+        + 'docx/xlsx — замена текста (find+replace) или ячейки (cell+replace) с сохранением стилей; '
+        + 'текст/CSV — find+replace, append или полная замена content; '
+        + 'PDF — пересборка из content (текст) или замена байтов base64 (построчно PDF не правится). '
+        + 'Перед правкой кладётся копия .bak. Вызывай на «поправь в файле на шаре», '
+        + '«замени цену в договоре». Требует подтверждения РП.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'Путь файла в общей папке' },
+          find: { type: 'string', description: 'Что заменить' },
+          replace: { type: 'string', description: 'На что заменить' },
+          all: { type: 'boolean', description: 'Заменить все вхождения, а не первое' },
+          append: { type: 'string', description: 'Дописать в конец (текст)' },
+          content: { type: 'string', description: 'Заменить содержимое целиком (текст/PDF)' },
+          base64: { type: 'string', description: 'Заменить файл целиком готовыми байтами (PDF и др.)' },
+          cell: { type: 'string', description: 'Ячейка для xlsx, например B5' },
+          sheet: { type: 'string', description: 'Лист для xlsx' }
+        },
+        required: ['path']
+      }
+    }
   }
 ];
 
@@ -7317,7 +7620,16 @@ const WRITE_TOOLS = new Set([
   // тогда чтение (GET) тоже спрашивало бы подтверждение и работа вставала.
   // Поэтому признак записи определяется по самому действию — см.
   // `isWriteCall()` и проверку в роуте чата.
-  'crm_call'
+  'crm_call',
+  // ── Закрытие анализа (16.12.2026) ──────────────────────────────────────
+  // Отдельный write-инструмент: собирает контракт PUT /rp-review и
+  // перечитывает карточку. Подтверждение обязательно — закрытие необратимо.
+  'close_analysis',
+  // ── Общая папка офиса (17.12.2026) ─────────────────────────────────────
+  // Запись и правка файлов на шаре офиса. `list_shared_drive` — чтение,
+  // в WRITE_TOOLS не входит; ПОЛНОЙ замены нет: редактирование идёт через
+  // find+replace / append / office-edit с копией .bak.
+  'write_shared_file', 'edit_shared_file'
 ]);
 
 /**
@@ -7371,6 +7683,12 @@ const IMPLEMENTED_WRITE_TOOLS = new Set([
   // (даже «покажи график оплат») вставало бы на карточке подтверждения.
   // Нужно ли спрашивать — решает `isWriteCall()` по самому действию.
   'crm_call',
+  // Закрытие анализа (16.12.2026): отдельный write-инструмент с перечитыванием
+  // карточки после записи. Подтверждение обязательно — закрытие необратимо.
+  'close_analysis',
+  // Общая папка офиса (17.12.2026): запись/правка файлов на шаре. Реальные
+  // пути shared-drive-ops → shared-drive-fs (jail) + office-edit/office-build.
+  'write_shared_file', 'edit_shared_file',
   // ── ДЕФЕКТ 01.12.2026: два инструмента были в WRITE_TOOLS, но НЕ здесь ──
   // `executeTool` для «write, но не implemented» безусловно отвечает
   // `requires_confirm`. РП нажимал «Создать» — и получал ту же карточку
@@ -7930,6 +8248,61 @@ const HANDLERS = {
     return clip((lowOnly ? 'Ниже минимума: ' : 'Остатки: ') + rows.length + '\n' + lines.join('\n'));
   },
 
+  /**
+   * Поиск по витрине склада: товары + единицы оборудования (17.12.2026).
+   *
+   * ── Зачем отдельный инструмент ───────────────────────────────────────
+   * Дефект беседы 1232: на вопрос «какие АВД ПРЕУС у нас есть» Мимир искал
+   * только `products` (номенклатуру) и ответил «нет». Техника живёт в
+   * отдельном реестре `equipment` с серийниками и паспортами — там 7 единиц
+   * ПРЕУС в наличии. Теперь один инструмент смотрит оба реестра через
+   * `searchMarket` (тот же сервис, что `/api/warehouse/market/search`).
+   */
+  async search_market(db, user, args) {
+    const a = args || {};
+    const q = String(a.query || '').trim();
+    if (q.length < 2) return fail('NO_ARG', 'не удалось: нужен запрос от 2 символов');
+    const market = require('./warehouse-market');
+    let res;
+    try {
+      res = await market.searchMarket(db, {
+        q,
+        kind: ['all', 'product', 'equipment'].includes(a.kind) ? a.kind : 'all',
+        availability: ['all', 'in_stock', 'order'].includes(a.availability) ? a.availability : 'all',
+        has_passports: ['all', 'yes', 'no'].includes(a.has_passports) ? a.has_passports : 'all',
+        limit: Math.min(Number(a.limit) || 30, 100)
+      });
+    } catch (e) {
+      return fail('DB_QUERY', 'не удалось прочитать витрину склада: '
+        + (e && e.message ? e.message : 'ошибка БД'));
+    }
+    const items = Array.isArray(res && res.items) ? res.items : [];
+    if (!items.length) {
+      return 'не найдено: по запросу «' + q + '» на витрине склада (ни номенклатура, '
+        + 'ни оборудование) ничего нет. Если нужен файл/паспорт — проверь общую папку '
+        + 'через list_shared_drive(query="' + q + '").';
+    }
+    const lines = items.map((it) => {
+      const kind = it.kind === 'equipment' ? 'ОБОРУДОВАНИЕ' : 'ТОВАР';
+      const price = it.best_price != null
+        ? Number(it.best_price).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽'
+        : 'нет цены';
+      const where = it.location_label || it.warehouse_name || '';
+      const qty = Number(it.stock_qty) || 0;
+      const docs = Number(it.passport_count) > 0 ? ' · паспортов: ' + Number(it.passport_count) : '';
+      const serial = it.serial ? ' · серийный ' + it.serial : '';
+      return '#' + it.id + ' [' + kind + '] ' + it.title
+        + ' — ' + (qty > 0 ? 'в наличии: ' + qty + ' ' + (it.unit || 'шт') : 'нет на складе')
+        + (where ? ' (' + where + ')' : '')
+        + ' · ' + price + docs + serial
+        + (it.badge_label ? ' · ' + it.badge_label : '');
+    });
+    return clip('Витрина склада — найдено ' + items.length + ' по «' + q + '»'
+      + ' (товаров и единиц оборудования вместе):\n' + lines.join('\n')
+      + '\n\nДетали товара — get_product(product_id), паспорта — send_file/list_shared_drive, '
+      + 'история закупок — get_price_history.');
+  },
+
   /** История цен: у кого, когда и за сколько покупали. */
   async get_price_history(db, user, args) {
     const a = args || {};
@@ -8129,7 +8502,9 @@ const HANDLERS = {
     if (readSource) {
       const located = await locateFileForRead(db, a, readSource, user);
       if (!located.ok) return located.error;
-      return readLocatedFile(located.abs, located.label, a);
+      return readLocatedFile(located.abs, located.label, a, {
+        onProgress: typeof a.__onProgress === 'function' ? a.__onProgress : null
+      });
     }
 
     // ── Файл по document_id (01.12.2026) ──────────────────────────────────
@@ -8303,6 +8678,190 @@ const HANDLERS = {
   },
 
   /**
+   * Закрыть анализ тендера (16.12.2026).
+   *
+   * ── Зачем отдельный инструмент ────────────────────────────────────────
+   * Контракт закрытия разбросан: `PUT /api/tenders/:id/rp-review` читает
+   * `finalize`, `mode`, `decision`, `reject_reason`, `reject_preset`, а
+   * `report_json` нельзя затирать (там разбор). Модель перебирала это
+   * через crm_call 7–10 итераций (беседы 1275/1276), а после 200
+   * отчитывалась «закрыл», хотя роут сделал `save_draft`.
+   *
+   * Здесь: читаем текущий review → мёржим report_json (не затираем) →
+   * вызываем тот же PUT через inject (права проверяет роут) → ПЕРЕЧИТЫВАЕМ
+   * review и возвращаем ФАКТ (analysis_finalized_at, decision, is_final).
+   * Слово «закрыто» возможно только когда поле реально проставлено.
+   */
+  async close_analysis(db, user, args) {
+    const a = args || {};
+    const tenderId = Number(a.tender_id) || 0;
+    const decision = String(a.decision || '').trim().toLowerCase();
+    if (!tenderId) return fail('NO_ARG', 'не удалось: нужен tender_id');
+    if (decision !== 'submit' && decision !== 'reject') {
+      return fail('BAD_ARG', 'не удалось: decision должен быть submit или reject');
+    }
+    if (decision === 'reject' && !a.reject_preset && !String(a.reject_reason || '').trim()) {
+      return fail('NO_ARG', 'не удалось: для «не подаём» нужна причина — reject_preset или reject_reason');
+    }
+    const server = a.__fastify || (db && db.__fastify) || null;
+    const token = a.__token || (db && db.__token) || '';
+    if (!server || typeof server.inject !== 'function') {
+      return fail('DB_QUERY', 'не удалось: сервер не передан в инструмент');
+    }
+
+    const getReview = async () => {
+      const r = await server.inject({
+        method: 'GET',
+        url: '/api/tenders/' + tenderId + '/rp-review',
+        headers: { authorization: 'Bearer ' + token }
+      });
+      let j = null;
+      try { j = JSON.parse(String(r.body || '')); } catch (_) { j = null; }
+      return { status: Number(r.statusCode) || 0, json: j, text: String(r.body || '') };
+    };
+
+    const before = await getReview();
+    if (before.status === 401 || before.status === 403) {
+      return 'нельзя: нет доступа к карточке анализа тендера #' + tenderId
+        + ' под вашей ролью (это те же права, что в интерфейсе)';
+    }
+    if (before.status >= 400 || !before.json || !before.json.review) {
+      return 'не найдено: карточка анализа тендера #' + tenderId + ' не прочитана '
+        + '(статус ' + before.status + ')';
+    }
+    const rev = before.json.review;
+    if (rev.analysis_finalized_at) {
+      return JSON.stringify({
+        ok: true, already_closed: true, tender_id: tenderId,
+        decision: rev.decision || null,
+        analysis_finalized_at: rev.analysis_finalized_at,
+        message: 'Анализ уже закрыт' + (rev.decision === 'reject' ? ' решением «не подаём»' : '')
+          + (rev.analysis_finalized_at ? ' (' + rev.analysis_finalized_at + ')' : '')
+      });
+    }
+
+    // report_json мёржим, а не заменяем: там разбор (scope, risks, summary…).
+    let rj = {};
+    try {
+      rj = typeof rev.report_json === 'string' ? JSON.parse(rev.report_json) : (rev.report_json || {});
+    } catch (_) { rj = {}; }
+    const merged = Object.assign({}, rj, {
+      mode: 'analysis',
+      decision
+    });
+    if (decision === 'reject') {
+      if (a.reject_preset) merged.reject_preset = String(a.reject_preset);
+      if (a.reject_reason) merged.reject_reason = String(a.reject_reason).slice(0, 2000);
+    }
+    if (a.summary && !String(merged.summary || '').trim()) merged.summary = String(a.summary).slice(0, 4000);
+
+    const body = {
+      finalize: true,
+      mode: 'analysis',
+      decision,
+      report_json: merged,
+      expected_updated_at: rev.updated_at || undefined
+    };
+    // ADMIN/HEAD_PM, не являющийся хозяином фазы, должен явно подтвердить
+    // перезапись чужого финала (роут: override_as_admin). Без флага роут
+    // честно отвечает 403 need_override — и это правильное поведение.
+    if (a.force === true) body.override_as_admin = true;
+    if (decision === 'reject') {
+      if (a.reject_preset) body.reject_preset = String(a.reject_preset);
+      if (a.reject_reason) body.reject_reason = String(a.reject_reason).slice(0, 2000);
+    }
+
+    const put = await server.inject({
+      method: 'PUT',
+      url: '/api/tenders/' + tenderId + '/rp-review',
+      headers: {
+        authorization: 'Bearer ' + token,
+        'content-type': 'application/json'
+      },
+      payload: body
+    });
+    const pStatus = Number(put.statusCode) || 0;
+    let pJson = null;
+    try { pJson = JSON.parse(String(put.body || '')); } catch (_) { pJson = null; }
+
+    if (pStatus === 400) {
+      const err = (pJson && pJson.error) || String(put.body || '').slice(0, 200);
+      if (pJson && pJson.code === 'CHECKLIST_REQUIRED') {
+        const miss = Array.isArray(pJson.missing) ? pJson.missing : [];
+        return JSON.stringify({
+          ok: false, tender_id: tenderId, code: 'CHECKLIST_REQUIRED',
+          error: err,
+          missing: miss,
+          message: 'Анализ НЕ закрыт: заполни обязательные пункты чек-листа — '
+            + miss.map((m) => (m.id || m) + (m.text ? ' «' + String(m.text).slice(0, 50) + '»' : '')).join('; ')
+            + '. Отвечай через set_checklist_answer, потом повтори close_analysis.'
+        });
+      }
+      return JSON.stringify({ ok: false, tender_id: tenderId, code: pJson && pJson.code, error: err,
+        message: 'Анализ НЕ закрыт: ' + err });
+    }
+    if (pStatus === 403) {
+      return JSON.stringify({
+        ok: false, tender_id: tenderId, code: 'NO_ACCESS',
+        error: (pJson && pJson.error) || 'Нет доступа',
+        message: 'Закрыть анализ под вашей ролью нельзя — это тот же отказ, что в интерфейсе'
+      });
+    }
+    if (pStatus === 409) {
+      return JSON.stringify({
+        ok: false, tender_id: tenderId, code: 'REVIEW_CONFLICT',
+        error: (pJson && pJson.error) || 'карточка изменилась',
+        message: 'Карточку с тех пор обновили — не закрываю. Перечитай карточку и повтори.'
+      });
+    }
+    if (pStatus >= 400) {
+      return JSON.stringify({
+        ok: false, tender_id: tenderId, status: pStatus,
+        error: (pJson && pJson.error) || String(put.body || '').slice(0, 200),
+        message: 'Анализ НЕ закрыт (статус ' + pStatus + ')'
+      });
+    }
+
+    // ФАКТ: перечитываем карточку и смотрим проставлено ли поле.
+    const after = await getReview();
+    const revAfter = after.json && after.json.review ? after.json.review : {};
+    const closed = !!revAfter.analysis_finalized_at;
+    const snap = revAfter.analysis_snapshot || (after.json && after.json.analysis_snapshot) || null;
+    return JSON.stringify({
+      ok: closed,
+      tender_id: tenderId,
+      analysis_finalized_at: revAfter.analysis_finalized_at || null,
+      decision: revAfter.decision || null,
+      is_final: revAfter.is_final === true,
+      reject_preset: (snap && snap.reject_preset) || null,
+      reject_reason: (snap && snap.reject_reason) || null,
+      message: closed
+        ? ('Анализ закрыт: ' + (revAfter.decision === 'reject' ? 'не подаём' : 'подаём')
+          + (revAfter.is_final ? ', is_final=true' : '')
+          + (snap && snap.reject_reason ? ' · причина: ' + String(snap.reject_reason).slice(0, 160) : ''))
+        : 'Сервер ответил ' + pStatus + ', но analysis_finalized_at НЕ проставлен — анализ НЕ закрыт'
+    });
+  },
+
+  /**
+   * Структурная сводка контракта адреса по коду роута (16.12.2026).
+   *
+   * Решение заказчика: Мимир может ЧИТАТЬ код для понимания логики
+   * проверки и контракта, но не изменять его и не выводить исходный код
+   * РП. Отдаём только сводку: метод, путь, читаемые поля тела, роли,
+   * коды ошибок.
+   */
+  async read_contract(db, user, args) {
+    const a = args || {};
+    const manifest = require('./mimir-crm-manifest');
+    let entry = manifest.getEntry(a.id);
+    if (!entry && a.path) entry = manifest.findByPath(a.method || 'GET', a.path);
+    if (!entry) return fail('NO_ARG', 'не удалось: не найден адрес — укажи id из crm_discover или path');
+    const contracts = require('./mimir-route-contracts');
+    return contracts.describe(entry);
+  },
+
+  /**
    * Проверить манифест против живого Fastify (диагностика, не для РП).
    */
   async crm_manifest_check(db, user, args) {
@@ -8345,14 +8904,41 @@ const HANDLERS = {
     const ctxChars = Math.min(2000, Math.max(400, Number(args && args.context) || 400));
     const skip = Math.max(0, Number(args && args.offset) || 0);
 
-    const res = await mimirChat.loadDocumentText(db, ref, name);
-    let text = res && res.ok ? String(res.text || '') : '';
+    // ── Скан без текстового слоя (17.12.2026) ────────────────────────────
+    // После read_file модель зовёт find_in_document по тому же имени. Тот шёл
+    // через loadDocumentText → OCR заново (110 с!). Если файл есть на диске
+    // (uploads/agent_files) — читаем через КЭШИРУЮЩИЙ экстрактор: OCR один
+    // раз на файл, дальше мгновенно.
+    let text = '';
+    let res = null;
+    let usedCache = false;
+    if (name) {
+      const fileFound = await resolveDocFile(db, ref, name).catch(() => ({ ok: false }));
+      if (fileFound && fileFound.ok && fileFound.abs) {
+        try {
+          const extract = require('./invoice-doc-text');
+          const cached = typeof extract.extractTextCached === 'function'
+            ? await extract.extractTextCached(fileFound.abs, name)
+            : await extract.extractInvoiceFileText(fileFound.abs, name);
+          const cachedText = cached && (cached.ok ? cached.text : (cached.text || ''));
+          if (cachedText && String(cachedText).trim()) {
+            text = String(cachedText);
+            usedCache = true;
+          }
+        } catch (_) { /* ниже — обычный путь */ }
+      }
+    }
     if (!text) {
-      const manual = await manualDocText(db, ref, name);
-      if (manual && manual.ok) text = String(manual.text || '');
-      else if (manual && !manual.ok) return 'не удалось: ' + manual.error;
+      res = await mimirChat.loadDocumentText(db, ref, name);
+      text = res && res.ok ? String(res.text || '') : '';
+      if (!text) {
+        const manual = await manualDocText(db, ref, name);
+        if (manual && manual.ok) text = String(manual.text || '');
+        else if (manual && !manual.ok) return 'не удалось: ' + manual.error;
+      }
     }
     if (!text) return 'не удалось: ' + ((res && res.error) || 'текст документа недоступен');
+    void usedCache;
 
     const hay = text.toLowerCase();
     const needle = query.toLowerCase();
@@ -14798,6 +15384,35 @@ const HANDLERS = {
       } catch (_) { /* карточки нет — оставляем нули, это честно */ }
     }
 
+    // ── Факт закрытия анализа из карточки (16.12.2026) ──────────────────
+    // Этап сессии «done» — не то же самое, что закрытый анализ в карточке:
+    // 16.12 Мимир отчитался «карточка закрыта», а analysis_finalized_at был
+    // пуст, потому что PUT ушёл без finalize. Теперь verify_card_write
+    // показывает оба факта: этап сессии и запись в tender_rp_reviews.
+    let analysisFacts = { analysis_finalized_at: null, decision: null, reject_reason: '', reject_preset: '' };
+    let analysisClosedDb = false;
+    if (tenderId) {
+      try {
+        const rv = await db.query(
+          `SELECT decision, analysis_finalized_at, report_json
+             FROM tender_rp_reviews WHERE tender_id = $1
+            ORDER BY id DESC LIMIT 1`, [tenderId]);
+        const row = rv.rows[0];
+        if (row) {
+          let rj = row.report_json || {};
+          if (typeof rj === 'string') { try { rj = JSON.parse(rj); } catch (_) { rj = {}; } }
+          const snap = rj.analysis_snapshot || {};
+          analysisFacts = {
+            analysis_finalized_at: row.analysis_finalized_at || null,
+            decision: row.decision || null,
+            reject_reason: String(snap.reject_reason || rj.reject_reason || ''),
+            reject_preset: String(snap.reject_preset || rj.reject_preset || '')
+          };
+          analysisClosedDb = !!row.analysis_finalized_at;
+        }
+      } catch (_) { /* таблицы/строки нет — поле остаётся пустым */ }
+    }
+
     // Смета: есть ли посчитанные позиции.
     let calcPositions = 0;
     try {
@@ -14806,10 +15421,14 @@ const HANDLERS = {
       calcPositions = smeta && smeta.totals ? 1 : 0;
     } catch (_) { calcPositions = 0; }
 
-    const analysisClosed = stage === 'done' || stageSvc.isCalcStage(stage);
+    const analysisClosed = analysisClosedDb || stageSvc.isCalcStage(stage);
     const warnings = [];
     if (noMethod) warnings.push(noMethod + ' позиц. без метода — норма не подставится');
     if (noVolume) warnings.push(noVolume + ' позиц. без объёма');
+    if (!analysisClosedDb && analysisClosed) {
+      warnings.push('этап сессии «' + (stageSvc.STAGE_LABELS[stage] || stage)
+        + '», но analysis_finalized_at в карточке пуст — анализ НЕ закрыт');
+    }
     if (noHours) warnings.push(noHours + ' позиц. без часов');
     if (mtrNoPrice) warnings.push(mtrNoPrice + ' строк МТР без цены');
     if (checklist.pending_call) warnings.push(checklist.pending_call + ' пунктов чек-листа ждут звонка заказчику');
@@ -14826,6 +15445,7 @@ const HANDLERS = {
       stage,
       stage_label: stageSvc.STAGE_LABELS[stage] || stage,
       analysis_closed: analysisClosed,
+      analysis: analysisFacts,
       positions: { total: positions.length, no_method: noMethod, no_volume: noVolume, no_hours: noHours },
       mtr: { total: mtrAlive.length, no_price: mtrNoPrice, removed: mtrAll.length - mtrAlive.length },
       crew: { roles: crewRoles, hours_net: crew.h_net != null ? crew.h_net : null },
@@ -15924,6 +16544,29 @@ const HANDLERS = {
     }
 
     // ── 6. Прямой путь ───────────────────────────────────────────────────
+    if (source === 'shared_drive') {
+      // ── Общая папка офиса (17.12.2026) ─────────────────────────────────
+      // Все рабочие роли: читать, отдавать в чат, писать и править.
+      const driveFs = require('./shared-drive-fs');
+      if (!driveFs.canAccessRole(user && user.role)) {
+        return 'нельзя: общая папка недоступна для роли ' + String((user && user.role) || 'без роли');
+      }
+      const p = String(a.path || a.name || '').trim();
+      if (!p) return fail('NO_ARG', 'не удалось: нужен path — путь файла в общей папке. '
+        + 'Найди файл: list_shared_drive(query="часть имени")');
+      try {
+        const safeDrive = await driveFs.resolveSafe(p);
+        const stDrive = await fs.promises.stat(safeDrive.abs);
+        if (!stDrive.isFile()) return 'нельзя: это папка, а не файл';
+        return filePayload(safeDrive.abs, safeDrive.rel, pathMod.basename(safeDrive.abs), {
+          url: '/api/shared-drive/download?path=' + encodeURIComponent(safeDrive.rel)
+        });
+      } catch (e) {
+        return 'не найдено: ' + String((e && e.message) || 'файл не найден').slice(0, 160)
+          + '. Найди файл: list_shared_drive(query="часть имени")';
+      }
+    }
+
     if (source === 'upload_path' || source === 'agent_file') {
       const p = String(a.path || a.name || '').trim();
       if (!p) return fail('NO_ARG', 'не удалось: нужен path');
@@ -17350,6 +17993,35 @@ const HANDLERS = {
       }
       throw e;
     }
+  },
+
+  // ═════════════════════════════════════════════════════════════════════════
+  // ОБЩАЯ ПАПКА ОФИСА (17.12.2026)
+  // ═════════════════════════════════════════════════════════════════════════
+  // \\192.168.22.10\WorkFolder. Доступна всем рабочим ролям: чтение, запись,
+  // правка. Логика — в shared-drive-ops.js (листинг через SMB-мост, поиск по
+  // индексу V569, запись/правка через тот же jail, что у роутов).
+  async list_shared_drive(db, user, args) {
+    const driveFs = require('./shared-drive-fs');
+    if (!driveFs.canAccessRole(user && user.role)) {
+      return fail('NO_ACCESS', 'нельзя: общая папка недоступна для роли '
+        + String((user && user.role) || 'без роли'));
+    }
+    const ops = require('./shared-drive-ops');
+    const a = args || {};
+    const q = String(a.query || a.q || '').trim();
+    if (q) return ops.search(db, a);
+    return ops.list(a);
+  },
+
+  async write_shared_file(db, user, args) {
+    const ops = require('./shared-drive-ops');
+    return ops.writeFile(user, args);
+  },
+
+  async edit_shared_file(db, user, args) {
+    const ops = require('./shared-drive-ops');
+    return ops.editFile(user, args);
   }
 };
 
@@ -17375,7 +18047,8 @@ function getToolDefinitions() {
  * Список явный, а не «если нет аргументов — пропускаем»: инструмент, у
  * которого аргумент забыли, не должен молча пройти мимо проверки.
  */
-const OBJECT_FREE_TOOLS = new Set(['web_search', 'describe_schema', 'show_preview', 'search_files']);
+const OBJECT_FREE_TOOLS = new Set(['web_search', 'describe_schema', 'show_preview', 'search_files', 'read_contract',
+  'list_shared_drive', 'write_shared_file', 'edit_shared_file']);
 
 async function executeTool(db, user, name, args, opts) {
   const tool = String(name || '').trim();
@@ -17396,6 +18069,13 @@ async function executeTool(db, user, name, args, opts) {
   if (runtime) {
     if (runtime.fastify) args = Object.assign({}, args || {}, { __fastify: runtime.fastify });
     if (runtime.token) args = Object.assign({}, args || {}, { __token: runtime.token });
+    // ── Прогресс долгого чтения (17.12.2026) ────────────────────────────
+    // Колбэк `onProgress` из цикла чата (SSE-событие `progress`): OCR скана
+    // идёт минутами, РП должен видеть «стр. N из M». Колбэк не сериализуется
+    // в модель — он живёт только в этом вызове executeTool.
+    if (typeof runtime.onProgress === 'function') {
+      args = Object.assign({}, args || {}, { __onProgress: runtime.onProgress });
+    }
   }
 
   // ── Кто вызвал — для доступа к файлам чата (05.12.2026) ────────────────
@@ -17580,5 +18260,9 @@ module.exports = {
   // Для тестов прав отчётов (01.12.2026): фильтр строк по области видимости.
   __scopeReportRows: scopeReportRows,
   // Для теста «файл приходит в чат без объекта» (02.12.2026).
-  __attachChangedAgentFile: attachChangedAgentFile
+  __attachChangedAgentFile: attachChangedAgentFile,
+  // Для живого write-теста на клоне (16.12.2026): close_analysis и read_contract
+  // вызываются напрямую, минуя агентский цикл и подтверждение.
+  __close_analysis: (db, user, args) => HANDLERS.close_analysis(db, user, args),
+  __read_contract: (db, user, args) => HANDLERS.read_contract(db, user, args)
 };

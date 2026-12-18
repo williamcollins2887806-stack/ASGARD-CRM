@@ -2595,7 +2595,7 @@ window.AsgardProcurementPage = (function() {
     const sum = (arr) => arr.reduce((a, r) => a + Number(r.amount || 0), 0);
     const byCode = {};
     rows.forEach((r) => { const c = payStageOf(r).code; (byCode[c] = byCode[c] || []).push(r); });
-    const urgent = rows.filter((r) => r.initiator_intent === 'urgent');
+    const urgent = rows.filter((r) => r.is_urgent === true || r.initiator_intent === 'urgent');
     const mine = rows.filter((r) => r.is_mine !== false);
 
     /* D-560b: значения — с сервера (COUNT(*) без лимита). По загруженным
@@ -2809,8 +2809,8 @@ window.AsgardProcurementPage = (function() {
     const num = it.invoice_number ? ('№ ' + it.invoice_number) : ('#' + it.id);
     const niceDate = (d) => d ? String(d).slice(0, 10).split('-').reverse().join('.') : '';
     const due = it.due_date ? 'до ' + niceDate(it.due_date) : '';
-    const intentTag = it.initiator_intent === 'urgent'
-      ? '<span class="proc-pay-tag proc-pay-tag--hot">⚡ срочно</span>'
+    const intentTag = (it.is_urgent === true || it.initiator_intent === 'urgent')
+      ? '<span class="proc-pay-tag proc-pay-tag--hot">⚡ СРОЧНО!!!!</span>'
       : it.initiator_intent ? '<span class="proc-pay-tag">' + esc(intentRu(it.initiator_intent)) + '</span>' : '';
     const fileBtn = it.has_file ? `<button type="button" class="proc-pay__btn" data-file="${it.id}" title="Скачать счёт">PDF</button>` : '';
     /* D-561 (14.12.2026, заказчик): «в карточке в мои заявки тоже, чтобы для

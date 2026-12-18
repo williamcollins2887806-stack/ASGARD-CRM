@@ -38,7 +38,8 @@ window.AsgardPersonnelPage = (function () {
   const SE_YEAR_LIMIT = 2_400_000;
 
   const STATUSES = [
-    { code: 'on_site',   label: 'На объекте', bgVar: '--ok-bg',   tVar: '--ok-t'   },
+    { code: 'on_site',    label: 'На объекте', bgVar: '--ok-bg',   tVar: '--ok-t'   },
+    { code: 'in_brigade', label: 'В бригаде',  bgVar: '--info-bg', tVar: '--info-t' },
     { code: 'approved',  label: 'Утверждён',  bgVar: '--info-bg', tVar: '--info-t'  },
     { code: 'ready',     label: 'Готов',      bgVar: '--gold-bg', tVar: '--gold'    },
     { code: 'not_ready', label: 'Не готов',   bgVar: '--warn-bg', tVar: '--warn-t'  },
@@ -368,7 +369,7 @@ window.AsgardPersonnelPage = (function () {
 
     // ── Загрузка данных ────────────────────────────────────────────────────────
     let employees = [];
-    let groups    = { on_site: 0, approved: 0, ready: 0, not_ready: 0, unknown: 0, archive: 0, planned: 0, on_mlsp: 0 };
+    let groups    = { on_site: 0, in_brigade: 0, approved: 0, ready: 0, not_ready: 0, unknown: 0, archive: 0, planned: 0, on_mlsp: 0 };
 
     try {
       const data = await apiFetch('/staff/readiness');
@@ -446,7 +447,7 @@ window.AsgardPersonnelPage = (function () {
     }
 
     // Сортировка: on_site → approved → ready → not_ready → unknown → archive → прочие, внутри — ФИО
-    const statusOrder = { on_site: 0, approved: 1, ready: 2, not_ready: 3, unknown: 4, archive: 5 };
+    const statusOrder = { on_site: 0, in_brigade: 1, approved: 2, ready: 3, not_ready: 4, unknown: 5, archive: 6 };
     rows.sort((a, b) => {
       const sa = statusOrder[a.effective_status] ?? 9;
       const sb = statusOrder[b.effective_status] ?? 9;

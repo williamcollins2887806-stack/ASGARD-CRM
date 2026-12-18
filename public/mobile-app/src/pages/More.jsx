@@ -17,7 +17,7 @@ import {
   // Телефон / почта / сервис
   Phone, Mail, Cpu, Plug, Stethoscope,
   // Документы
-  Inbox, Calendar, HardHat, Warehouse, Package,
+  Inbox, Calendar, HardHat, Warehouse, Package, FolderOpen,
   ShoppingCart, Disc3, GanttChartSquare, LayoutGrid, Target,
   // Настройки
   // Прочее
@@ -133,6 +133,9 @@ const GROUPS = [
       { path: '/director-inbox', icon: Inbox,            label: 'Корзина заявок',  section: 'inbox' },
       { path: '/marketplace',    icon: Target,           label: '🎯 Маркетплейс заявок', section: 'marketplace', roles: ['PM','HEAD_PM'] },
       { path: '/correspondence', icon: Inbox,            label: 'Корреспонденция', section: 'works' },
+      // Общая папка офиса — та же, что на десктопе (вкладка «Общая папка»).
+      // Доступ у всех рабочих ролей: API проверяет canAccessRole (все, кроме PENDING).
+      { path: '/shared-drive',   icon: FolderOpen,       label: 'Общая папка',    section: 'dashboard' },
       { path: '/meetings',       icon: Calendar,         label: 'Совещания',       section: 'dashboard' },
       { path: '/works',          icon: HardHat,          label: 'Работы',          section: 'works' },
       { path: '/warehouse',      icon: Warehouse,        label: 'Склад',           section: 'dashboard' },

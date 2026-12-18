@@ -26,10 +26,26 @@
 
   function P() { return window.AsgardPhone || null; }
 
+  /**
+   * Уведомление (02.12.2026). Раньше проверялось `if (window.toast)` —
+   * такого глобала в проекте нет (ui.js отдаёт функцию только внутри
+   * `AsgardUI`), поэтому условие всегда ложно и сообщения молча терялись:
+   * «Телефония не загружена» и ошибка микрофона не показывались никогда.
+   */
+  function notify(title, msg, kind) {
+    try {
+      if (window.AsgardUI && typeof window.AsgardUI.toast === 'function') {
+        window.AsgardUI.toast(title, msg, kind || 'ok');
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
   function open() {
     var phone = P();
     if (!phone || typeof phone.listAudioDevices !== 'function') {
-      if (window.toast) toast('Звук', 'Телефония не загружена', 'err');
+      notify('Звук', 'Телефония не загружена', 'err');
       return;
     }
 
@@ -220,7 +236,7 @@
             markSelected('adIn', id);   // подсветка сразу, не ждём ответа
             phone.switchInputDevice(id).then(function (x) {
               if (!x.ok) {
-                if (window.toast) toast('Микрофон', x.error, 'err');
+                notify('Микрофон', x.error, 'err');
                 hint('Не удалось открыть микрофон: ' + (x.error || ''));
                 return;
               }

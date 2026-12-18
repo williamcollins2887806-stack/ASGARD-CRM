@@ -74,18 +74,31 @@ const CORE = [
   {
     id: 'pm-duty.rp-review.finalize',
     module: 'rp-review',
-    label: 'Закрыть анализ: submit (подаём) или reject (не подаём) с причиной',
+    label: 'Закрыть анализ: submit (подаём) или reject (не подаём) с причиной. '
+      + 'Тот же PUT, что кнопка «Закрыть анализ» в модалке РП; требует заполненного чек-листа',
     method: 'PUT',
     path: '/api/tenders/:id/rp-review',
     write: true,
     params: {
       id: 'ID тендера',
       decision: 'submit | reject',
-      is_final: 'true — закрыть',
+      // ── Исправлено 16.12.2026 ──────────────────────────────────────────
+      // Роут читает `b.finalize` (pm-duty.js:2512), поля `is_final` в теле
+      // он не читает вовсе. Пока манифест описывал `is_final`, Мимир
+      // слал его — роут делал save_draft вместо finalize_reject (беседы
+      // 1275/1276). Контрактная сверка это ловит.
+      finalize: 'true — закрыть анализ',
       mode: 'analysis',
-      reject_reason: 'причина отказа (для reject)'
+      reject_reason: 'причина отказа текстом (для reject)',
+      report_json: 'текущий разбор (мёржится с существующим, не затирать); '
+        + 'категория отказа — report_json.reject_preset: spec | deadline | nmc | resources | other'
     },
-    expect: 'is_final=true и snapshot с решением'
+    expect: 'is_final=true, analysis_finalized_at проставлен, snapshot с решением',
+    // ── Проверка за собой (16.12.2026) ──────────────────────────────────
+    // После PUT харнесс сам читает ту же карточку и сравнивает поле: если
+    // 200, а analysis_finalized_at не появился (напр. роут сделал save_draft),
+    // результату ставится ok:false — Мимир не сможет написать РП «закрыто».
+    readback: { mode: 'same-path', changedField: 'review.analysis_finalized_at' }
   },
   {
     id: 'pm-duty.rp-review.reopen',
@@ -95,7 +108,9 @@ const CORE = [
     path: '/api/tenders/:id/rp-review/reopen-analysis',
     write: true,
     params: { id: 'ID тендера' },
-    expect: 'анализ снова в работе'
+    expect: 'анализ снова в работе',
+    // Переоткрытие снимает признак закрытия — проверяем, что он стал пуст.
+    readback: { mode: 'same-path', changedField: 'review.analysis_finalized_at' }
   },
   {
     id: 'pm-duty.rp-review.messages',
@@ -135,8 +150,15 @@ const CORE = [
     method: 'POST',
     path: '/api/tasks',
     write: true,
-    params: { title: 'что сделать', assignee_id: 'кому', due_date: 'срок', description: 'детали' },
-    expect: 'созданная задача с id'
+    params: {
+      title: 'что сделать',
+      assignee_id: 'кому (ID пользователя)',
+      deadline: 'срок (дата/ISO), поле роута — deadline, не due_date',
+      description: 'детали',
+      priority: 'urgent | high | normal | low'
+    },
+    expect: 'созданная задача с id',
+    readback: { mode: 'idFrom', idFrom: 'task.id', path: '/api/tasks/:id' }
   },
 
   // ═══ Документы ═══════════════════════════════════════════════════════════
@@ -720,23 +742,72 @@ const CORE = [
     path: '/api/doc-registry/incoming-sf',
     write: false,
     expect: 'массив документов'
+  },
+  /*** Общая папка офиса (17.12.2026) ***/
+  // \\192.168.22.10\WorkFolder. Доступна всем рабочим ролям; у Мимира есть
+  // отдельные инструменты list_shared_drive / write_shared_file /
+  // edit_shared_file, а в каталоге — адреса для crm_call (листинг, поиск).
+  {
+    id: 'shared-drive.list',
+    module: 'shared-drive',
+    label: 'Листинг папки в общей папке офиса',
+    method: 'GET',
+    path: '/api/shared-drive/list',
+    write: false,
+    params: { path: 'путь папки внутри общей папки (пусто — корень)' },
+    expect: 'items[]: имя, размер, дата, признак папки'
+  },
+  {
+    id: 'shared-drive.search',
+    module: 'shared-drive',
+    label: 'Поиск файла по имени по всему диску общей папки офиса',
+    method: 'GET',
+    path: '/api/shared-drive/search',
+    write: false,
+    params: {
+      q: 'часть имени файла (минимум 2 символа)',
+      ext: 'фильтр по расширению: pdf, docx, xlsx…',
+      scope: 'папка, внутри которой искать',
+      limit: 'сколько совпадений (до 300)'
+    },
+    expect: 'найденные пути в общей папке'
+  },
+  {
+    id: 'shared-drive.index-state',
+    module: 'shared-drive',
+    label: 'Состояние индекса общей папки: сколько проиндексировано, идёт ли обход',
+    method: 'GET',
+    path: '/api/shared-drive/index/state',
+    write: false,
+    expect: 'running, indexed, scanned, finished_at'
   }
 ];
 
 /**
  * Подставить значения в шаблон пути.
  *
- * Два вида:
- *   `:id` — сегмент пути (`/api/pm-duty/:id/rp-review`)
- *   `{query}` — уйдёт в query string
+ *   `:id` — сегмент пути (`/api/tenders/:id/rp-review`)
+ *   `query` — параметры строки запроса (для GET/DELETE)
+ *   `body` — тело запроса (для POST/PUT/PATCH)
+ *
+ * ── Почему body (16.12.2026) ─────────────────────────────────────────────
+ * Раньше не-путевые параметры для write-адресов выбрасывались с пометкой
+ * «уйдёт в тело», но тело собиралось ТОЛЬКО из `crm_call.body`. Модель,
+ * звавшая `crm_call(id, params={decision, finalize})` по описанию из
+ * `crm_discover`, отправляла `payload: undefined`, роут делал `save_draft`
+ * вместо `finalize_reject` и отвечал 200. РП читал «закрыл», карточка
+ * оставалась пустой (беседы 1275/1276, 16.12.2026).
+ *
+ * Теперь всё, что не ушло в путь, для не-GET уходит в `body`.
  *
  * @param {ManifestEntry} entry
  * @param {object} params
- * @returns {{path:string, query:object, missing:string[]}}
+ * @returns {{path:string, query:object, body:object, missing:string[]}}
  */
 function resolvePath(entry, params) {
   const p = params || {};
   const query = {};
+  const body = {};
   const missing = [];
 
   const path = String(entry.path || '').replace(/:([a-z_][a-z0-9_]*)/gi, (_m, name) => {
@@ -745,23 +816,17 @@ function resolvePath(entry, params) {
     return encodeURIComponent(String(v));
   });
 
-  // Всё, что не ушло в путь, но объявлено в params и передано — в query,
-  // кроме тела запроса (его crm_call кладёт отдельно).
-  //
-  // Проверяем по ШАБЛОНУ пути, а не по результату: после подстановки в
-  // результате уже стоит `2195`, и проверка `path.includes(':id')` не
-  // находила бы ничего — `id` дублировался в query и в пути (найдено
-  // тестом harness: url выходил `/api/pm-duty/7/rp-review?id=7`).
   const template = String(entry.path || '');
-  const bodyKeys = ['decision', 'reject_reason', 'title', 'description', 'assignee_id', 'due_date', 'is_final', 'mode', 'body'];
+  const method = String(entry.method || 'GET').toUpperCase();
+  const takesBody = method !== 'GET' && method !== 'HEAD';
   Object.keys(p).forEach((k) => {
     if (template.includes(':' + k)) return;   // ушёл в путь
-    if (bodyKeys.includes(k)) return;         // уйдёт в тело
     if (p[k] == null || p[k] === '') return;
-    query[k] = p[k];
+    if (takesBody) body[k] = p[k];
+    else query[k] = p[k];
   });
 
-  return { path, query, missing };
+  return { path, query, body, missing };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
