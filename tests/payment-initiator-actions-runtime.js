@@ -409,9 +409,18 @@ const uploadFile = async (user, file, name) => {
       await db.query('DELETE FROM payment_mail_tokens WHERE payment_id=$1', [id]);
       await db.query('DELETE FROM doc_reminder_log WHERE invoice_id=$1', [id]);
     }
+    // V576 follow-up: ensureRegistryDoc создаёт карточку реестра при согласовании;
+    // после удаления заявки её payment_invoice_id становится NULL — чистим по stamp.
+    await db.query(
+      `DELETE FROM doc_registry
+        WHERE payment_invoice_id = ANY($1::int[])
+           OR invoice_number LIKE $2
+           OR counterparty_name LIKE $3`,
+      [created, '%' + stamp + '%', '%' + stamp + '%']);
     await db.query('DELETE FROM payment_invoices WHERE id = ANY($1::int[])', [created]);
-    for (const d of [docS, docP]) await db.query('DELETE FROM doc_registry WHERE id=$1', [d.id]);
+    for (const d of [docS, docP, ...docs]) await db.query('DELETE FROM doc_registry WHERE id=$1', [d.id]);
     await db.query('DELETE FROM suppliers WHERE id=$1', [sup.id]);
+    await db.query(`DELETE FROM suppliers WHERE name LIKE $1`, ['%' + stamp + '%']).catch(() => {});
   } catch (e) { console.log('  cleanup warn:', e.message); }
   fs.rmSync(tmp, { recursive: true, force: true });
 

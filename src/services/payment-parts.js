@@ -66,6 +66,9 @@ function parseSchedule(raw) {
       amount: Number(s.amount) || 0,
       due_at: s.due_at ? String(s.due_at).slice(0, 10) : null,
       paid_at: s.paid_at || null,
+      /* V576 follow-up: частичный платёж (без paid_at) хранится в paid_amount —
+         без этого поля paymentPlan не видел недоплату. */
+      paid_amount: s.paid_amount == null || s.paid_amount === '' ? null : (Number(s.paid_amount) || 0),
       note: s.note ? String(s.note) : null,
     }));
 }
@@ -307,6 +310,16 @@ async function recordPartPayment(db, { pay, partNo, amount, ppNumber, ppDate, pp
     await db.query(
       `UPDATE payment_invoices SET payment_schedule=$2::jsonb, updated_at=NOW() WHERE id=$1`,
       [pay.id, JSON.stringify(patched)]);
+    /* V576 follow-up (верификатор 18.12.2026): карточка реестра держит свою
+       копию payment_schedule — светофор (doc-traffic) и ОБС-письмо читают её,
+       а не payment_invoices. Синхронизируем paid_at/paid_amount, иначе после
+       оплаты части реестр продолжал показывать её просроченной. */
+    try {
+      await db.query(
+        `UPDATE doc_registry SET payment_schedule=$2::jsonb, updated_at=NOW()
+          WHERE deleted_at IS NULL AND (id = $1 OR payment_invoice_id = $3)`,
+        [pay.doc_registry_id || null, JSON.stringify(patched), pay.id]);
+    } catch (_) { /* реестр может отсутствовать у черновика */ }
 
     return { ok: true, payment: rows[0] };
   } catch (e) {
@@ -349,6 +362,12 @@ async function saveParts(db, pay, stagesInput) {
           SET payment_kind='partial', payment_schedule=$2::jsonb, updated_at=NOW()
         WHERE id=$1`,
       [pay.id, JSON.stringify(stages)]);
+    try {
+      await db.query(
+        `UPDATE doc_registry SET payment_kind='partial', payment_schedule=$2::jsonb, updated_at=NOW()
+          WHERE deleted_at IS NULL AND (id = $1 OR payment_invoice_id = $3)`,
+        [pay.doc_registry_id || null, JSON.stringify(stages), pay.id]);
+    } catch (_) { /* реестр может отсутствовать у черновика */ }
     return { ok: true, schedule: stages };
   } catch (e) {
     return { ok: false, reason: 'db_error', message: e && e.message };

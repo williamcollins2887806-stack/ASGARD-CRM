@@ -592,6 +592,7 @@ async function substituteInvoice(db, {
                   WHEN $12::text IS NULL OR $12::text = '' THEN attachments
                   ELSE COALESCE($13::jsonb, '[]'::jsonb)
                 END,
+                payment_schedule=COALESCE($14::jsonb, payment_schedule),
                 updated_at=NOW()
               WHERE id=$1 AND deleted_at IS NULL`,
             [
@@ -610,6 +611,7 @@ async function substituteInvoice(db, {
               fresh.file_path
                 ? JSON.stringify([{ url: fresh.file_path, name: fresh.file_name || null, source: 'payment_invoice' }])
                 : null,
+              nextSchedule ? JSON.stringify(nextSchedule) : null,
             ]
           );
         } catch (e) {

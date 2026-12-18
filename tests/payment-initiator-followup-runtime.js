@@ -303,6 +303,17 @@ const uploadFile = async (user, file, name) => {
     },
   });
   await db.query(`UPDATE payment_invoices SET status='pending_payment', payment_status='pending_payment', submitted_at=NOW() WHERE id=$1`, [invUP.id]);
+  // Карточка реестра с копией графика (как на проде после согласования).
+  const docUP = (await db.query(
+    `INSERT INTO doc_registry (dir, package_type, ops_status, pay_status, counterparty_name, amount_gross,
+       amount_net, vat_amount, vat_rate, has_vat, spend_kind, payment_invoice_id, payment_kind, payment_schedule,
+       doc_owner_id, created_by, updated_by)
+     VALUES ('in','invoice','wait_pay','wait',$1,20000,20000,0,0,false,'other',$2,'partial',$3::jsonb,$4,$4,$4) RETURNING id`,
+    [`ООО НЕДОПЛАТА ${stamp}`, invUP.id,
+      JSON.stringify([{ pct: 50, amount: 10000, due_at: '2026-12-18' }, { pct: 50, amount: 10000, due_at: '2027-01-15' }]),
+      pm.id])).rows[0];
+  docs.push(docUP.id);
+  await db.query(`UPDATE payment_invoices SET doc_registry_id=$2 WHERE id=$1`, [invUP.id, docUP.id]);
   r = await call(buh, 'POST', `/payment-invoices/${invUP.id}/pay-bank`, {
     part_no: 0, amount: 3000, pp_number: 'PP-UP1-' + stamp, pp_date: '2026-12-18', comment: 'недоплата части 0',
   });
@@ -314,6 +325,10 @@ const uploadFile = async (user, file, name) => {
   ok('недоплаченная часть не помечена paid_at (светофор/ОБС видят график)',
     upSched1[0] && !upSched1[0].paid_at && Number(upSched1[0].paid_amount) === 3000,
     `paid_at=${upSched1[0] && upSched1[0].paid_at} paid_amount=${upSched1[0] && upSched1[0].paid_amount}`);
+  const drSched1 = (await db.query(`SELECT payment_schedule FROM doc_registry WHERE id=$1`, [docUP.id])).rows[0]?.payment_schedule || [];
+  ok('недоплата синхронизирована в doc_registry: paid_at=null, paid_amount=3000',
+    !drSched1[0]?.paid_at && Number(drSched1[0]?.paid_amount) === 3000,
+    `paid_at=${drSched1[0] && drSched1[0].paid_at} paid_amount=${drSched1[0] && drSched1[0].paid_amount}`);
   r = await call(buh, 'POST', `/payment-invoices/${invUP.id}/pay-bank`, {
     part_no: 0, pp_number: 'PP-UP2-' + stamp, pp_date: '2026-12-19', comment: 'доплата части 0',
   });
@@ -326,6 +341,20 @@ const uploadFile = async (user, file, name) => {
     r.st === 200 && upJournal.length === 1 && Number(upJournal[0].amount) === 10000
     && !!upSched2[0]?.paid_at,
     `st=${r.st} journal=${JSON.stringify(upJournal)} paid_at=${upSched2[0] && upSched2[0].paid_at}`);
+  // V576 follow-up (верификатор 18.12.2026): реестр держит свою копию графика —
+  // светофор/ОБС читают её. После доплаты paid_at должен быть и в doc_registry.
+  const upDr = (await db.query(
+    `SELECT id, payment_schedule FROM doc_registry
+      WHERE deleted_at IS NULL AND (id=$1 OR payment_invoice_id=$2) LIMIT 1`,
+    [p.doc_registry_id || null, invUP.id])).rows[0] || null;
+  if (upDr) {
+    const drSched = Array.isArray(upDr.payment_schedule) ? upDr.payment_schedule : [];
+    ok('doc_registry.payment_schedule синхронизирован (paid_at части 0 есть в реестре)',
+      !!drSched[0]?.paid_at,
+      `dr=${upDr.id} paid_at=${drSched[0] && drSched[0].paid_at}`);
+  } else {
+    ok('doc_registry.payment_schedule синхронизирован (paid_at части 0 есть в реестре)', false, 'реестр не найден');
+  }
   r = await call(buh, 'POST', `/payment-invoices/${invUP.id}/pay-bank`, {
     part_no: 1, pp_number: 'PP-UP3-' + stamp, pp_date: '2027-01-15', comment: 'часть 1',
   });
@@ -393,9 +422,17 @@ const uploadFile = async (user, file, name) => {
       await db.query('DELETE FROM approval_escalation WHERE payment_invoice_id=$1', [id]);
       await db.query('DELETE FROM payment_mail_tokens WHERE payment_id=$1', [id]);
       await db.query('DELETE FROM doc_reminder_log WHERE invoice_id=$1', [id]);
-      await db.query('DELETE FROM doc_registry WHERE payment_invoice_id=$1', [id]).catch(() => {});
     }
+    // V576 follow-up: карточки реестра, созданные согласованием ensureRegistryDoc,
+    // после удаления заявок остаются с payment_invoice_id=NULL — чистим по stamp.
+    await db.query(
+      `DELETE FROM doc_registry
+        WHERE payment_invoice_id = ANY($1::int[])
+           OR invoice_number LIKE $2
+           OR counterparty_name LIKE $3`,
+      [created, '%' + stamp + '%', '%' + stamp + '%']);
     await db.query('DELETE FROM payment_invoices WHERE id = ANY($1::int[])', [created]);
+    await db.query(`DELETE FROM suppliers WHERE name LIKE $1`, ['%' + stamp + '%']).catch(() => {});
     for (const d of docs) {
       await db.query('DELETE FROM notifications WHERE entity_type=$1 AND entity_id=$2', ['doc_registry', d]).catch(() => {});
       await db.query('DELETE FROM doc_registry WHERE id=$1', [d]).catch(() => {});

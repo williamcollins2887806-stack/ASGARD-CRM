@@ -128,5 +128,16 @@ function eq(label, got, want) {
   eq('копейка допуска: часть 0 оплачена', plan.parts[0].is_paid, true);
 }
 
+// 16. V576 follow-up: parseSchedule сохраняет paid_amount (недоплата видна в плане)
+{
+  const sched = p.parseSchedule([{ pct: 50, amount: 10000, paid_at: null, paid_amount: 3000 }, { pct: 50, amount: 10000 }]);
+  eq('parseSchedule: paid_amount сохранён', sched[0].paid_amount, 3000);
+  const plan = p.paymentPlan(
+    { amount: 20000, payment_kind: 'partial', payment_schedule: sched }, []);
+  eq('paymentPlan без журнала: недоплата 3000 видна', plan.parts[0].paid, 3000);
+  eq('paymentPlan без журнала: часть 0 не оплачена', plan.parts[0].is_paid, false);
+  eq('paymentPlan без журнала: остаток части 0', plan.parts[0].remain, 7000);
+}
+
 console.log(fail ? `\nИТОГ: ${fail} FAIL` : '\nИТОГ: все проверки PASS');
 process.exit(fail ? 1 : 0);
