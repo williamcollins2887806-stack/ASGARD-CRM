@@ -353,6 +353,7 @@ const uploadFile = async (user, file, name) => {
   });
   p = await getPay(invN.id);
   const newId = r.d.invoice && r.d.invoice.id;
+  if (newId) created.push(newId);
   const newPay = newId ? await getPay(newId) : null;
   ok('new_chain → mode=new_chain, новый id, старый archived + payment_status NULL + replaced_by_invoice_id',
     r.st === 200 && r.d.mode === 'new_chain' && !!newId && p.status === 'archived' && p.payment_status == null

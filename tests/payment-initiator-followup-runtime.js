@@ -281,6 +281,7 @@ const uploadFile = async (user, file, name) => {
     },
   });
   const ncId = r.d.invoice && r.d.invoice.id;
+  if (ncId) created.push(ncId);
   const ncPay = ncId ? await getPay(ncId) : null;
   const ncSched = ncPay && Array.isArray(ncPay.payment_schedule) ? ncPay.payment_schedule : [];
   ok('new_chain partial: график частей перенесён и пересчитан под 20000 (2 части)',
@@ -306,19 +307,25 @@ const uploadFile = async (user, file, name) => {
     part_no: 0, amount: 3000, pp_number: 'PP-UP1-' + stamp, pp_date: '2026-12-18', comment: 'недоплата части 0',
   });
   p = await getPay(invUP.id);
+  const upSched1 = Array.isArray(p.payment_schedule) ? p.payment_schedule : [];
   ok('недоплата 3000 из 10000 → 200 partial, счёт в очереди, остаток 17000',
     r.st === 200 && r.d.partial === true && p.status === 'pending_payment' && Number(r.d.remain) === 17000,
     `st=${r.st} partial=${r.d.partial} remain=${r.d.remain}`);
+  ok('недоплаченная часть не помечена paid_at (светофор/ОБС видят график)',
+    upSched1[0] && !upSched1[0].paid_at && Number(upSched1[0].paid_amount) === 3000,
+    `paid_at=${upSched1[0] && upSched1[0].paid_at} paid_amount=${upSched1[0] && upSched1[0].paid_amount}`);
   r = await call(buh, 'POST', `/payment-invoices/${invUP.id}/pay-bank`, {
     part_no: 0, pp_number: 'PP-UP2-' + stamp, pp_date: '2026-12-19', comment: 'доплата части 0',
   });
   p = await getPay(invUP.id);
+  const upSched2 = Array.isArray(p.payment_schedule) ? p.payment_schedule : [];
   const upJournal = (await db.query(
     `SELECT part_no, amount FROM payment_invoice_payments WHERE payment_invoice_id=$1 ORDER BY part_no`,
     [invUP.id])).rows;
-  ok('доплата части 0 закрывает часть: в журнале 10000 по части 0',
-    r.st === 200 && upJournal.length === 1 && Number(upJournal[0].amount) === 10000,
-    `st=${r.st} journal=${JSON.stringify(upJournal)}`);
+  ok('доплата части 0 закрывает часть: в журнале 10000 по части 0, paid_at поставлен',
+    r.st === 200 && upJournal.length === 1 && Number(upJournal[0].amount) === 10000
+    && !!upSched2[0]?.paid_at,
+    `st=${r.st} journal=${JSON.stringify(upJournal)} paid_at=${upSched2[0] && upSched2[0].paid_at}`);
   r = await call(buh, 'POST', `/payment-invoices/${invUP.id}/pay-bank`, {
     part_no: 1, pp_number: 'PP-UP3-' + stamp, pp_date: '2027-01-15', comment: 'часть 1',
   });
@@ -326,6 +333,58 @@ const uploadFile = async (user, file, name) => {
   ok('часть 1 после доплаты → счёт закрыт (paid)',
     r.st === 200 && p.status === 'paid' && p.payment_status === 'paid',
     `st=${r.st} status=${p.status} pay=${p.payment_status}`);
+
+  // ── 9. Частичный платёж с document_id не запирает вторую часть ──
+  console.log('\n=== 9. ЧАСТИЧНЫЙ ПЛАТЁЖ С document_id: вторая часть проходит, не 409 ===');
+  const invD = await mkInvoice({
+    supplier_name: `ООО ДОК-ЧАСТЬ ${stamp}`, amount: 20000,
+    extra: {
+      payment_kind: 'partial',
+      payment_schedule: [
+        { pct: 50, amount: 10000, due_at: '2026-12-18' },
+        { pct: 50, amount: 10000, due_at: '2027-01-15' },
+      ],
+    },
+  });
+  await db.query(`UPDATE payment_invoices SET status='pending_payment', payment_status='pending_payment', submitted_at=NOW() WHERE id=$1`, [invD.id]);
+  r = await call(buh, 'POST', `/payment-invoices/${invD.id}/pay-bank`, {
+    part_no: 0, amount: 10000, document_id: 1, pp_number: 'PP-D1-' + stamp, pp_date: '2026-12-18', comment: 'часть с ПП',
+  });
+  p = await getPay(invD.id);
+  ok('часть 0 с document_id → 200 partial, payment_doc_id в заявке не заперт',
+    r.st === 200 && r.d.partial === true && p.status === 'pending_payment' && p.payment_doc_id == null,
+    `st=${r.st} partial=${r.d.partial} doc=${p.payment_doc_id}`);
+  r = await call(buh, 'POST', `/payment-invoices/${invD.id}/pay-bank`, {
+    part_no: 1, document_id: 1, pp_number: 'PP-D2-' + stamp, pp_date: '2027-01-15', comment: 'вторая часть',
+  });
+  p = await getPay(invD.id);
+  ok('вторая часть после document_id → 200 status=paid (не 409 pay_bank_paid_forbidden)',
+    r.st === 200 && p.status === 'paid' && p.payment_status === 'paid',
+    `st=${r.st} code=${r.d.code || '—'} status=${p.status}`);
+  // последняя часть тоже с document_id — барьер partialClose не должен мешать
+  const invD2 = await mkInvoice({
+    supplier_name: `ООО ДОК-ЧАСТЬ2 ${stamp}`, amount: 20000,
+    extra: {
+      payment_kind: 'partial',
+      payment_schedule: [
+        { pct: 50, amount: 10000, due_at: '2026-12-18' },
+        { pct: 50, amount: 10000, due_at: '2027-01-15' },
+      ],
+    },
+  });
+  await db.query(`UPDATE payment_invoices SET status='pending_payment', payment_status='pending_payment', submitted_at=NOW() WHERE id=$1`, [invD2.id]);
+  const upD = await uploadFile(pm, pdf2, 'pay-slip-part2.pdf');
+  r = await call(buh, 'POST', `/payment-invoices/${invD2.id}/pay-bank`, {
+    part_no: 0, pp_number: 'PP-D3-' + stamp, pp_date: '2026-12-18',
+  });
+  r = await call(buh, 'POST', `/payment-invoices/${invD2.id}/pay-bank`, {
+    part_no: 1, pp_number: 'PP-D4-' + stamp, pp_date: '2027-01-15',
+    pp_file_path: upD.body.file_path, pp_file_name: upD.body.file_name,
+  });
+  p = await getPay(invD2.id);
+  ok('последняя часть с файлом ПП → 200 paid, pp_file_path сохранён',
+    r.st === 200 && p.status === 'paid' && !!p.pp_file_path,
+    `st=${r.st} status=${p.status} ppFile=${p.pp_file_path}`);
 
   // ── Чистка ──
   try {

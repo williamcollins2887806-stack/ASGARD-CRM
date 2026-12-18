@@ -196,7 +196,11 @@ function paymentPlan(pay, payments) {
 
   const parts = stages.map((s) => {
     const fromJournal = paidByPart.get(s.no);
-    const paid = fromJournal != null ? fromJournal : (s.paid_at ? (Number(s.paid_amount) || s.amount) : 0);
+    /* V576 follow-up: частичная оплата этапа сохраняется в paid_amount даже
+       без paid_at — иначе недоплата терялась и часть выглядела бы неоплаченной. */
+    const paid = fromJournal != null
+      ? fromJournal
+      : (Number(s.paid_amount) > 0 ? Number(s.paid_amount) : (s.paid_at ? s.amount : 0));
     /* V576 follow-up (верификатор 18.12.2026): часть считается оплаченной
        только когда покрыта ПОЛНОСТЬЮ (допуск 1 копейка). Иначе недоплата
        запирала счёт: обе части помечались оплаченными, а остаток оставался. */
@@ -290,11 +294,15 @@ async function recordPartPayment(db, { pay, partNo, amount, ppNumber, ppDate, pp
     }
 
     /* Помечаем этап в графике. `paid_at` нужен светофору (nextScheduleDue его
-       пропускает) и ОБС-письму (берёт первый НЕоплаченный этап). */
+       пропускает) и ОБС-письму (берёт первый НЕоплаченный этап).
+       V576 follow-up (верификатор 18.12.2026): при НЕДОПЛАТЕ этапа paid_at
+       НЕ ставим — иначе светофор и ОБС-письмо пропускали недоплаченную часть.
+       Сумма частичного платежа хранится в paid_amount. */
     const stages = resolveAmounts(parseSchedule(pay.payment_schedule), Number(pay.amount) || 0);
     const newPaid = fromKop(toKop(stage.paid) + toKop(sum));
+    const fullyCovered = toKop(newPaid) >= toKop(stage.amount) - 1;
     const patched = stages.map((s) => (s.no === idx
-      ? { ...s, paid_at: new Date().toISOString(), paid_amount: newPaid }
+      ? { ...s, paid_at: fullyCovered ? new Date().toISOString() : null, paid_amount: newPaid }
       : s));
     await db.query(
       `UPDATE payment_invoices SET payment_schedule=$2::jsonb, updated_at=NOW() WHERE id=$1`,

@@ -4841,6 +4841,10 @@ async function routes(fastify) {
       const fullyPaid = after.remain <= 0.01;
 
       if (!fullyPaid) {
+        /* V576 (верификатор 18.12.2026): при частичной оплате НЕ пишем
+           `payment_doc_id` в payment_invoices — он уже сохранён в журнале
+           payment_invoice_payments.payment_doc_id. Иначе следующий pay-bank
+           (вторая часть) обрывался на hasPaymentFacts → 409 pay_bank_paid_forbidden. */
         await db.query(
           `UPDATE payment_invoices SET
              status='pending_payment', payment_status='pending_payment',
@@ -4850,13 +4854,13 @@ async function routes(fastify) {
                WHEN COALESCE(payment_comment,'') = '' THEN $1
                ELSE payment_comment || E'\n' || $1
              END,
-             payment_doc_id=COALESCE($2, payment_doc_id), buh_id=$3, buh_acted_at=NOW(),
+             buh_id=$2, buh_acted_at=NOW(),
              updated_at=NOW()
-           WHERE id=$4`,
+           WHERE id=$3`,
           [`Оплачена часть ${partNo + 1} из ${after.total_parts} — ${partAmount} ₽`
             + (ppNumber ? `, ПП № ${ppNumber}` : '')
             + `. Остаток ${after.remain} ₽.` + (comment ? ' ' + comment : ''),
-          documentId, req.user.id, id]);
+          req.user.id, id]);
 
         createNotification(db, {
           user_id: pay.created_by,
@@ -4881,65 +4885,50 @@ async function routes(fastify) {
          поставил реестру 'paid', а послеPaid создаст расход и карточку. */
     }
 
-    const upd = await db.query(
-      `UPDATE payment_invoices SET
-         status='paid', payment_method='bank_transfer', payment_status='paid',
-         /* D-560l (седьмой L3-аудит 13.12.2026): payment_comment и
-            payment_doc_id писались напрямую и затирали след прошлой операции:
-            оплата без нового файла отвязывала ПП-документ (180 -> NULL),
-            а пустой комментарий стирал причину. Пишем только то, что пришло.
-            D-560m (восьмой аудит): непустой комментарий ЗАМЕНЯЛ причину
-            возврата бухгалтерии. Теперь текст дописывается новой строкой. */
-         payment_comment=CASE
-           WHEN COALESCE($1,'') = '' THEN payment_comment
-           WHEN COALESCE(payment_comment,'') = '' THEN $1
-           ELSE payment_comment || E'\n' || $1
-         END,
-         payment_doc_id=COALESCE($2, payment_doc_id), buh_id=$3, buh_acted_at=NOW(),
-         pp_number=COALESCE($5, pp_number), pp_date=COALESCE($6::date, pp_date),
-         pp_file_path=COALESCE($8, pp_file_path), pp_file_name=COALESCE($9, pp_file_name),
-         payee_requisites=COALESCE($7::jsonb, payee_requisites), updated_at=NOW()
-       WHERE id=$4
-         /* D-560k (шестой L3-аудит 13.12.2026): условие по оплате продублировано
-            в самом UPDATE. Раньше здесь стояло
-            (payment_status IN ('pending_payment','awaiting_payment') OR status='pending_payment')
-            — и счёт, вернувшийся к директору (status='awaiting_dir', а
-            payment_status остался 'pending_payment'), проходил это условие
-            и оплачивался БЕЗ согласования. Статус — источник истины.
-            D-560l: и факт денег — тоже в самом UPDATE, иначе гонка «бухгалтер
-            выдал наличные между чтением и записью» даёт двойную оплату. */
-         AND status NOT IN ('draft','rejected','rework','archived','expired','awaiting_dir')
-         /* D-560o (десятый L3-аудит 13.12.2026): payment_status — источник
-            истины по очереди. Раньше здесь стояло
-            (payment_status IN ('pending_payment','awaiting_payment')
-             OR status='pending_payment'), и дизъюнкция с status пропускала
-            счёт, ВОЗВРАЩЁННЫЙ бухгалтерией: у него status остаётся
-            pending_payment, а payment_status='rework'. На клоне таких
-            счетов 12 на 558 873,73 руб. — все оплачивались банком, то есть
-            деньги уходили по счёту, который бухгалтер вернул инициатору
-            на исправление. Теперь только реальная очередь. */
-         AND payment_status IN ('pending_payment','awaiting_payment')
-         AND COALESCE(payment_status,'') NOT IN
-             ('paid','cash_issued','cash_received','expense_reported')
-         /* D-560m (восьмой L3-аудит 13.12.2026): барьер обрывался на номере ПП.
-            На клоне платёж проходил поверх счёта с датой ПП / файлом ПП /
-            привязанным документом — след денег стирался, статус становился
-            paid. Пять признаков факта денег повторяются здесь полностью,
-            как в hasPaymentFacts. */
-         AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
-         AND payment_doc_id IS NULL
-         AND COALESCE(pause_reason,'') = ''
-         /* V576 (верификатор 18.12.2026): финальный платёж последней части
-            уже записан в журнал payment_invoice_payments строкой выше, поэтому
-            NOT EXISTS не должен отбивать эту же оплату. Для обычного счёта
-            (partNo == null) барьер остаётся: деньги через журнал без графика
-            по-прежнему запрещены. */
-         ${partNo != null ? '' : `AND NOT EXISTS (
-           SELECT 1 FROM payment_invoice_payments p
-            WHERE p.payment_invoice_id = payment_invoices.id
-         )`}`,
-      [comment, documentId, req.user.id, id, ppNumber, ppDate, payeeRequisites ? JSON.stringify(payeeRequisites) : null, ppFilePath, ppFileName]
-    );
+      /* V576 (верификатор 18.12.2026): частичный платёж — не факт закрытия счёта.
+         На старых прогонах partial-ветка писала payment_doc_id/pp_* в саму
+         заявку, и финальное закрытие падало на барьерах UPDATE. При финальном
+         платеже части эти поля уже в журнале payment_invoice_payments, поэтому
+         снимаем барьер по ним в этом UPDATE (покупатель — график частей). */
+      const partialClose = hasSchedule && partNo != null;
+      const upd = await db.query(
+        `UPDATE payment_invoices SET
+           status='paid', payment_method='bank_transfer', payment_status='paid',
+           /* D-560l (седьмой L3-аудит 13.12.2026): payment_comment и
+              payment_doc_id писались напрямую и затирали след прошлой операции:
+              оплата без нового файла отвязывала ПП-документ (180 -> NULL),
+              а пустой комментарий стирал причину. Пишем только то, что пришло.
+              D-560m (восьмой аудит): непустой комментарий ЗАМЕНЯЛ причину
+              возврата бухгалтерии. Теперь текст дописывается новой строкой. */
+           payment_comment=CASE
+             WHEN COALESCE($1,'') = '' THEN payment_comment
+             WHEN COALESCE(payment_comment,'') = '' THEN $1
+             ELSE payment_comment || E'\n' || $1
+           END,
+           payment_doc_id=COALESCE($2, payment_doc_id), buh_id=$3, buh_acted_at=NOW(),
+           pp_number=COALESCE($5, pp_number), pp_date=COALESCE($6::date, pp_date),
+           pp_file_path=COALESCE($8, pp_file_path), pp_file_name=COALESCE($9, pp_file_name),
+           payee_requisites=COALESCE($7::jsonb, payee_requisites), updated_at=NOW()
+         WHERE id=$4
+           AND status NOT IN ('draft','rejected','rework','archived','expired','awaiting_dir')
+           AND payment_status IN ('pending_payment','awaiting_payment')
+           AND COALESCE(payment_status,'') NOT IN
+               ('paid','cash_issued','cash_received','expense_reported')
+           ${partialClose
+    ? `/* финальный платёж части: факт денег/ПП — в журнале payment_invoice_payments */
+              AND EXISTS (
+                SELECT 1 FROM payment_invoice_payments p
+                 WHERE p.payment_invoice_id = payment_invoices.id
+              )`
+    : `AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
+              AND payment_doc_id IS NULL
+              AND NOT EXISTS (
+                SELECT 1 FROM payment_invoice_payments p
+                 WHERE p.payment_invoice_id = payment_invoices.id
+              )`}
+           AND COALESCE(pause_reason,'') = ''`,
+        [comment, documentId, req.user.id, id, ppNumber, ppDate, payeeRequisites ? JSON.stringify(payeeRequisites) : null, ppFilePath, ppFileName]
+      );
     // S5: побочные эффекты (расход, карточка Doc Hub, уведомления) — ТОЛЬКО при
     // реальном переходе. Иначе 8 параллельных запросов плодят дубли.
     /* D-560k: раньше здесь отвечали `{success:true, already:true}` на ЛЮБОЙ
