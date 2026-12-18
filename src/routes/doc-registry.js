@@ -2533,6 +2533,22 @@ module.exports = async function docRegistryRoutes(fastify) {
     }
     const cur = await db.query('SELECT * FROM doc_registry WHERE id=$1 AND deleted_at IS NULL', [id]);
     if (!cur.rows[0]) return reply.code(404).send({ error: 'Не найдено' });
+    // V576: счёт на паузе инициатора не правим через карточку реестра.
+    try {
+      const pz = await db.query(
+        `SELECT pause_reason FROM payment_invoices
+          WHERE (id=$1 OR doc_registry_id=$2)
+            AND COALESCE(pause_reason,'') <> ''
+          LIMIT 1`,
+        [cur.rows[0].payment_invoice_id || null, id]);
+      if (pz.rows[0]) {
+        return reply.code(409).send({
+          error: 'Счёт на паузе инициатора: ' + String(pz.rows[0].pause_reason).trim(),
+          hint: 'Снимите паузу, чтобы менять карточку.',
+          code: 'invoice_paused',
+        });
+      }
+    } catch (_) { /* таблицы заявок может не быть на стенде */ }
     const b = req.body || {};
     const merged = { ...cur.rows[0], ...pickBody(b) };
     // 30.11.2026: при переключении вида на офис/склад/прочее объект ОБНУЛЯЕТСЯ

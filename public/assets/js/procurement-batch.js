@@ -182,10 +182,10 @@ window.AsgardPaymentBatch = (function () {
     if (!oldPay || !f) return false;
     const osid = oldPay.supplier_id != null ? Number(oldPay.supplier_id) : null;
     const nsid = f.supplier_id != null && f.supplier_id !== '' ? Number(f.supplier_id) : null;
-    if (osid && nsid && osid === nsid) return true;
+    if (osid && nsid) return osid === nsid;
     const oinn = String(oldPay.counterparty_inn || oldPay.inn || '').replace(/\D/g, '');
     const ninn = String(f.inn || f.counterparty_inn || '').replace(/\D/g, '');
-    if (oinn.length >= 10 && ninn.length >= 10 && oinn === ninn) return true;
+    if (oinn.length >= 10 && ninn.length >= 10) return oinn === ninn;
     const a = normCp(oldPay.supplier_name);
     const b = normCp(f.supplier_name || f.counterparty_name);
     return !!(a && b && a === b);

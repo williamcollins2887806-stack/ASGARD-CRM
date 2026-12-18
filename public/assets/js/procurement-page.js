@@ -273,6 +273,21 @@ window.AsgardProcurementPage = (function() {
     const isReturned = pay.status === 'rejected' || pay.status === 'rework'
       || pay.payment_status === 'rework';
     if (!isReturned) return null;
+    /* V576 (верификатор 18.12.2026): возврат инициатором — отдельный автор.
+       Раньше `payReturnedInfo` его не знал: по счёту с `initiator_return_reason`
+       возвращался by=null и подпись «Возвращён — автор не указан». */
+    const initReason = String(pay.initiator_return_reason || '').trim();
+    if (initReason || (pay.status === 'rejected' && pay.initiator_returned_at)) {
+      return {
+        by: 'initiator',
+        fromBuh: false,
+        who: 'инициатор',
+        reason: initReason,
+        when: pay.initiator_returned_at || pay.updated_at || null,
+        neverSubmitted: false,
+        emptyHint: 'Причина не указана: счёт возвращён инициатором без комментария.',
+      };
+    }
     const hasPay = !!(pay.payment_comment && String(pay.payment_comment).trim());
     const hasDir = !!(pay.dir_comment && String(pay.dir_comment).trim());
     /* D-560f (L3-аудит 12.12.2026): автор определяется по ТЕКСТУ комментария.
@@ -330,7 +345,7 @@ window.AsgardProcurementPage = (function() {
     const info = payReturnedInfo(pay);
     if (!info) return '';
     return `<div class="proc-pay-modal__section proc-returned">
-      <div class="proc-pay-modal__section-title" style="color:var(--err,#C8293B)">${info.by === 'buh' ? 'Возвращён бухгалтерией' : info.by === 'dir' ? 'Возвращён директором' : (info.neverSubmitted ? 'Закрыт автоматически' : 'Возвращён — автор не указан')}</div>
+      <div class="proc-pay-modal__section-title" style="color:var(--err,#C8293B)">${info.by === 'buh' ? 'Возвращён бухгалтерией' : info.by === 'dir' ? 'Возвращён директором' : info.by === 'initiator' ? 'Возвращён инициатором' : (info.neverSubmitted ? 'Закрыт автоматически' : 'Возвращён — автор не указан')}</div>
       ${info.reason
         ? `<div class="proc-pay__hint" style="white-space:pre-wrap;line-height:1.5">${esc(info.reason)}</div>`
         : `<div class="proc-pay__hint" style="line-height:1.5;opacity:.75">${esc(info.emptyHint)}</div>`}
@@ -351,7 +366,7 @@ window.AsgardProcurementPage = (function() {
     const first = String(text).split('\n').map((s) => s.trim()).filter(Boolean)[0] || '';
     const cut = first.length > 120 ? first.slice(0, 117) + '…' : first;
     return `<div class="proc-pay-card__returned" title="${esc(text)}">
-      <span class="proc-pay-card__returned-who">↩ ${info.by === 'buh' ? 'Бухгалтерия' : info.by === 'dir' ? 'Директор' : 'Система'}</span>
+      <span class="proc-pay-card__returned-who">↩ ${info.by === 'buh' ? 'Бухгалтерия' : info.by === 'dir' ? 'Директор' : info.by === 'initiator' ? 'Инициатор' : 'Система'}</span>
       <span class="proc-pay-card__returned-text">${esc(cut)}</span>
     </div>`;
   }

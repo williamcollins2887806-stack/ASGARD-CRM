@@ -77,6 +77,9 @@ function stageOf(x) {
      назывался «В работе», на десктопе — сырым «rework». Инициатор не видел,
      что счёт вернули, и не мог его ни переотправить, ни удалить. */
   if (x.payment_status === 'rework') return { code: 'rework', label: 'Возвращён бухгалтерией', cls: 'err' };
+  if (x.status === 'archived' && x.replaced_by_invoice_id) {
+    return { code: 'expired', label: 'Заменён', cls: 'muted' };
+  }
   if (x.status === 'expired' || x.status === 'archived') return { code: 'expired', label: 'В архиве (не согласован)', cls: 'muted' };
   if (x.payment_status === 'paid' || x.status === 'paid') return { code: 'paid', label: 'Оплачен', cls: 'ok' };
   if (x.status === 'pending_payment') return { code: 'buh', label: 'У бухгалтерии', cls: 'info' };
@@ -122,15 +125,24 @@ function returnReasonOf(x) {
     || !!x.payment_doc_id;
   if (paid) return { reason: null, by: null, at: null };
 
-  /* V573: возврат инициатором — отдельный автор, раньше dir/buh. */
-  const initText = String(x.initiator_return_reason || '').trim();
-  if (initText) {
-    return {
-      reason: initText,
-      by: 'initiator',
-      at: x.initiator_returned_at || null,
-    };
-  }
+    /* V576: возврат инициатором — отдельный автор, раньше dir/buh. */
+    const initText = String(x.initiator_return_reason || '').trim();
+    if (initText) {
+      return {
+        reason: initText,
+        by: 'initiator',
+        at: x.initiator_returned_at || null,
+      };
+    }
+    // V576: статус rejected с пустой причиной, но выставленным initiator_returned_at
+    // — тоже возврат инициатором (текст мог быть очищен при правке).
+    if (status === 'rejected' && x.initiator_returned_at) {
+      return {
+        reason: '',
+        by: 'initiator',
+        at: x.initiator_returned_at || null,
+      };
+    }
 
   const dirText = String(x.dir_comment || '').trim();
   const buhText = String(x.payment_comment || '').trim();

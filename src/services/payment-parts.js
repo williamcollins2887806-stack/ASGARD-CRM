@@ -217,7 +217,13 @@ function paymentPlan(pay, payments) {
     next_part: next,
     /** Следующее действие для UI: 'pay_all' | 'pay_part' | 'done' */
     action: parts.length ? (next ? 'pay_part' : 'done') : 'pay_all',
-    is_partial: String((pay && pay.payment_kind) || '') === 'partial',
+    /* V576 (верификатор 18.12.2026): is_partial = «по счёту уже двигались
+       деньги частями» (есть оплаченные этапы). Раньше здесь стояло
+       payment_kind === 'partial' — и неоплаченный счёт с графиком UI считал
+       оплаченным, скрывая согласование/оплату. Наличие графика — отдельный
+       признак has_schedule. */
+    is_partial: paidKop > 0,
+    has_schedule: String((pay && pay.payment_kind) || '') === 'partial' && parts.length > 0,
   };
 }
 

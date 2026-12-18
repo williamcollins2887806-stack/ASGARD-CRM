@@ -291,6 +291,11 @@ async function processDocRegistry(db, log) {
        AND payment_due_at::date >= NOW()::date
        AND payment_due_at::date <= (NOW() + INTERVAL '3 days')::date
        AND COALESCE(pay_status,'none') NOT IN ('paid','n_a')
+       AND NOT EXISTS (
+         SELECT 1 FROM payment_invoices pi
+          WHERE (pi.doc_registry_id = doc_registry.id OR pi.id = doc_registry.payment_invoice_id)
+            AND COALESCE(pi.pause_reason,'') <> ''
+       )
   `);
   for (const d of soonQ.rows) {
     const numLabel = d.invoice_number || `#${d.id}`;
@@ -309,6 +314,11 @@ async function processDocRegistry(db, log) {
        AND payment_due_at IS NOT NULL
        AND payment_due_at::date < NOW()::date
        AND COALESCE(pay_status,'none') NOT IN ('paid','n_a')
+       AND NOT EXISTS (
+         SELECT 1 FROM payment_invoices pi
+          WHERE (pi.doc_registry_id = doc_registry.id OR pi.id = doc_registry.payment_invoice_id)
+            AND COALESCE(pi.pause_reason,'') <> ''
+       )
   `);
   for (const d of overduePayQ.rows) {
     const numLabel = d.invoice_number || `#${d.id}`;

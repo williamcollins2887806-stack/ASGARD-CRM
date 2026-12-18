@@ -583,7 +583,14 @@ async function sendAutoReply(db, opts) {
   let sent = false;
   let fallback = false;
 
-  if (transportObj) {
+  /* D-216-класс: на стенде (asgard_crm_test) не выходим в боевой SMTP.
+     sendCrmEmail/sendCrmSystemEmail уже уважают SMTP_DISABLED, а sendAutoReply
+     пытался подключиться к localhost и тест висел 2 минуты на таймауте. */
+  const smtpDisabled = process.env.SMTP_DISABLED === '1' || process.env.SMTP_DISABLED === 'true';
+  if (smtpDisabled) {
+    safeLog('info', '[sendAutoReply] SMTP_DISABLED — fallback to emails-insert only');
+    fallback = true;
+  } else if (transportObj) {
     try {
       const fromCombined = transportObj.fromName
         ? `"${transportObj.fromName}" <${transportObj.fromEmail}>`

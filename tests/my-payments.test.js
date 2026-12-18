@@ -41,7 +41,8 @@ const H = (t) => ({ Authorization: 'Bearer ' + t });
   console.log('\n-- 2. Стадии осмысленные --');
   const stages = [...new Set((j1.items || []).map((x) => x.stage.code))];
   console.log('     стадии:', JSON.stringify(stages));
-  const allowed = ['dir', 'buh', 'paid', 'rejected', 'expired', 'other'];
+  const allowed = ['dir', 'buh', 'paid', 'rejected', 'expired', 'other',
+    'draft', 'paused', 'invoice', 'rework'];
   ok(stages.every((s) => allowed.includes(s)), 'все стадии из ожидаемого набора');
 
   console.log('\n-- 3. РП видит ТОЛЬКО свои счета (не чужие) --');

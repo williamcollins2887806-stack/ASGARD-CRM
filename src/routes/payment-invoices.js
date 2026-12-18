@@ -96,11 +96,11 @@ function normSupplierName(name) {
 
 function sameCounterparty(oldPay, newFields) {
   const oldSid = oldPay.supplier_id != null ? Number(oldPay.supplier_id) : null;
-  const newSid = newFields.supplier_id != null ? Number(newFields.supplier_id) : null;
-  if (oldSid && newSid && oldSid === newSid) return true;
+  const newSid = newFields.supplier_id != null && newFields.supplier_id !== '' ? Number(newFields.supplier_id) : null;
+  if (oldSid && newSid) return oldSid === newSid;
   const oldInn = String(oldPay.counterparty_inn || '').replace(/\D/g, '');
   const newInn = String(newFields.counterparty_inn || newFields.inn || '').replace(/\D/g, '');
-  if (oldInn && newInn && oldInn.length >= 10 && oldInn === newInn) return true;
+  if (oldInn.length >= 10 && newInn.length >= 10) return oldInn === newInn;
   const a = normSupplierName(oldPay.supplier_name);
   const b = normSupplierName(newFields.supplier_name || newFields.counterparty_name);
   return !!(a && b && a === b);
@@ -2218,6 +2218,7 @@ async function routes(fastify) {
        У счёта с движением денег это переписало бы сумму, по которой уже
        проведён платёж. Отказываем здесь, а не только на маршруте `/recognize`:
        функция вызывается ещё из `attach-invoice` и авторазбора. */
+    if (isInvoicePaused(pay)) return { ok: false, reason: 'paused_forbidden' };
     if (hasPaymentFacts(pay)) return { ok: false, reason: 'paid_forbidden' };
     if (!pay.file_path) return { ok: false, reason: 'no_file' };
 
@@ -2493,7 +2494,8 @@ async function routes(fastify) {
                 ('paid','cash_issued','cash_received','expense_reported')
             AND COALESCE(status,'') <> 'paid'
             AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
-            AND payment_doc_id IS NULL`,
+            AND payment_doc_id IS NULL
+            AND COALESCE(pause_reason,'') = ''`,
         vals);
     }
     log?.info?.(`[recognize] #${paymentId}: обновлено полей ${patch.length}, текст ${String(text).length} симв.`);
@@ -3150,6 +3152,13 @@ async function routes(fastify) {
         hint: 'Сумма, позиции и реквизиты оплаченного счёта не меняются. '
           + 'Исправление оформляется корректировкой у бухгалтерии.',
         code: 'patch_paid_forbidden',
+      });
+    }
+    if (isInvoicePaused(pay)) {
+      return reply.code(409).send({
+        error: 'Счёт на паузе инициатора: ' + String(pay.pause_reason).trim(),
+        hint: 'Снимите паузу, чтобы менять счёт.',
+        code: 'invoice_paused',
       });
     }
     if (pay.status !== 'draft' && !canFixLines && !canFixDelivery && !canFixNote && !canFixIntent) {
@@ -3858,7 +3867,8 @@ async function routes(fastify) {
                  ('paid','cash_issued','cash_received','expense_reported')
              AND COALESCE(status,'') <> 'paid'
              AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
-             AND payment_doc_id IS NULL`,
+             AND payment_doc_id IS NULL
+             AND COALESCE(pause_reason,'') = ''`,
           [id, parsed.amount_gross || 0, parsed.counterparty_name || '',
             parsed.invoice_number || '', parsed.invoice_date || null,
             parsed.payment_due_at || null, parsed.vat_amount != null ? parsed.vat_amount : null,
@@ -3952,6 +3962,13 @@ async function routes(fastify) {
        оплачен ВТОРОЙ раз (наличные плюс банк). Счёт с движением денег
        прикладывать нельзя: это уже другая операция, а не «жду счёт».
        Проверяем ДО работы с файлом, чтобы отказ был по причине, а не «нет файла». */
+    if (isInvoicePaused(pay)) {
+      return reply.code(409).send({
+        error: 'Счёт на паузе инициатора: ' + String(pay.pause_reason).trim(),
+        hint: 'Снимите паузу, чтобы приложить счёт.',
+        code: 'invoice_paused',
+      });
+    }
     if (hasPaymentFacts(pay)) {
       return reply.code(409).send({
         error: 'По этой заявке уже двигались деньги — приложить счёт нельзя',
@@ -4016,7 +4033,8 @@ async function routes(fastify) {
               ('paid','cash_issued','cash_received','expense_reported')
           AND COALESCE(status,'') <> 'paid'
           AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
-          AND payment_doc_id IS NULL`,
+          AND payment_doc_id IS NULL
+          AND COALESCE(pause_reason,'') = ''`,
       [id, filePath, fileName]);
     if (!fileUpd.rowCount) {
       return reply.code(409).send({
@@ -4027,6 +4045,13 @@ async function routes(fastify) {
     }
 
     const rec = await recognizeAndFill(db, fastify.log, id);
+    if (rec && rec.reason === 'paused_forbidden') {
+      return reply.code(409).send({
+        error: 'Счёт на паузе инициатора — распознавание недоступно',
+        hint: 'Снимите паузу, чтобы распознать счёт.',
+        code: 'invoice_paused',
+      });
+    }
     if (rec && rec.kind === 'request') {
       // Классификатор снова увидел заявку — не линкуем как счёт.
       return reply.code(400).send({
@@ -4047,6 +4072,13 @@ async function routes(fastify) {
     const locked = (await client.query(
       'SELECT * FROM payment_invoices WHERE id=$1 FOR UPDATE', [id])).rows[0];
     if (!locked) return attachFail(404, { error: 'Не найдено' });
+    if (isInvoicePaused(locked)) {
+      return attachFail(409, {
+        error: 'Счёт на паузе инициатора: ' + String(locked.pause_reason).trim(),
+        hint: 'Снимите паузу, чтобы приложить счёт.',
+        code: 'invoice_paused',
+      });
+    }
     if (hasPaymentFacts(locked)) {
       return attachFail(409, {
         error: 'По этой заявке уже двигались деньги — приложить счёт нельзя',
@@ -4071,6 +4103,7 @@ async function routes(fastify) {
           AND COALESCE(status,'') <> 'paid'
           AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
           AND payment_doc_id IS NULL
+          AND COALESCE(pause_reason,'') = ''
         RETURNING id`, [id]);
     if (!claim.rowCount) {
       return attachFail(409, {
@@ -4585,6 +4618,12 @@ async function routes(fastify) {
        (воспроизведено: 200, `payment_status` `cash_issued` → `paid`, касса не
        восстановлена). То же с `expense_reported` и с готовым `pp_number`.
        Проверка факта денег — отдельно от статуса, до всего остального. */
+    if (isInvoicePaused(pay)) {
+      return reply.code(409).send({
+        error: 'Счёт на паузе инициатора: ' + String(pay.pause_reason).trim(),
+        code: 'invoice_paused',
+      });
+    }
     if (hasPaymentFacts(pay)) {
       const ps = String(pay.payment_status || '').toLowerCase();
       return reply.code(409).send({
@@ -4596,12 +4635,6 @@ async function routes(fastify) {
         hint: 'Если платёж ошибочный, оформите возврат средств в бухгалтерии.',
         code: 'pay_bank_paid_forbidden',
         payment_status: pay.payment_status || null,
-      });
-    }
-    if (isInvoicePaused(pay)) {
-      return reply.code(409).send({
-        error: 'Счёт на паузе инициатора: ' + String(pay.pause_reason).trim(),
-        code: 'invoice_paused',
       });
     }
     /* D-560o (десятый L3-аудит 13.12.2026): «не оплачено» ≠ «в очереди оплаты».
@@ -4709,7 +4742,7 @@ async function routes(fastify) {
     const partsSvc = require('../services/payment-parts');
     const existingPays = await partsSvc.listPartPayments(db, id);
     const plan = partsSvc.paymentPlan(pay, existingPays);
-    const hasSchedule = plan.is_partial && plan.parts.length > 0;
+    const hasSchedule = plan.has_schedule || (String(pay.payment_kind || '') === 'partial' && plan.parts.length > 0);
 
     let partNo = null;
     if (req.body && req.body.part_no !== undefined && req.body.part_no !== null && req.body.part_no !== '') {
@@ -4880,10 +4913,15 @@ async function routes(fastify) {
          AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
          AND payment_doc_id IS NULL
          AND COALESCE(pause_reason,'') = ''
-         AND NOT EXISTS (
+         /* V576 (верификатор 18.12.2026): финальный платёж последней части
+            уже записан в журнал payment_invoice_payments строкой выше, поэтому
+            NOT EXISTS не должен отбивать эту же оплату. Для обычного счёта
+            (partNo == null) барьер остаётся: деньги через журнал без графика
+            по-прежнему запрещены. */
+         ${partNo != null ? '' : `AND NOT EXISTS (
            SELECT 1 FROM payment_invoice_payments p
             WHERE p.payment_invoice_id = payment_invoices.id
-         )`,
+         )`}`,
       [comment, documentId, req.user.id, id, ppNumber, ppDate, payeeRequisites ? JSON.stringify(payeeRequisites) : null, ppFilePath, ppFileName]
     );
     // S5: побочные эффекты (расход, карточка Doc Hub, уведомления) — ТОЛЬКО при

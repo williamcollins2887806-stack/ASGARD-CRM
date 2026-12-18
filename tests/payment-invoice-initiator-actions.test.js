@@ -27,6 +27,22 @@ check('sameCounterparty: нормализованное имя ООО',
 check('sameCounterparty: разные — false',
   !svc.sameCounterparty({ supplier_name: 'Альфа' }, { supplier_name: 'Бета' }),
   'diff');
+/* V576 (верификатор 18.12.2026): конфликт supplier_id/ИНН сильнее имени. */
+check('sameCounterparty: конфликт supplier_id при одинаковом имени — false',
+  !svc.sameCounterparty(
+    { supplier_id: 5, supplier_name: 'ООО «Ромашка»' },
+    { supplier_id: 7, supplier_name: 'ООО «Ромашка»' }),
+  'sid conflict');
+check('sameCounterparty: конфликт ИНН при одинаковом имени — false',
+  !svc.sameCounterparty(
+    { counterparty_inn: '7701234567', supplier_name: 'ООО «Ромашка»' },
+    { counterparty_inn: '7707654321', supplier_name: 'ООО «Ромашка»' }),
+  'inn conflict');
+check('sameCounterparty: пустой supplier_id не конфликт',
+  svc.sameCounterparty(
+    { supplier_id: 5, supplier_name: 'ООО «Ромашка»' },
+    { supplier_id: '', supplier_name: 'ООО «Ромашка»' }),
+  'empty sid');
 
 check('amountWithin15: ровно +15% — in_place',
   svc.amountWithin15(1000, 1150), '1150 <= 1000*1.15');
@@ -220,6 +236,26 @@ check('stageOf: returned by initiator',
     'in_place');
   check('substitute mode: over 15% → new_chain',
     !svc.amountWithin15(100, 120), 'new_chain');
+
+  // V576 (верификатор 18.12.2026): paymentPlan.is_partial = деньги уже двигались,
+  // а не просто «есть график». Неоплаченный partial-счёт не должен считаться оплаченным.
+  {
+    const partsSvc = require('../src/services/payment-parts');
+    const unpaid = partsSvc.paymentPlan({
+      amount: 741150, payment_kind: 'partial',
+      payment_schedule: [{ pct: 50, amount: 370575 }, { pct: 50, amount: 370575 }],
+    }, []);
+    check('paymentPlan: неоплаченный partial — is_partial=false, has_schedule=true',
+      unpaid.is_partial === false && unpaid.has_schedule === true && unpaid.paid_parts === 0,
+      `is_partial=${unpaid.is_partial} has_schedule=${unpaid.has_schedule}`);
+    const paid = partsSvc.paymentPlan({
+      amount: 741150, payment_kind: 'partial',
+      payment_schedule: [{ pct: 50, amount: 370575 }, { pct: 50, amount: 370575 }],
+    }, [{ part_no: 0, amount: 370575 }]);
+    check('paymentPlan: первая часть оплачена — is_partial=true',
+      paid.is_partial === true && paid.paid_parts === 1,
+      `is_partial=${paid.is_partial} paid_parts=${paid.paid_parts}`);
+  }
 
   console.log(`\nИтого: ${pass} PASS / ${fail} FAIL`);
   process.exit(fail ? 1 : 0);

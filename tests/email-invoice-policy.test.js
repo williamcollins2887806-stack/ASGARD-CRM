@@ -24,6 +24,8 @@
  */
 
 process.env.DB_PASSWORD = process.env.DB_PASSWORD || '123456789';
+// На клоне не выходим в боевой SMTP: тест идёт 2 секунды вместо 2 минут таймаута.
+process.env.SMTP_DISABLED = process.env.SMTP_DISABLED || '1';
 const assert = require('assert');
 
 let pass = 0, fail = 0;

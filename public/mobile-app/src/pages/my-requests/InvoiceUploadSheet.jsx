@@ -416,7 +416,15 @@ export function InvoiceUploadSheet({ onClose, onDone, draftId = null, substitute
           service_done_at: null,
           sf_basis: 'invoice',
           pay_timing: oldInvoice?.pay_timing || 'immediate',
-          _lines: Array.isArray(f.lines) ? f.lines.length : 0
+          /* V576 (верификатор 18.12.2026): позиции нового файла — в f.lines;
+             сохраняем их для вкладки «Позиции» и для подмены, чтобы in_place
+             не затирал line_items_json старого счёта пустым массивом. */
+          lines: Array.isArray(f.lines) ? f.lines : [],
+          line_items_json: Array.isArray(f.lines) && f.lines.length
+            ? f.lines
+            : (Array.isArray(oldInvoice?.line_items_json) ? oldInvoice.line_items_json : []),
+          _lines: Array.isArray(f.lines) ? f.lines.length
+            : (Array.isArray(oldInvoice?.line_items_json) ? oldInvoice.line_items_json.length : 0)
         }
       });
     } catch (e) {
@@ -555,6 +563,47 @@ export function InvoiceUploadSheet({ onClose, onDone, draftId = null, substitute
     }
   };
 
+  /** V576 (верификатор 18.12.2026): вердикт по подмене для мастера.
+   *  Тот же контрагент + сумма ≤ +15% → in_place, иначе new_chain. */
+  const subVerdict = useMemo(() => {
+    if (!isSubstitute || !oldInvoice) return null;
+    const f = active?.fields || readyItems[0]?.fields || {};
+    const num = (v) => {
+      const n = Number(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.'));
+      return Number.isFinite(n) ? n : 0;
+    };
+    const digits = (v) => String(v || '').replace(/\D/g, '');
+    const norm = (v) => String(v || '').toLowerCase()
+      .replace(/['"`«»]/g, '')
+      .replace(/(^|[\s,.(])(ооо|оао|ао|зао|пао|ип|общество с ограниченной ответственностью)(?=$|[\s,.)])/gi, ' ')
+      .replace(/[^a-zа-яё0-9]/gi, '').trim();
+    const oldSid = oldInvoice.supplier_id != null ? Number(oldInvoice.supplier_id) : null;
+    const newSid = f.supplier_id != null && f.supplier_id !== '' ? Number(f.supplier_id) : null;
+    const oldInn = digits(oldInvoice.counterparty_inn);
+    const newInn = digits(f.supplier_inn || f.counterparty_inn);
+    let sameCp;
+    if (oldSid && newSid) sameCp = oldSid === newSid;
+    else if (oldInn.length >= 10 && newInn.length >= 10) sameCp = oldInn === newInn;
+    else sameCp = norm(oldInvoice.supplier_name) === norm(f.supplier_name);
+    const oldA = Number(oldInvoice.amount) || 0;
+    const newA = num(f.amount);
+    const within = oldA > 0 && newA > 0 && newA <= oldA * 1.15 + 0.01;
+    const mode = (sameCp && within) ? 'in_place' : 'new_chain';
+    if (mode === 'in_place') {
+      return {
+        mode,
+        text: 'Тот же контрагент, сумма в пределах +15 % — счёт будет обновлён без повторного согласования.',
+      };
+    }
+    return {
+      mode,
+      reason: !sameCp ? 'different_counterparty' : 'amount_over_15',
+      text: sameCp
+        ? 'Сумма больше прежней более чем на 15 % — новый счёт уйдёт на согласование директору, старый будет помечен «Заменён».'
+        : 'Другой контрагент — новый счёт уйдёт на согласование директору, старый будет помечен «Заменён».',
+    };
+  }, [isSubstitute, oldInvoice, active?.fields, readyItems]);
+
   /** V573: подмена счёта у бухгалтерии. */
   const submitSubstitute = async (confirmNewChain = false) => {
     const it = readyItems[0];
@@ -596,7 +645,13 @@ export function InvoiceUploadSheet({ onClose, onDone, draftId = null, substitute
           comment_text: f.comment_text,
           approval_deadline: f.approval_deadline,
           is_urgent: f.is_urgent === true,
-          line_items: f.line_items || f._lines_arr || undefined,
+          /* V576 (верификатор 18.12.2026): recognize отдаёт позиции в
+             fields.lines, раньше здесь было f.line_items || f._lines_arr —
+             всегда undefined, и in_place затирал line_items_json пустым
+             массивом. Передаём и lines, и line_items_json (правки вкладки). */
+          line_items: Array.isArray(f.line_items_json) && f.line_items_json.length
+            ? f.line_items_json
+            : (Array.isArray(f.lines) && f.lines.length ? f.lines : undefined),
         },
       });
       if (res?.needs_confirm) {
@@ -743,10 +798,21 @@ export function InvoiceUploadSheet({ onClose, onDone, draftId = null, substitute
             >
               Подмена счёта #{oldInvoice.id}: {oldInvoice.supplier_name || '—'} ·{' '}
               {oldInvoice.amount != null ? formatMoney(oldInvoice.amount) : '—'}
-              <span className="c-tertiary block mt-1">
-                Тот же контрагент и сумма ≤ +15% — без новой цепочки. Иначе старый
-                будет помечен «Заменён», новый уйдёт директору.
-              </span>
+              {subVerdict ? (
+                <span
+                  className="block mt-1 font-semibold"
+                  style={{
+                    color: subVerdict.mode === 'new_chain' ? 'var(--red)' : 'var(--green)',
+                  }}
+                >
+                  {subVerdict.text}
+                </span>
+              ) : (
+                <span className="c-tertiary block mt-1">
+                  Тот же контрагент и сумма ≤ +15% — без новой цепочки. Иначе старый
+                  будет помечен «Заменён», новый уйдёт директору.
+                </span>
+              )}
             </div>
           )}
           {/* Шаг 1: выбор файлов */}

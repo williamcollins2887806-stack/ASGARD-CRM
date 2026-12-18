@@ -1,0 +1,258 @@
+'use strict';
+/**
+ * V576 follow-up runtime на КЛОНЕ (:3100, asgard_crm_test).
+ * Закрывает 4 регрессии из отчёта верификатора 18.12.2026:
+ *   1. финальный платёж последней части счёта через POST /pay-bank → status=paid (не 409);
+ *   2. неоплаченный счёт с графиком частей: is_partial=false (деньги не двигались),
+ *      директор/бухгалтерия могут согласовать/оплатить;
+ *   3. sameCounterparty: конфликт supplier_id / ИНН при одинаковом имени → false (new_chain);
+ *   4. подмена in_place не затирает line_items_json старого счёта пустым массивом.
+ *
+ * Запуск: node tests/payment-initiator-followup-runtime.js
+ * Сервер-двойник: DB_NAME=asgard_crm_test PORT=3100 NODE_ENV=test node src/index.js
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+process.env.DB_PASSWORD = process.env.DB_PASSWORD || '123456789';
+const { Client } = require('pg');
+const JWT = require('jsonwebtoken');
+
+const BASE = process.env.TEST_BASE || 'http://127.0.0.1:3100';
+const SECRET = process.env.JWT_SECRET || 'asgard-jwt-secret-2026';
+const DB = { host: '127.0.0.1', port: 5432, user: 'asgard', password: '123456789', database: 'asgard_crm_test' };
+
+let pass = 0, fail = 0;
+const ok = (name, cond, extra) => {
+  if (cond) { pass++; console.log(`  PASS  ${name}${extra ? ' — ' + extra : ''}`); }
+  else { fail++; console.log(`  FAIL  ${name}${extra ? ' — ' + extra : ''}`); }
+};
+const tok = (u) => JWT.sign({ id: u.id, login: u.login, role: u.role }, SECRET, { expiresIn: '1h' });
+const H = (u) => ({ Authorization: 'Bearer ' + tok(u), 'Content-Type': 'application/json' });
+
+const uploadFile = async (user, file, name) => {
+  const fd = new FormData();
+  fd.append('file', new Blob([fs.readFileSync(file)]), name);
+  const r = await fetch(BASE + '/api/payment-invoices/upload', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + tok(user) }, body: fd,
+  });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+};
+
+(async () => {
+  const db = new Client(DB);
+  await db.connect();
+
+  const pm = (await db.query(`SELECT id, login, role, name FROM users WHERE login='test_pm'`)).rows[0];
+  const buh = (await db.query(`SELECT id, login, role, name FROM users WHERE login='test_buh'`)).rows[0];
+  const dir = (await db.query(`SELECT id, login, role, name FROM users WHERE login='test_director'`)).rows[0];
+  ok('роли найдены (PM, BUH, DIRECTOR)', !!(pm && buh && dir),
+    [pm && pm.login, buh && buh.login, dir && dir.login].join(', '));
+  if (!pm || !buh || !dir) { await db.end(); process.exit(1); }
+
+  const call = async (user, method, url, body) => {
+    const r = await fetch(BASE + '/api' + url, {
+      method, headers: H(user), body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    let d = null; try { d = await r.json(); } catch (_) {}
+    return { st: r.status, d: d || {} };
+  };
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'v576followup-'));
+  const mkPdf = (name, text) => {
+    const p = path.join(tmp, name);
+    fs.writeFileSync(p, Buffer.from(`%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n% ${text}\n%%EOF`));
+    return p;
+  };
+  const pdf1 = mkPdf('inv1.pdf', 'first');
+  const pdf2 = mkPdf('inv2.pdf', 'second');
+
+  const stamp = Date.now();
+  const created = [];
+  const docs = [];
+  const mkInvoice = async (over = {}) => {
+    const up = await uploadFile(pm, pdf1, `schet-${stamp}-${created.length}.pdf`);
+    const r = await call(pm, 'POST', '/payment-invoices', {
+      amount: over.amount != null ? over.amount : 10000,
+      supplier_name: over.supplier_name || `ООО РОМАШКА ТЕСТ ${stamp}`,
+      counterparty_inn: over.counterparty_inn || '7701234567',
+      file_path: up.body.file_path, file_name: up.body.file_name || 'schet.pdf',
+      invoice_number: over.invoice_number || ('F-' + stamp + '-' + created.length),
+      invoice_date: '2026-12-18', basis_type: 'other',
+      spend_kind: 'other', comment_text: 'тест V576 follow-up',
+      ...over.extra,
+    });
+    if (!r.d.id) throw new Error('не создан счёт: ' + JSON.stringify(r.d));
+    created.push(r.d.id);
+    return r.d;
+  };
+  const getPay = async (id) => (await db.query('SELECT * FROM payment_invoices WHERE id=$1', [id])).rows[0];
+
+  // ── 1. Неоплаченный partial-счёт: is_partial=false, согласование и оплата ──
+  console.log('\n=== 1. НЕОПЛАЧЕННЫЙ СЧЁТ С ГРАФИКОМ: is_partial=false, можно согласовать/оплатить ===');
+  const invU = await mkInvoice({
+    supplier_name: `ООО ГРАФИК ${stamp}`, amount: 741150,
+    extra: {
+      payment_kind: 'partial',
+      payment_schedule: [
+        { pct: 50, amount: 370575, due_at: '2026-12-18' },
+        { pct: 50, amount: 370575, due_at: '2027-01-15' },
+      ],
+      line_items_json: [{ name: 'Питание', qty: 1, sum: 741150, unit: 'руб', unit_price: 741150 }],
+    },
+  });
+  let card = await call(pm, 'GET', `/payment-invoices/${invU.id}`);
+  ok('GET карточки: неоплаченный partial → is_partial=false, paid_parts=0, remain=741150',
+    card.st === 200 && card.d.is_partial === false && Number(card.d.paid_parts) === 0
+    && Number(card.d.remain_amount) === 741150,
+    `is_partial=${card.d.is_partial} paid_parts=${card.d.paid_parts} remain=${card.d.remain_amount}`);
+  // директор согласует неоплаченный partial-счёт (раньше UI считал его оплаченным)
+  let r = await call(pm, 'POST', '/payment-invoices/submit', { ids: [invU.id] });
+  ok('submit неоплаченного partial → awaiting_dir', r.st === 200 && (r.d.submitted || []).includes(invU.id),
+    `st=${r.st} submitted=${JSON.stringify(r.d.submitted)} skipped=${JSON.stringify(r.d.skipped)}`);
+  r = await call(dir, 'POST', `/approval/payment_invoices/${invU.id}/approve`, {});
+  let p = await getPay(invU.id);
+  ok('директор согласует неоплаченный partial → pending_payment',
+    r.st === 200 && p.status === 'pending_payment' && p.payment_status === 'pending_payment',
+    `st=${r.st} status=${p.status} pay=${p.payment_status}`);
+
+  // ── 2. Финальный платёж последней части через pay-bank ──
+  console.log('\n=== 2. ОПЛАТА ЧАСТЕЙ ЧЕРЕЗ pay-bank: первая → остаётся в очереди, вторая → paid ===');
+  // первая часть
+  r = await call(buh, 'POST', `/payment-invoices/${invU.id}/pay-bank`, {
+    part_no: 0, pp_number: 'PP-P1-' + stamp, pp_date: '2026-12-18', comment: 'первая часть',
+  });
+  p = await getPay(invU.id);
+  ok('первая часть → 200 partial, счёт остался pending_payment',
+    r.st === 200 && r.d.partial === true && p.status === 'pending_payment'
+    && p.payment_status === 'pending_payment' && Number(r.d.remain) === 370575,
+    `st=${r.st} partial=${r.d.partial} status=${p.status} remain=${r.d.remain}`);
+  // вторая (последняя) часть — именно этот путь раньше падал 409 not_in_payment_queue
+  r = await call(buh, 'POST', `/payment-invoices/${invU.id}/pay-bank`, {
+    part_no: 1, pp_number: 'PP-P2-' + stamp, pp_date: '2027-01-15', comment: 'вторая часть',
+  });
+  p = await getPay(invU.id);
+  const journal = (await db.query(
+    `SELECT part_no, amount, pp_number FROM payment_invoice_payments WHERE payment_invoice_id=$1 ORDER BY part_no`,
+    [invU.id])).rows;
+  ok('последняя часть через pay-bank → 200 status=paid (не 409)',
+    r.st === 200 && r.d.status === 'paid' && p.status === 'paid' && p.payment_status === 'paid',
+    `st=${r.st} code=${r.d.code || '—'} status=${p.status} pay=${p.payment_status}`);
+  ok('журнал: 2 платежа (части 0 и 1), сумма = 741150',
+    journal.length === 2 && journal.reduce((s, x) => s + Number(x.amount), 0) === 741150,
+    JSON.stringify(journal));
+  ok('последний ПП сохранён в счёте', String(p.pp_number || '') === 'PP-P2-' + stamp, String(p.pp_number));
+
+  // ── 3. Подмена in_place сохраняет позиции старого счёта ──
+  console.log('\n=== 3. ПОДМЕНА in_place: line_items_json не затирается пустым массивом ===');
+  const oldLines = [{ name: 'Позиция старая', qty: 2, sum: 10000, unit: 'шт', unit_price: 5000 }];
+  const invL = await mkInvoice({
+    supplier_name: `ООО ПОЗИЦИИ ${stamp}`, amount: 10000, counterparty_inn: '7709988776',
+    extra: { line_items_json: oldLines },
+  });
+  await db.query(`UPDATE payment_invoices SET status='pending_payment', payment_status='pending_payment', submitted_at=NOW() WHERE id=$1`, [invL.id]);
+  const upL = await uploadFile(pm, pdf2, 'substitute-no-lines.pdf');
+  // Новый файл — пустой PDF без позиций; fields без line_items → распознавание не даёт строк.
+  r = await call(pm, 'POST', `/payment-invoices/${invL.id}/substitute`, {
+    file_path: upL.body.file_path, file_name: 'substitute-no-lines.pdf',
+    fields: {
+      supplier_name: `ООО ПОЗИЦИИ ${stamp}`, counterparty_inn: '7709988776',
+      amount: 11000, invoice_number: 'SUB-LINES-' + stamp, invoice_date: '2026-12-18',
+    },
+  });
+  p = await getPay(invL.id);
+  const keptLines = Array.isArray(p.line_items_json) ? p.line_items_json : [];
+  ok('in_place без позиций в новом файле сохранил старые line_items_json (1 строка)',
+    r.st === 200 && r.d.mode === 'in_place' && keptLines.length === 1 && keptLines[0].name === 'Позиция старая',
+    `st=${r.st} mode=${r.d.mode} lines=${JSON.stringify(keptLines).slice(0, 120)}`);
+
+  // ── 4. sameCounterparty: конфликт supplier_id/ИНН → new_chain ──
+  console.log('\n=== 4. sameCounterparty: конфликт supplier_id/ИНН при одинаковом имени → new_chain ===');
+  const svc = require('../src/services/payment-invoice-initiator');
+  ok('конфликт supplier_id + одинаковое имя → false',
+    !svc.sameCounterparty(
+      { supplier_id: 1, supplier_name: 'ООО Ромашка' },
+      { supplier_id: 2, supplier_name: 'ООО Ромашка' }),
+    'sid conflict');
+  ok('конфликт ИНН + одинаковое имя → false',
+    !svc.sameCounterparty(
+      { counterparty_inn: '7701234567', supplier_name: 'ООО Ромашка' },
+      { counterparty_inn: '7707654321', supplier_name: 'ООО Ромашка' }),
+    'inn conflict');
+  // рантайм: подмена с другим supplier_id при том же имени уходит в new_chain
+  const invC = await mkInvoice({
+    supplier_name: `ООО КОНФЛИКТ ${stamp}`, amount: 10000, counterparty_inn: '7701234567',
+  });
+  await db.query(`UPDATE payment_invoices SET supplier_id=10, status='pending_payment', payment_status='pending_payment', submitted_at=NOW() WHERE id=$1`, [invC.id]);
+  const upC = await uploadFile(pm, pdf2, 'substitute-cp-conflict.pdf');
+  r = await call(pm, 'POST', `/payment-invoices/${invC.id}/substitute`, {
+    file_path: upC.body.file_path, file_name: 'substitute-cp-conflict.pdf',
+    fields: {
+      supplier_name: `ООО КОНФЛИКТ ${stamp}`, supplier_id: 11,
+      counterparty_inn: '7701234567', amount: 10000,
+    },
+  });
+  ok('подмена с другим supplier_id → needs_confirm new_chain (different_counterparty)',
+    r.st === 200 && r.d.needs_confirm === true && r.d.mode === 'new_chain' && r.d.reason === 'different_counterparty',
+    `st=${r.st} mode=${r.d.mode} reason=${r.d.reason}`);
+
+  // ── 5. Пауза: PATCH, recognize, doc-registry PUT, reminder-cron не обходят паузу ──
+  console.log('\n=== 5. ПАУЗА: PATCH / recognize / doc-registry PUT / reminder-cron → не обходят ===');
+  const invPz = await mkInvoice({
+    supplier_name: `ООО ПАУЗА-БАРЬЕР ${stamp}`, amount: 10000,
+    extra: { line_items_json: [{ name: 'Позиция', qty: 1, sum: 10000 }] },
+  });
+  await db.query(
+    `UPDATE payment_invoices SET status='awaiting_dir', pause_reason='стоп правок', paused_at=NOW(), paused_by=$2, submitted_at=NOW() WHERE id=$1`,
+    [invPz.id, pm.id]);
+  r = await call(pm, 'PATCH', `/payment-invoices/${invPz.id}`, { line_items_json: [{ name: 'Хак', qty: 1, sum: 10000 }] });
+  ok('PATCH на паузе → 409 invoice_paused', r.st === 409 && r.d.code === 'invoice_paused', `st=${r.st} ${r.d.code}`);
+  r = await call(pm, 'POST', `/payment-invoices/${invPz.id}/recognize`, {});
+  ok('POST /recognize на паузе → 409 invoice_paused', r.st === 409 && r.d.code === 'invoice_paused', `st=${r.st} ${r.d.code}`);
+  const docPz = (await db.query(
+    `INSERT INTO doc_registry (dir, package_type, ops_status, pay_status, counterparty_name, amount_gross,
+       amount_net, vat_amount, vat_rate, has_vat, spend_kind, payment_invoice_id, payment_due_at, doc_owner_id, created_by, updated_by)
+     VALUES ('in','invoice','wait_pay','wait',$1,10000,10000,0,0,false,'other',$2,CURRENT_DATE,$3,$3,$3) RETURNING id`,
+    [`ООО ПАУЗА-БАРЬЕР ${stamp}`, invPz.id, pm.id])).rows[0];
+  docs.push(docPz.id);
+  await db.query(`UPDATE payment_invoices SET doc_registry_id=$2 WHERE id=$1`, [invPz.id, docPz.id]);
+  r = await call(pm, 'PUT', `/doc-registry/${docPz.id}`, { counterparty_name: 'Хак' });
+  ok('PUT doc-registry связанного счёта на паузе → 409 invoice_paused',
+    r.st === 409 && r.d.code === 'invoice_paused', `st=${r.st} ${r.d.code}`);
+  // reminder-cron: напоминание «скоро к оплате» по документу на паузе не отправляется
+  const rem = require('../src/services/reminder-cron');
+  try {
+    await rem.processDocRegistry(db, { info: () => {}, warn: () => {}, error: () => {} });
+    const remRows = (await db.query(
+      `SELECT count(*)::int AS n FROM notifications
+        WHERE entity_type='doc_registry' AND entity_id=$1 AND kind IN ('doc_pay_soon','doc_pay_overdue')`,
+      [docPz.id])).rows[0];
+    ok('reminder-cron не шлёт doc_pay_soon/overdue по счёту на паузе', remRows.n === 0, `n=${remRows.n}`);
+  } catch (e) {
+    ok('reminder-cron не шлёт doc_pay_soon/overdue по счёту на паузе', false, e.message);
+  }
+
+  // ── Чистка ──
+  try {
+    for (const id of created) {
+      await db.query('DELETE FROM payment_invoice_payments WHERE payment_invoice_id=$1', [id]);
+      await db.query('DELETE FROM approval_escalation WHERE payment_invoice_id=$1', [id]);
+      await db.query('DELETE FROM payment_mail_tokens WHERE payment_id=$1', [id]);
+      await db.query('DELETE FROM doc_reminder_log WHERE invoice_id=$1', [id]);
+      await db.query('DELETE FROM doc_registry WHERE payment_invoice_id=$1', [id]).catch(() => {});
+    }
+    await db.query('DELETE FROM payment_invoices WHERE id = ANY($1::int[])', [created]);
+    for (const d of docs) {
+      await db.query('DELETE FROM notifications WHERE entity_type=$1 AND entity_id=$2', ['doc_registry', d]).catch(() => {});
+      await db.query('DELETE FROM doc_registry WHERE id=$1', [d]).catch(() => {});
+    }
+  } catch (e) { console.log('  cleanup warn:', e.message); }
+  fs.rmSync(tmp, { recursive: true, force: true });
+
+  await db.end();
+  console.log(`\n────────────────────────────\nИТОГ V576 follow-up: PASS ${pass} / FAIL ${fail}`);
+  process.exit(fail ? 1 : 0);
+})().catch(async (e) => {
+  console.error('ERR', e && e.stack ? e.stack : e);
+  process.exit(1);
+});

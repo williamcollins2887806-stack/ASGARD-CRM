@@ -344,11 +344,15 @@ export default function MyRequests() {
                 ? 'Причина не указана — возврат сделала бухгалтерия без комментария'
                 : item.returned_by === 'dir'
                   ? 'Причина не указана — возврат сделал директор без комментария'
-                  : 'Возвращён без указания причины и автора — уточните у бухгалтерии'));
+                  : item.returned_by === 'initiator'
+                    ? 'Причина не указана — счёт возвращён инициатором'
+                    : 'Возвращён без указания причины и автора — уточните у бухгалтерии'));
           if (!raw) return null;
           const first = String(raw).split('\n').map((s) => s.trim()).filter(Boolean)[0] || '';
           const cut = first.length > 110 ? first.slice(0, 107) + '…' : first;
-          const who = item.returned_by === 'buh' ? 'Бухгалтерия' : (item.returned_by === 'dir' ? 'Директор' : 'Система');
+          const who = item.returned_by === 'buh' ? 'Бухгалтерия'
+            : (item.returned_by === 'dir' ? 'Директор'
+              : (item.returned_by === 'initiator' ? 'Инициатор' : 'Система'));
           return (
             <div className="flex items-start gap-1.5 mt-2" style={{ paddingTop: 8, borderTop: '0.5px solid var(--border-norse)' }}>
               <span className="text-[10px] font-semibold flex-shrink-0" style={{ color: 'var(--red)' }}>

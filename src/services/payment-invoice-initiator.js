@@ -69,11 +69,11 @@ function normSupplierName(name) {
 
 function sameCounterparty(oldPay, newFields) {
   const oldSid = oldPay.supplier_id != null ? Number(oldPay.supplier_id) : null;
-  const newSid = newFields.supplier_id != null ? Number(newFields.supplier_id) : null;
-  if (oldSid && newSid && oldSid === newSid) return true;
+  const newSid = newFields.supplier_id != null && newFields.supplier_id !== '' ? Number(newFields.supplier_id) : null;
+  if (oldSid && newSid) return oldSid === newSid;
   const oldInn = String(oldPay.counterparty_inn || '').replace(/\D/g, '');
   const newInn = String(newFields.counterparty_inn || newFields.inn || '').replace(/\D/g, '');
-  if (oldInn && newInn && oldInn.length >= 10 && oldInn === newInn) return true;
+  if (oldInn.length >= 10 && newInn.length >= 10) return oldInn === newInn;
   const a = normSupplierName(oldPay.supplier_name);
   const b = normSupplierName(newFields.supplier_name || newFields.counterparty_name);
   return !!(a && b && a === b);
@@ -356,7 +356,8 @@ async function extractInvoiceFields(db, { filePath, fileName, createdBy }) {
       vat_amount: parsed.vat_amount != null ? parsed.vat_amount : null,
       vat_rate: parsed.vat_rate != null ? parsed.vat_rate : null,
       contract_basis_number: (parsed.contract_basis && parsed.contract_basis.number) || null,
-      line_items: Array.isArray(parsed.line_items) ? parsed.line_items : [],
+      line_items: Array.isArray(parsed.lines) ? parsed.lines
+        : (Array.isArray(parsed.line_items) ? parsed.line_items : []),
     },
   };
 }
@@ -432,6 +433,30 @@ async function substituteInvoice(db, {
   const within = amountWithin15(pay.amount, merged.amount);
   const mode = (sameCp && within) ? 'in_place' : 'new_chain';
 
+  /* V576: график частей при подмене in_place. Если сумма счёта поменялась,
+     старый график перестаёт сходиться с итогом (checkParts вернёт
+     parts_sum_mismatch на оплате). Пересобираем части пропорционально,
+     сохраняя проценты и сроки; последняя часть забирает остаток до копейки. */
+  let nextSchedule = null;
+  if (mode === 'in_place' && String(pay.payment_kind || '') === 'partial') {
+    const partsSvc = require('./payment-parts');
+    const oldStages = partsSvc.parseSchedule(pay.payment_schedule);
+    if (oldStages.length) {
+      const oldTotal = Number(pay.amount) || 0;
+      const newTotal = Number(merged.amount) || 0;
+      if (Math.abs(oldTotal - newTotal) > 0.009) {
+        const byPct = oldStages.map((s) => {
+          const pct = s.pct != null ? s.pct
+            : (oldTotal > 0 ? Math.round((Number(s.amount) / oldTotal) * 10000) / 100 : null);
+          return { ...s, pct, amount: null };
+        });
+        const scaled = partsSvc.resolveAmounts(byPct, newTotal);
+        const probe = partsSvc.checkParts({ amount: newTotal, payment_kind: 'partial', payment_schedule: scaled });
+        if (probe.ok) nextSchedule = scaled;
+      }
+    }
+  }
+
   if (mode === 'new_chain' && !confirmNewChain) {
     return {
       needs_confirm: true,
@@ -451,106 +476,139 @@ async function substituteInvoice(db, {
 
   if (mode === 'in_place') {
     const oldFile = pay.file_path;
-    const linesJson = Array.isArray(merged.line_items)
-      ? JSON.stringify(merged.line_items) : (pay.line_items_json || null);
-    const upd = await db.query(
-      `UPDATE payment_invoices SET
-          file_path=$2, file_name=$3,
-          amount=$4::numeric,
-          amount_net=COALESCE($5::numeric, amount_net),
-          vat_amount=COALESCE($6::numeric, vat_amount),
-          vat_rate=COALESCE($7::numeric, vat_rate),
-          invoice_number=COALESCE(NULLIF($8,''), invoice_number),
-          invoice_date=COALESCE($9::date, invoice_date),
-          due_date=COALESCE($10::date, due_date),
-          supplier_name=COALESCE(NULLIF($11,''), supplier_name),
-          supplier_id=COALESCE($12::int, supplier_id),
-          counterparty_inn=COALESCE(NULLIF($13,''), counterparty_inn),
-          line_items_json=COALESCE($14::jsonb, line_items_json),
-          contract_basis_number=COALESCE(NULLIF($15,''), contract_basis_number),
-          work_hint=COALESCE(NULLIF($16,''), work_hint),
-          work_id=COALESCE($17::int, work_id),
-          spend_kind=COALESCE(NULLIF($18,''), spend_kind),
-          dept_code=COALESCE(NULLIF($19,''), dept_code),
-          payment_kind=COALESCE(NULLIF($20,''), payment_kind),
-          comment_text=COALESCE(NULLIF($21,''), comment_text),
-          approval_deadline=COALESCE($22::date, approval_deadline),
-          updated_at=NOW()
-        WHERE id=$1 AND status='pending_payment'
-          ${SQL_NO_MONEY}
-          AND COALESCE(pause_reason,'') = ''
-        RETURNING *`,
-      [
-        pay.id,
-        filePath,
-        fileName || null,
-        Number(merged.amount),
-        merged.amount_net != null ? Number(merged.amount_net) : null,
-        merged.vat_amount != null ? Number(merged.vat_amount) : null,
-        merged.vat_rate != null ? Number(merged.vat_rate) : null,
-        merged.invoice_number || '',
-        merged.invoice_date || null,
-        merged.due_date || null,
-        merged.supplier_name || '',
-        merged.supplier_id || null,
-        merged.counterparty_inn || '',
-        linesJson,
-        merged.contract_basis_number || '',
-        merged.work_hint || '',
-        merged.work_id || null,
-        merged.spend_kind || '',
-        merged.dept_code || '',
-        merged.payment_kind || '',
-        merged.comment_text || '',
-        merged.approval_deadline || null,
-      ]
-    );
-    if (!upd.rowCount) {
-      const e = new Error('Не удалось подменить счёт — статус изменился или появились платежи');
-      e.statusCode = 409; e.code = 'substitute_conflict'; throw e;
-    }
-    const fresh = upd.rows[0];
-    // Явный UPDATE реестра: applyInvoiceFields не перезапишет ненулевую сумму.
-    // Плюс скан в реестре должен указывать на НОВЫЙ файл (иначе карточка
-    // реестра открывает старый счёт, а in_place его уже удалил с диска).
-    if (fresh.doc_registry_id) {
-      await db.query(
-        `UPDATE doc_registry SET
-            amount_gross=COALESCE($2::numeric, amount_gross),
-            amount_net=COALESCE($3::numeric, amount_net),
-            vat_amount=COALESCE($4::numeric, vat_amount),
-            vat_rate=COALESCE($5::numeric, vat_rate),
-            counterparty_name=COALESCE(NULLIF($6,''), counterparty_name),
-            counterparty_inn=COALESCE(NULLIF($7,''), counterparty_inn),
-            supplier_id=COALESCE($8::int, supplier_id),
-            invoice_number=COALESCE(NULLIF($9,''), invoice_number),
-            invoice_date=COALESCE($10::date, invoice_date),
-            payment_due_at=COALESCE($11::date, payment_due_at),
-            original_path_url=COALESCE(NULLIF($12,''), original_path_url),
-            attachments=CASE
-              WHEN $12::text IS NULL OR $12::text = '' THEN attachments
-              ELSE COALESCE($13::jsonb, '[]'::jsonb)
-            END,
+    /* V576 (верификатор 18.12.2026): не затирать позиции пустым массивом.
+       Распознавание нового файла может не дать строк — тогда сохраняем
+       line_items_json старого счёта. */
+    const linesJson = Array.isArray(merged.line_items) && merged.line_items.length
+      ? JSON.stringify(merged.line_items)
+      : (pay.line_items_json
+        ? (typeof pay.line_items_json === 'string' ? pay.line_items_json : JSON.stringify(pay.line_items_json))
+        : null);
+    /* V576: счёт и его карточка реестра обновляются одной транзакцией.
+       Раньше UPDATE реестра глотал ошибку (.catch), а старый файл удалялся
+       даже при неудаче — карточка могла ссылаться на удалённый скан. */
+    const client = typeof db.connect === 'function' ? await db.connect() : db;
+    const ownTx = client !== db;
+    if (ownTx) await client.query('BEGIN');
+    let fresh;
+    try {
+      const upd = await client.query(
+        `UPDATE payment_invoices SET
+            file_path=$2, file_name=$3,
+            amount=$4::numeric,
+            amount_net=COALESCE($5::numeric, amount_net),
+            vat_amount=COALESCE($6::numeric, vat_amount),
+            vat_rate=COALESCE($7::numeric, vat_rate),
+            invoice_number=COALESCE(NULLIF($8,''), invoice_number),
+            invoice_date=COALESCE($9::date, invoice_date),
+            due_date=COALESCE($10::date, due_date),
+            supplier_name=COALESCE(NULLIF($11,''), supplier_name),
+            supplier_id=COALESCE($12::int, supplier_id),
+            counterparty_inn=COALESCE(NULLIF($13,''), counterparty_inn),
+            line_items_json=COALESCE($14::jsonb, line_items_json),
+            payment_schedule=COALESCE($23::jsonb, payment_schedule),
+            contract_basis_number=COALESCE(NULLIF($15,''), contract_basis_number),
+            work_hint=COALESCE(NULLIF($16,''), work_hint),
+            work_id=COALESCE($17::int, work_id),
+            spend_kind=COALESCE(NULLIF($18,''), spend_kind),
+            dept_code=COALESCE(NULLIF($19,''), dept_code),
+            payment_kind=COALESCE(NULLIF($20,''), payment_kind),
+            comment_text=COALESCE(NULLIF($21,''), comment_text),
+            approval_deadline=COALESCE($22::date, approval_deadline),
             updated_at=NOW()
-          WHERE id=$1 AND deleted_at IS NULL`,
+          WHERE id=$1 AND status='pending_payment'
+            ${SQL_NO_MONEY}
+            AND COALESCE(pause_reason,'') = ''
+          RETURNING *`,
         [
-          fresh.doc_registry_id,
-          fresh.amount,
-          fresh.amount_net,
-          fresh.vat_amount,
-          fresh.vat_rate,
-          fresh.supplier_name || '',
-          fresh.counterparty_inn || '',
-          fresh.supplier_id || null,
-          fresh.invoice_number || '',
-          fresh.invoice_date || null,
-          fresh.due_date || null,
-          fresh.file_path || '',
-          fresh.file_path
-            ? JSON.stringify([{ url: fresh.file_path, name: fresh.file_name || null, source: 'payment_invoice' }])
-            : null,
+          pay.id,
+          filePath,
+          fileName || null,
+          Number(merged.amount),
+          merged.amount_net != null ? Number(merged.amount_net) : null,
+          merged.vat_amount != null ? Number(merged.vat_amount) : null,
+          merged.vat_rate != null ? Number(merged.vat_rate) : null,
+          merged.invoice_number || '',
+          merged.invoice_date || null,
+          merged.due_date || null,
+          merged.supplier_name || '',
+          merged.supplier_id || null,
+          merged.counterparty_inn || '',
+          linesJson,
+          merged.contract_basis_number || '',
+          merged.work_hint || '',
+          merged.work_id || null,
+          merged.spend_kind || '',
+          merged.dept_code || '',
+          merged.payment_kind || '',
+          merged.comment_text || '',
+          merged.approval_deadline || null,
+          nextSchedule ? JSON.stringify(nextSchedule) : null,
         ]
-      ).catch(() => {});
+      );
+      if (!upd.rowCount) {
+        if (ownTx) await client.query('ROLLBACK').catch(() => {});
+        const e = new Error('Не удалось подменить счёт — статус изменился или появились платежи');
+        e.statusCode = 409; e.code = 'substitute_conflict'; throw e;
+      }
+      fresh = upd.rows[0];
+      // Явный UPDATE реестра: applyInvoiceFields не перезапишет ненулевую сумму.
+      // Плюс скан в реестре должен указывать на НОВЫЙ файл (иначе карточка
+      // реестра открывает старый счёт, а in_place его уже удалил с диска).
+      if (fresh.doc_registry_id) {
+        try {
+          await client.query(
+            `UPDATE doc_registry SET
+                amount_gross=COALESCE($2::numeric, amount_gross),
+                amount_net=COALESCE($3::numeric, amount_net),
+                vat_amount=COALESCE($4::numeric, vat_amount),
+                vat_rate=COALESCE($5::numeric, vat_rate),
+                counterparty_name=COALESCE(NULLIF($6,''), counterparty_name),
+                counterparty_inn=COALESCE(NULLIF($7,''), counterparty_inn),
+                supplier_id=COALESCE($8::int, supplier_id),
+                invoice_number=COALESCE(NULLIF($9,''), invoice_number),
+                invoice_date=COALESCE($10::date, invoice_date),
+                payment_due_at=COALESCE($11::date, payment_due_at),
+                original_path_url=COALESCE(NULLIF($12,''), original_path_url),
+                attachments=CASE
+                  WHEN $12::text IS NULL OR $12::text = '' THEN attachments
+                  ELSE COALESCE($13::jsonb, '[]'::jsonb)
+                END,
+                updated_at=NOW()
+              WHERE id=$1 AND deleted_at IS NULL`,
+            [
+              fresh.doc_registry_id,
+              fresh.amount,
+              fresh.amount_net,
+              fresh.vat_amount,
+              fresh.vat_rate,
+              fresh.supplier_name || '',
+              fresh.counterparty_inn || '',
+              fresh.supplier_id || null,
+              fresh.invoice_number || '',
+              fresh.invoice_date || null,
+              fresh.due_date || null,
+              fresh.file_path || '',
+              fresh.file_path
+                ? JSON.stringify([{ url: fresh.file_path, name: fresh.file_name || null, source: 'payment_invoice' }])
+                : null,
+            ]
+          );
+        } catch (e) {
+          // Без обновлённой карточки реестра подмена неполная: откатываем
+          // строку счёта, чтобы не удалить старый файл и не оставить расхождение.
+          if (ownTx) await client.query('ROLLBACK').catch(() => {});
+          const err = new Error('Не удалось обновить карточку реестра при подмене счёта');
+          err.statusCode = 500; err.code = 'substitute_registry_sync_failed'; throw err;
+        }
+      }
+      if (ownTx) await client.query('COMMIT');
+    } catch (e) {
+      if (ownTx) await client.query('ROLLBACK').catch(() => {});
+      if (!e.statusCode) { e.statusCode = 500; }
+      throw e;
+    } finally {
+      if (ownTx && typeof client.release === 'function') client.release();
     }
     try {
       const itemsCheck = require('./invoice-items-check');
@@ -579,103 +637,121 @@ async function substituteInvoice(db, {
   }
 
   // new_chain
-  const linesJson = Array.isArray(merged.line_items)
-    ? JSON.stringify(merged.line_items) : '[]';
-  const ins = await db.query(
-    `INSERT INTO payment_invoices(
-       status, submitted_at, payment_status, doc_registry_id,
-       supplier_name, supplier_id, amount, amount_net, vat_amount, vat_rate,
-       due_date, file_path, file_name, invoice_number, invoice_date,
-       counterparty_inn, line_items_json, contract_basis_number,
-       work_id, work_hint, spend_kind, dept_code, payment_kind,
-       comment_text, initiator_note, receive_channel,
-       basis_type, basis_text, contract_id, contract_missing,
-       pay_timing, requires_payment, created_by,
-       purpose_customer, purpose_asgard, purpose_consumables,
-       counterparty_email, counterparty_phone, initiator_obs_wanted,
-       approval_deadline, is_urgent, initiator_intent,
-       replaces_invoice_id
-     ) VALUES(
-       'awaiting_dir', NOW(), NULL, NULL,
-       $1, $2, $3, $4, $5, $6,
-       $7, $8, $9, $10, $11,
-       $12, $13::jsonb, $14,
-       $15, $16, $17, $18, $19,
-       $20, $21, $22,
-       $23, $24, $25, $26,
-       $27, true, $28,
-       $29, $30, $31,
-       $32, $33, $34,
-       $35, $36, $37,
-       $38
-     ) RETURNING *`,
-    [
-      merged.supplier_name || pay.supplier_name,
-      merged.supplier_id || pay.supplier_id || null,
-      Number(merged.amount),
-      merged.amount_net != null ? Number(merged.amount_net) : null,
-      merged.vat_amount != null ? Number(merged.vat_amount) : null,
-      merged.vat_rate != null ? Number(merged.vat_rate) : null,
-      merged.due_date || pay.due_date || null,
-      filePath,
-      fileName || null,
-      merged.invoice_number || null,
-      merged.invoice_date || null,
-      merged.counterparty_inn || pay.counterparty_inn || null,
-      linesJson,
-      merged.contract_basis_number || pay.contract_basis_number || null,
-      merged.work_id || pay.work_id || null,
-      merged.work_hint || pay.work_hint || null,
-      merged.spend_kind || pay.spend_kind || null,
-      merged.dept_code || pay.dept_code || null,
-      merged.payment_kind || pay.payment_kind || null,
-      merged.comment_text || pay.comment_text || null,
-      pay.initiator_note || null,
-      pay.receive_channel || null,
-      pay.basis_type || null,
-      pay.basis_text || null,
-      pay.contract_id || null,
-      pay.contract_missing || false,
-      pay.pay_timing || 'immediate',
-      pay.created_by,
-      pay.purpose_customer === true,
-      pay.purpose_asgard === true,
-      pay.purpose_consumables === true,
-      pay.counterparty_email || null,
-      pay.counterparty_phone || null,
-      pay.initiator_obs_wanted === true,
-      merged.approval_deadline || pay.approval_deadline || null,
-      merged.is_urgent === true || pay.is_urgent === true,
-      (merged.is_urgent === true || pay.is_urgent === true) ? 'urgent' : (pay.initiator_intent || null),
-      pay.id,
-    ]
-  );
-  const neu = ins.rows[0];
+  const linesJson = Array.isArray(merged.line_items) && merged.line_items.length
+    ? JSON.stringify(merged.line_items)
+    : (pay.line_items_json
+      ? (typeof pay.line_items_json === 'string' ? pay.line_items_json : JSON.stringify(pay.line_items_json))
+      : '[]');
+  /* V576: new_chain — одной транзакцией. Раньше INSERT новой заявки и
+     архивация старой шли отдельно, а письмо директору уходило ДО архивации:
+     при откате новой строки ссылка в письме вела на удалённую заявку. */
+  const client = typeof db.connect === 'function' ? await db.connect() : db;
+  const ownTx = client !== db;
+  if (ownTx) await client.query('BEGIN');
+  let neu;
+  try {
+    const ins = await client.query(
+      `INSERT INTO payment_invoices(
+         status, submitted_at, payment_status, doc_registry_id,
+         supplier_name, supplier_id, amount, amount_net, vat_amount, vat_rate,
+         due_date, file_path, file_name, invoice_number, invoice_date,
+         counterparty_inn, line_items_json, contract_basis_number,
+         work_id, work_hint, spend_kind, dept_code, payment_kind,
+         comment_text, initiator_note, receive_channel,
+         basis_type, basis_text, contract_id, contract_missing,
+         pay_timing, requires_payment, created_by,
+         purpose_customer, purpose_asgard, purpose_consumables,
+         counterparty_email, counterparty_phone, initiator_obs_wanted,
+         approval_deadline, is_urgent, initiator_intent,
+         replaces_invoice_id
+       ) VALUES(
+         'awaiting_dir', NOW(), NULL, NULL,
+         $1, $2, $3, $4, $5, $6,
+         $7, $8, $9, $10, $11,
+         $12, $13::jsonb, $14,
+         $15, $16, $17, $18, $19,
+         $20, $21, $22,
+         $23, $24, $25, $26,
+         $27, true, $28,
+         $29, $30, $31,
+         $32, $33, $34,
+         $35, $36, $37,
+         $38
+       ) RETURNING *`,
+      [
+        merged.supplier_name || pay.supplier_name,
+        merged.supplier_id || pay.supplier_id || null,
+        Number(merged.amount),
+        merged.amount_net != null ? Number(merged.amount_net) : null,
+        merged.vat_amount != null ? Number(merged.vat_amount) : null,
+        merged.vat_rate != null ? Number(merged.vat_rate) : null,
+        merged.due_date || pay.due_date || null,
+        filePath,
+        fileName || null,
+        merged.invoice_number || null,
+        merged.invoice_date || null,
+        merged.counterparty_inn || pay.counterparty_inn || null,
+        linesJson,
+        merged.contract_basis_number || pay.contract_basis_number || null,
+        merged.work_id || pay.work_id || null,
+        merged.work_hint || pay.work_hint || null,
+        merged.spend_kind || pay.spend_kind || null,
+        merged.dept_code || pay.dept_code || null,
+        merged.payment_kind || pay.payment_kind || null,
+        merged.comment_text || pay.comment_text || null,
+        pay.initiator_note || null,
+        pay.receive_channel || null,
+        pay.basis_type || null,
+        pay.basis_text || null,
+        pay.contract_id || null,
+        pay.contract_missing || false,
+        pay.pay_timing || 'immediate',
+        pay.created_by,
+        pay.purpose_customer === true,
+        pay.purpose_asgard === true,
+        pay.purpose_consumables === true,
+        pay.counterparty_email || null,
+        pay.counterparty_phone || null,
+        pay.initiator_obs_wanted === true,
+        merged.approval_deadline || pay.approval_deadline || null,
+        merged.is_urgent === true || pay.is_urgent === true,
+        (merged.is_urgent === true || pay.is_urgent === true) ? 'urgent' : (pay.initiator_intent || null),
+        pay.id,
+      ]
+    );
+    neu = ins.rows[0];
+    const arch = await client.query(
+      `UPDATE payment_invoices
+          SET status='archived', archived_at=NOW(),
+              replaced_by_invoice_id=$2,
+              payment_status=NULL,
+              pause_reason=NULL, paused_at=NULL, paused_by=NULL,
+              updated_at=NOW()
+        WHERE id=$1 AND status='pending_payment'
+          ${SQL_NO_MONEY}
+        RETURNING id`,
+      [pay.id, neu.id]
+    );
+    if (!arch.rowCount) {
+      if (ownTx) await client.query('ROLLBACK').catch(() => {});
+      const e = new Error('Не удалось заменить счёт — статус изменился или появились платежи');
+      e.statusCode = 409; e.code = 'substitute_conflict'; throw e;
+    }
+    if (ownTx) await client.query('COMMIT');
+  } catch (e) {
+    if (ownTx) await client.query('ROLLBACK').catch(() => {});
+    if (!e.statusCode) e.statusCode = 500;
+    throw e;
+  } finally {
+    if (ownTx && typeof client.release === 'function') client.release();
+  }
   try { await stampExpiry(db, neu.id); } catch (_) { /* TTL не блокер */ }
   // Директорам — письмо, как при обычной подаче (новая заявка в очереди).
+  // Только после успешного COMMIT: ссылка в письме всегда ведёт на живую строку.
   try {
     const mail = require('./payment-mail');
     if (typeof mail.sendDirectorMail === 'function') await mail.sendDirectorMail(db, neu.id);
   } catch (_) { /* письмо не блокер */ }
-
-  const arch = await db.query(
-    `UPDATE payment_invoices
-        SET status='archived', archived_at=NOW(),
-            replaced_by_invoice_id=$2,
-            payment_status=NULL,
-            pause_reason=NULL, paused_at=NULL, paused_by=NULL,
-            updated_at=NOW()
-      WHERE id=$1 AND status='pending_payment'
-        ${SQL_NO_MONEY}
-      RETURNING id`,
-    [pay.id, neu.id]
-  );
-  if (!arch.rowCount) {
-    // откат новой строки, если старую не удалось архивировать
-    await db.query(`DELETE FROM payment_invoices WHERE id=$1`, [neu.id]).catch(() => {});
-    const e = new Error('Не удалось заменить счёт — статус изменился или появились платежи');
-    e.statusCode = 409; e.code = 'substitute_conflict'; throw e;
-  }
 
   await auditInvoice(db, pay, user.id, 'invoice_replaced', {
     old_invoice_id: pay.id,
