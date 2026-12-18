@@ -9,6 +9,8 @@ import { PullToRefresh } from '@/components/shared/PullToRefresh';
 import { Mail, Search, Plus, ChevronRight, X, ExternalLink } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
 import AsgardSelect from '@/components/ui/AsgardSelect';
+import { PrintButton } from '@/components/shared/PrintButton';
+import { fileDownloadUrl } from '@/lib/fileDownload';
 
 const FILTERS = [
   { id: 'all', label: 'Все' },
@@ -111,7 +113,17 @@ function DetailSheet({ doc, onClose }) {
     <BottomSheet open={!!doc} onClose={onClose} title={doc.title || `Документ #${doc.id}`}>
       <div className="flex flex-col gap-3 pb-4">
         {fields.map((f, i) => (<FieldRow key={i} {...f} />))}
-        {doc.file_url && <a href={doc.file_url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 py-3 rounded-xl font-semibold text-[14px] spring-tap mt-1 c-blue bg-elevated"><ExternalLink size={16} /> Скачать документ</a>}
+        {doc.file_path && (
+          <>
+            <a href={fileDownloadUrl(doc.file_path)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 py-3 rounded-xl font-semibold text-[14px] spring-tap mt-1 c-blue bg-elevated"><ExternalLink size={16} /> Скачать документ</a>
+            <PrintButton
+              url={doc.file_path}
+              fileName={String(doc.file_path).split('/').pop() || doc.doc_title || doc.subject || 'Документ'}
+              title={doc.doc_title || doc.subject || 'Документ'}
+              label="Распечатать документ"
+            />
+          </>
+        )}
       </div>
     </BottomSheet>
   );

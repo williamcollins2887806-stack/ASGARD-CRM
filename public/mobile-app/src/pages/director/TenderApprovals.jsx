@@ -19,6 +19,7 @@ import {
   loadAnalysisChecklist,
 } from '@/api/tendersRegistry';
 import { fileDownloadUrl, downloadProtected } from '@/lib/fileDownload';
+import { PrintButton } from '@/components/shared/PrintButton';
 
 const DIRECTOR_ROLES = ['DIRECTOR_GEN', 'DIRECTOR_COMM', 'DIRECTOR_DEV', 'ADMIN'];
 const TABS = [
@@ -120,7 +121,7 @@ function DocRow({ label, file, onPreview, onDownload }) {
             <Eye size={16} />
           </button>
         )}
-        {(file.download_url || file.file_url) && (
+        {(file.download_url || file.file_url || file.filename) && (
           <button
             type="button"
             className="btn-icon spring-tap"
@@ -129,6 +130,15 @@ function DocRow({ label, file, onPreview, onDownload }) {
           >
             <Download size={16} />
           </button>
+        )}
+        {(file.download_url || file.file_url || file.filename) && (
+          <PrintButton
+            variant="icon"
+            label={`Распечатать: ${label}`}
+            url={file.download_url || file.file_url || `/api/files/download/${encodeURIComponent(file.filename)}`}
+            fileName={file.original_name || file.filename || `${label}.pdf`}
+            title={`${label}: ${file.original_name || file.filename || ''}`}
+          />
         )}
       </div>
     </div>

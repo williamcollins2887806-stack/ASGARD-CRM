@@ -2,7 +2,7 @@
 // Shell caching + Push Notifications + Offline Support + Background Sync
 // Session 15: PWA + Push Actions + Badge + Offline
 
-const SHELL_VERSION = '20.28.1113';
+const SHELL_VERSION = '20.28.1124';
 const CACHE_NAME = `asgard-crm-shell-${SHELL_VERSION}`;
 // API-кэш ПРИВЯЗАН к версии. Раньше было фиксированное имя
 // `asgard-crm-api-v2`, и это давало вечный кэш: имя не менялось между
@@ -336,8 +336,9 @@ async function offlinePageOrHtml(request) {
  * Картинки неизменяемы — их держим до смены версии.
  */
 async function oilGameResponse(request, url) {
-  // +oil4: сброс кэша после фикса карты, ярлов и восстановления прогресса
-  var OIL_CACHE = 'asgard-oil-' + SHELL_VERSION + '-oil4';
+  // +oil5: сброс кэша после фикса «Промысел не загрузился» (Google Fonts /
+  // capture-error на телефоне перекрывал уже запущенную игру).
+  var OIL_CACHE = 'asgard-oil-' + SHELL_VERSION + '-oil5';
   var cache = await caches.open(OIL_CACHE);
 
   // навигация: СЕТЬ В ПРИОРИТЕТЕ. Раньше здесь был cache-first, и однажды

@@ -420,6 +420,8 @@ async function routes(fastify) {
                 метка «Срочный счёт». Директор видит сначала дату согласования,
                 потом срок оплаты; срочные — первыми. */
              pi.approval_deadline, pi.is_urgent,
+             /* V573: пауза инициатора — директор видит плашку и не согласует. */
+             pi.pause_reason, pi.paused_at, pi.paused_by,
              /* D-561: срок может жить в реестре документов (payment_due_at),
                 в заявке он тогда NULL. Без COALESCE директор видел «срок не указан»
                 у счёта со сроком 22.01.2027 (жалоба заказчика 01.12.2026). */
@@ -512,6 +514,11 @@ async function routes(fastify) {
       due_date: r.due_date_eff,
       approval_deadline: r.approval_deadline || null,
       is_urgent: r.is_urgent === true || r.initiator_intent === 'urgent',
+      pause_reason: r.pause_reason || null,
+      paused_at: r.paused_at || null,
+      is_paused: !!(r.pause_reason && String(r.pause_reason).trim()),
+      pause_label: (r.pause_reason && String(r.pause_reason).trim())
+        ? ('На паузе: ' + String(r.pause_reason).trim()) : null,
       approval_expires_at: r.approval_expires_at,
       supplier_inn: r.supplier_inn,
       initiator_name: r.initiator_name,

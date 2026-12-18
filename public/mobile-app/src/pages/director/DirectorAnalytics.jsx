@@ -8,6 +8,7 @@ import { PageShell } from '@/components/layout/PageShell';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { SkeletonList } from '@/components/shared/SkeletonKit';
 import { PullToRefresh } from '@/components/shared/PullToRefresh';
+import { PrintButton } from '@/components/shared/PrintButton';
 import {
   Activity, ChevronLeft, ChevronRight, FileText, Search, X,
 } from 'lucide-react';
@@ -1200,20 +1201,37 @@ function DocList({ docs }) {
         {docs.map((d) => {
           const name = d.original_name || d.file_name || d.name || 'файл';
           const ext = (d.ext || name.split('.').pop() || 'file').toString().slice(0, 4).toLowerCase();
+          const dlUrl = `/api/files/download/${encodeURIComponent(d.file_name || d.name || '')}`;
           return (
-            <button
-              type="button"
+            <div
               key={d.id || name}
-              className="jp-doc-row spring-tap"
-              onClick={() => openDoc(d)}
+              className="jp-doc-row"
+              style={{ display: 'flex', alignItems: 'center', gap: 4 }}
             >
-              <span className="jp-doc-ext">{ext}</span>
-              <FileText size={14} style={{ color: 'var(--gold)', flexShrink: 0 }} />
-              <span className="truncate" style={{ flex: 1 }}>{name}</span>
-              {d.created_at ? (
-                <span className="c-tertiary" style={{ fontSize: 11 }}>{formatDate(d.created_at)}</span>
+              <button
+                type="button"
+                className="spring-tap"
+                onClick={() => openDoc(d)}
+                style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0, background: 'transparent', border: 0, textAlign: 'left', color: 'inherit' }}
+              >
+                <span className="jp-doc-ext">{ext}</span>
+                <FileText size={14} style={{ color: 'var(--gold)', flexShrink: 0 }} />
+                <span className="truncate" style={{ flex: 1 }}>{name}</span>
+                {d.created_at ? (
+                  <span className="c-tertiary" style={{ fontSize: 11 }}>{formatDate(d.created_at)}</span>
+                ) : null}
+              </button>
+              {(d.file_name || d.name) ? (
+                <PrintButton
+                  variant="icon"
+                  label="Распечатать документ"
+                  url={dlUrl}
+                  fileName={name}
+                  title={name}
+                  style={{ width: 32, height: 32, flexShrink: 0, color: 'var(--text-secondary)' }}
+                />
               ) : null}
-            </button>
+            </div>
           );
         })}
       </div>

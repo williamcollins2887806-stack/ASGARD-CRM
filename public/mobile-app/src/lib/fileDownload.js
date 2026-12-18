@@ -12,7 +12,11 @@ export function fileDownloadUrl(pathOrDoc) {
     }
   }
   if (!url) return '';
-  if (url.startsWith('/api/files/download/') || url.startsWith('/api/files/preview/')) {
+  // Токен в query нужен для обычных <a href>: браузер не отправит Bearer.
+  // Добавляем для любых /api/ ссылок (fastify.authenticate читает ?token=),
+  // а не только для /api/files/download — иначе счёт/акт/договор по прямой
+  // ссылке отдавали 401 (дефект найден 18.12.2026).
+  if (url.startsWith('/api/')) {
     const t = api.getToken?.() || '';
     if (t && !/[?&]token=/.test(url)) {
       url += (url.includes('?') ? '&' : '?') + `token=${encodeURIComponent(t)}`;

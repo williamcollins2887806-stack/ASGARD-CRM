@@ -46,7 +46,11 @@ const SUITES = [
   ['колонки и SUBTOTAL', 'tests/mimir-report-xlsx.test.js'],
   ['общая папка офиса', 'tests/mimir-shared-drive.test.js'],
   ['прогресс OCR в ленте', 'tests/mimir-ocr-progress.test.js'],
-  ['честный поиск, обдумывание и UX', 'tests/mimir-honest-search-and-ux.test.js']
+  ['честный поиск, обдумывание и UX', 'tests/mimir-honest-search-and-ux.test.js'],
+  ['уровни L1/L2/L3', 'tests/mimir-research-level.test.js'],
+  ['навигация research/load_skill', 'tests/mimir-research-nav.test.js'],
+  ['рендер .xls → PDF', 'tests/shared-drive-xls.test.js'],
+  ['поиск по общей папке (OCR OR + fallback)', 'tests/shared-drive-search.test.js']
 ];
 
 const results = [];
@@ -181,7 +185,25 @@ for (const [label, rel] of SUITES) {
         throw new Error(name + ' вернулся в WRITE_TOOLS — разбор снова спросит подтверждение');
       }
     }
-    results.push({ label, ok: true, note: 'плитки нет, разбор без карточки' });
+    // research_* / load_skill — внутренняя память, без карточки подтверждения
+    for (const name of [
+      'research_plan', 'research_note', 'research_status', 'research_finish', 'load_skill',
+    ]) {
+      if (new RegExp("'" + name + "'").test(writeBlock)) {
+        throw new Error(name + ' попал в WRITE_TOOLS — глубокий анализ не должен ждать confirm');
+      }
+      if (!new RegExp("name:\\s*'" + name + "'").test(toolsSrc)
+        && !new RegExp("async " + name + "\\(").test(toolsSrc)) {
+        throw new Error(name + ' нет в mimir-agent-tools');
+      }
+    }
+    if (!/deep_analysis/.test(apiSrc)) {
+      throw new Error('в mimir_chat_api нет флага deep_analysis');
+    }
+    if (!/mimir\.run\.l3/.test(apiSrc)) {
+      throw new Error('нет structured-лога mimir.run.l3');
+    }
+    results.push({ label, ok: true, note: 'плитки нет, разбор без карточки, research вне WRITE' });
     console.log('PASS ' + label);
   } catch (e) {
     results.push({ label, ok: false, note: e.message });
@@ -431,6 +453,28 @@ for (const [label, rel] of SUITES) {
     results.push({ label, ok: false, note: e.message });
     failed += 1;
     console.log('FAIL ' + label + ' — ' + e.message);
+  }
+}
+
+/* ── --live: живой прогон на клоне (не в CI) ─────────────────────────────── */
+if (process.argv.includes('--live')) {
+  const label = 'живой research на клоне';
+  try {
+    const live = path.join(ROOT, 'tests', 'mimir-research-live.js');
+    const out = execFileSync(process.execPath, [live], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      env: process.env,
+      timeout: 900000,
+    });
+    console.log(out);
+    results.push({ label, ok: true, note: 'см. tests/reports/mimir-research-live.json' });
+    console.log('PASS ' + label);
+  } catch (e) {
+    const tail = String((e.stdout || '') + (e.stderr || '') + e.message).slice(-500);
+    results.push({ label, ok: false, note: tail });
+    failed += 1;
+    console.log('FAIL ' + label + ' — ' + tail);
   }
 }
 

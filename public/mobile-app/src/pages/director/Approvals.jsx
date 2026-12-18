@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { SkeletonList } from '@/components/shared/SkeletonKit';
 import { PullToRefresh } from '@/components/shared/PullToRefresh';
 import { DocumentPreviewSheet } from '@/components/shared/DocumentPreviewSheet';
+import { PrintButton } from '@/components/shared/PrintButton';
 import { Check, X as XIcon, MessageCircle, Wallet, Clock, ChevronRight, AlertTriangle, Paperclip, FileText } from 'lucide-react';
 import { formatMoney, relativeTime } from '@/lib/utils';
 import { downloadProtected } from '@/lib/fileDownload';
@@ -1223,6 +1224,20 @@ function InvoicesTab({ items, toPay, busy, onDecide, focusApproved = false }) {
                     ⚡ СРОЧНО!!!!
                   </div>
                 )}
+                {inv.is_paused && (
+                  <div
+                    style={{
+                      marginTop: 7, padding: '6px 10px', borderRadius: 8,
+                      background: 'color-mix(in srgb, var(--gold) 16%, transparent)',
+                      borderLeft: '3px solid var(--gold)',
+                      fontSize: 12, fontWeight: 700, color: 'var(--gold)',
+                      wordBreak: 'break-word',
+                    }}
+                    title={inv.pause_reason || ''}
+                  >
+                    ⏸ На паузе{inv.pause_reason ? `: ${String(inv.pause_reason).slice(0, 48)}` : ''}
+                  </div>
+                )}
                 {/* D-576: «согласовать до» — до срока оплаты. */}
                 {inv.approval_deadline && (
                   <div style={{ marginTop: 6, fontSize: 11.5, fontWeight: 700, color: 'var(--err, #c8293b)' }}>
@@ -1353,25 +1368,27 @@ function InvoicesTab({ items, toPay, busy, onDecide, focusApproved = false }) {
           <div className="flex gap-2 mt-3">
             <button
               onClick={() => onDecide(inv.id, 'approve')}
-              disabled={busy}
+              disabled={busy || !!inv.is_paused}
+              title={inv.is_paused ? 'Счёт на паузе инициатора' : undefined}
               className="spring-tap flex-1"
               style={{
                 minHeight: 40, borderRadius: 12, fontWeight: 700, fontSize: 13,
                 background: 'var(--ok)', color: 'var(--on-ok)',
-                border: 'none', opacity: busy ? 0.6 : 1,
+                border: 'none', opacity: (busy || inv.is_paused) ? 0.45 : 1,
               }}
             >
               Согласовать
             </button>
             <button
               onClick={() => onDecide(inv.id, 'reject')}
-              disabled={busy}
+              disabled={busy || !!inv.is_paused}
+              title={inv.is_paused ? 'Счёт на паузе инициатора' : undefined}
               className="spring-tap flex-1"
               style={{
                 minHeight: 40, borderRadius: 12, fontWeight: 600, fontSize: 13,
                 background: 'var(--bg-elevated)',
                 border: '0.5px solid var(--border-norse)', color: 'var(--text-secondary)',
-                opacity: busy ? 0.6 : 1,
+                opacity: (busy || inv.is_paused) ? 0.45 : 1,
               }}
             >
               Вернуть
@@ -1640,6 +1657,22 @@ function InvoiceDetailSheet({ invoice, busy, payTiming: payTimingProp, onPayTimi
                   ⚡ СРОЧНО!!!! — счёт помечен инициатором
                 </div>
               )}
+              {pay.is_paused && (
+                <div
+                  className="rounded-2xl px-3.5 py-2.5"
+                  style={{
+                    background: 'color-mix(in srgb, var(--gold) 14%, transparent)',
+                    border: '1px solid color-mix(in srgb, var(--gold) 40%, transparent)',
+                    fontSize: 12.5, lineHeight: 1.4, wordBreak: 'break-word',
+                  }}
+                >
+                  <span style={{ fontWeight: 800, color: 'var(--gold)' }}>⏸ На паузе</span>
+                  {pay.pause_reason ? <> — {pay.pause_reason}</> : null}
+                  <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 4 }}>
+                    Согласовать нельзя, пока инициатор не снимет паузу.
+                  </p>
+                </div>
+              )}
               {isRequest && (
                 <div className="rounded-2xl px-4 py-3" style={{ background: 'color-mix(in srgb, #7c3aed 12%, var(--bg-surface))', border: '0.5px solid color-mix(in srgb, #7c3aed 35%, transparent)' }}>
                   <p style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)' }}>Это заявка, не счёт</p>
@@ -1767,6 +1800,19 @@ function InvoiceDetailSheet({ invoice, busy, payTiming: payTimingProp, onPayTimi
                       >
                         ⬇ Письмо PDF
                       </button>
+                      <PrintButton
+                        variant="icon"
+                        label="Распечатать письмо PDF"
+                        url={`/api/doc-registry/${pay.obs_letter_doc_id}/letter-file`}
+                        fileName={`Письмо-ОБС-${pay.invoice_number || pay.id}.pdf`}
+                        title={`Письмо-ОБС-${pay.invoice_number || pay.id}`}
+                        style={{
+                          width: 40, borderRadius: 10,
+                          background: 'color-mix(in srgb, #7c3aed 14%, transparent)',
+                          border: '0.5px solid color-mix(in srgb, #7c3aed 35%, var(--border-norse))',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
                     </div>
                   ) : (
                     <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 5 }}>
@@ -2119,12 +2165,13 @@ function InvoiceDetailSheet({ invoice, busy, payTiming: payTimingProp, onPayTimi
                 <button
                   type="button"
                   onClick={() => setConfirmAsk({ action: 'approve' })}
-                  disabled={busy}
+                  disabled={busy || !!pay.is_paused}
+                  title={pay.is_paused ? 'Счёт на паузе инициатора' : undefined}
                   className="spring-tap flex-1"
                   style={{
                     minHeight: 48, borderRadius: 14, fontSize: 14.5, fontWeight: 800,
                     background: 'var(--ok)', color: 'var(--on-ok)', border: 'none',
-                    opacity: busy ? 0.6 : 1,
+                    opacity: (busy || pay.is_paused) ? 0.45 : 1,
                   }}
                 >
                   Согласовать
@@ -2132,7 +2179,8 @@ function InvoiceDetailSheet({ invoice, busy, payTiming: payTimingProp, onPayTimi
                 <button
                   type="button"
                   onClick={() => setConfirmAsk({ action: 'reject' })}
-                  disabled={busy}
+                  disabled={busy || !!pay.is_paused}
+                  title={pay.is_paused ? 'Счёт на паузе инициатора' : undefined}
                   className="spring-tap flex-1"
                   style={{
                     minHeight: 48, borderRadius: 14, fontSize: 14.5, fontWeight: 700,
@@ -2265,6 +2313,19 @@ function InvoicesToPaySection({ list, onOpen, highlight = false }) {
                   }}
                 >
                   ⚡ СРОЧНО!!!!
+                </div>
+              )}
+              {inv.is_paused && (
+                <div
+                  style={{
+                    marginBottom: 6, padding: '5px 9px', borderRadius: 8,
+                    background: 'color-mix(in srgb, var(--gold) 14%, transparent)',
+                    borderLeft: '3px solid var(--gold)',
+                    fontSize: 11.5, fontWeight: 700, color: 'var(--gold)',
+                    wordBreak: 'break-word',
+                  }}
+                >
+                  ⏸ На паузе{inv.pause_reason ? `: ${String(inv.pause_reason).slice(0, 80)}` : ''}
                 </div>
               )}
               <p style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.2 }}>

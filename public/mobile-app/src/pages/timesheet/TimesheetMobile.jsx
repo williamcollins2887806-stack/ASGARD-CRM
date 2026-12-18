@@ -30,6 +30,7 @@ import { BottomSheet } from '@/components/shared/BottomSheet';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { SkeletonList } from '@/components/shared/SkeletonKit';
 import { PullToRefresh } from '@/components/shared/PullToRefresh';
+import { PrintButton } from '@/components/shared/PrintButton';
 import { toast } from 'sonner';
 import { formatMoney as fmtMoney } from '@/lib/utils';
 import {
@@ -526,10 +527,20 @@ export default function TimesheetMobile({ mode = 'global' }) {
             </button>
           )}
           {mode === 'global' && (
-            <button onClick={handleExport} className="spring-tap p-2"
-              aria-label="Excel-экспорт" style={{ color: 'var(--gold)' }}>
-              <Download size={20} strokeWidth={2.2} />
-            </button>
+            <>
+              <button onClick={handleExport} className="spring-tap p-2"
+                aria-label="Excel-экспорт" style={{ color: 'var(--gold)' }}>
+                <Download size={20} strokeWidth={2.2} />
+              </button>
+              <PrintButton
+                variant="icon"
+                label="Распечатать табель"
+                url={`/api/timesheet/v2/${year}/${month}/export?format=xlsx`}
+                fileName={`Табель_${MODE_TITLES[mode]}_${year}_${month}.xlsx`}
+                title={`Табель ${MODE_TITLES[mode]} ${month}.${year}`}
+                style={{ width: 36, height: 36, color: 'var(--gold)' }}
+              />
+            </>
           )}
           {/* FIX 16 — кнопка «⚙ Настройки баллов» в global для админа/директора.
               На мобиле страница /admin/timesheet-settings — десктоп-only, поэтому

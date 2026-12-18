@@ -161,23 +161,78 @@ window.AsgardPaymentBatch = (function () {
       full: false,
       showDrafts: false,
       drafts: [],
-      dirty: false
+      dirty: false,
+      /* V573: подмена счёта у бухгалтерии (одна форма, один файл). */
+      substituteId: null,
+      oldInvoice: null,
+      onSubstituteDone: null
+    };
+  }
+
+  /** V573: нормализация имени контрагента — зеркало сервера (initiator-service). */
+  function normCp(name) {
+    return String(name || '')
+      .toLowerCase()
+      .replace(/['"`«»]/g, '')
+      .replace(/(^|[\s,.(])(ооо|оао|ао|зао|пао|ип|общество с ограниченной ответственностью)(?=$|[\s,.)])/gi, ' ')
+      .replace(/[^a-zа-яё0-9]/gi, '')
+      .trim();
+  }
+  function sameCpDesk(oldPay, f) {
+    if (!oldPay || !f) return false;
+    const osid = oldPay.supplier_id != null ? Number(oldPay.supplier_id) : null;
+    const nsid = f.supplier_id != null && f.supplier_id !== '' ? Number(f.supplier_id) : null;
+    if (osid && nsid && osid === nsid) return true;
+    const oinn = String(oldPay.counterparty_inn || oldPay.inn || '').replace(/\D/g, '');
+    const ninn = String(f.inn || f.counterparty_inn || '').replace(/\D/g, '');
+    if (oinn.length >= 10 && ninn.length >= 10 && oinn === ninn) return true;
+    const a = normCp(oldPay.supplier_name);
+    const b = normCp(f.supplier_name || f.counterparty_name);
+    return !!(a && b && a === b);
+  }
+  /** V573: вердикт по подмене: in_place (та же строка) / new_chain (новая заявка). */
+  function substituteVerdict(f) {
+    const oldPay = S && S.oldInvoice;
+    if (!oldPay) return { mode: 'in_place', text: '' };
+    const oldA = Number(oldPay.amount) || 0;
+    const newA = Number(f && f.amount) || 0;
+    const cp = sameCpDesk(oldPay, f || {});
+    const within = newA > 0 && oldA > 0 && newA <= oldA * 1.15 + 0.01;
+    if (cp && within) {
+      return {
+        mode: 'in_place',
+        text: 'Счёт будет обновлён без повторного согласования: тот же контрагент, сумма в пределах +15 %.'
+      };
+    }
+    return {
+      mode: 'new_chain',
+      reason: !cp ? 'different_counterparty' : 'amount_over_15',
+      text: cp
+        ? 'Сумма больше прежней более чем на 15 % — новый счёт уйдёт на согласование директору, старый будет помечен «Заменён».'
+        : 'Другой контрагент — новый счёт уйдёт на согласование директору, старый будет помечен «Заменён».'
     };
   }
 
   // ═══ ОТКРЫТИЕ ══════════════════════════════════════════════════════════════
-  async function open() {
+  async function open(opts) {
     S = newState();
+    if (opts && opts.substituteId) {
+      S.substituteId = opts.substituteId;
+      S.oldInvoice = opts.oldInvoice || null;
+      S.onSubstituteDone = typeof opts.onDone === 'function' ? opts.onDone : null;
+    }
+    const isSub = !!S.substituteId;
     const html = `
       <div class="pbm">
-        <div class="pbm__hero">
-          <div class="pbm__hero-main">
-            <div class="pbm__eyebrow">Финансы · согласование</div>
-            <h3 class="pbm__title">Счета на оплату</h3>
-            <p class="pbm__sub">Загрузите счета — они станут <b>черновиками</b>. Директор увидит их только после того, как вы сами нажмёте «Отправить».</p>
+      <div class="pbm__hero">
+        <div class="pbm__hero-main">
+          <div class="pbm__eyebrow">Финансы · ${isSub ? 'подмена счёта' : 'согласование'}</div>            <h3 class="pbm__title">${isSub ? 'Подменить счёт' : 'Счета на оплату'}</h3>
+            <p class="pbm__sub">${isSub
+              ? `Загрузите новый файл счёта взамен <b>счёта #${esc(String(S.substituteId))}</b>. Тот же контрагент и сумма ≤ +15 % — строка обновится без нового согласования; иначе старый счёт станет «Заменён», новый уйдёт директору.`
+              : 'Загрузите счета — они станут <b>черновиками</b>. Директор увидит их только после того, как вы сами нажмёте «Отправить».'}</p>
           </div>
           <div class="pbm__hero-side">
-            <button type="button" class="pbm-btn pbm-btn--ghost" id="pbm-drafts">Мои черновики</button>
+            ${isSub ? '' : '<button type="button" class="pbm-btn pbm-btn--ghost" id="pbm-drafts">Мои черновики</button>'}
             <div class="pbm__badge" id="pbm-count">0</div>
           </div>
         </div>
@@ -206,33 +261,49 @@ window.AsgardPaymentBatch = (function () {
           </aside>
           <section class="pbm__work" id="pbm-work"></section>
         </div>
+        ${isSub ? '<div id="pbm-sub-banner"></div>' : ''}
 
         <div class="pbm__empty" id="pbm-empty">
           <div class="pbm__empty-ico" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M9.5 8h5M9.5 12h5M9.5 16h3"/></svg>
           </div>
-          <div class="pbm__empty-t">Пока нет ни одного счёта</div>
-          <p class="pbm__empty-s">Перетащите файл в область выше или <button type="button" class="pbm__empty-link" id="pbm-empty-pick">выберите вручную</button> — счёт сразу распознается.</p>
+          <div class="pbm__empty-t">${isSub ? 'Загрузите новый счёт' : 'Пока нет ни одного счёта'}</div>
+          <p class="pbm__empty-s">${isSub
+            ? 'Один файл — PDF, фото, Word или Excel. Поля возьмём из старого счёта, распознанное из нового подставим поверх.'
+            : 'Перетащите файл в область выше или <button type="button" class="pbm__empty-link" id="pbm-empty-pick">выберите вручную</button> — счёт сразу распознается.'}</p>
         </div>
-
         <footer class="pbm__foot">
           <div class="pbm__total">
             <span class="pbm__total-k">Итого к оплате</span>
             <b class="pbm__total-v" id="pbm-total">0,00 ₽</b>
           </div>
-          <div class="pbm__foot-hint" id="pbm-hint">Черновики не отправляются сами — даже если закрыть окно.</div>
+          <div class="pbm__foot-hint" id="pbm-hint">${isSub ? 'Один файл нового счёта. Счёт-основание не удаляется, пока подмена не подтверждена.' : 'Черновики не отправляются сами — даже если закрыть окно.'}</div>
           <div class="pbm__acts">
-            <button type="button" class="pbm-btn pbm-btn--quiet" id="pbm-close">Закрыть</button>
-            <button type="button" class="pbm-btn pbm-btn--ghost" id="pbm-save" disabled>Сохранить черновик</button>
-            <button type="button" class="pbm-btn pbm-btn--primary" id="pbm-submit" disabled>Отправить директору</button>
+            <button type="button" class="pbm-btn pbm-btn--quiet" id="pbm-close">${isSub ? 'Отмена' : 'Закрыть'}</button>
+            <button type="button" class="pbm-btn pbm-btn--ghost" id="pbm-save" ${isSub ? 'hidden' : ''} disabled>Сохранить черновик</button>
+            <button type="button" class="pbm-btn pbm-btn--primary" id="pbm-submit" disabled>${isSub ? 'Заменить счёт' : 'Отправить директору'}</button>
           </div>
         </footer>
       </div>`;
-    showModal({ title: 'Согласование счетов', html, wide: true, icon: '₽' });
+    showModal({ title: isSub ? 'Подмена счёта' : 'Согласование счетов', html, wide: true, icon: '₽' });
     bind();
     render();
     // Подтягиваем сохранённые черновики, чтобы было видно «зашёл заново».
-    loadDrafts().catch(() => {});
+    if (!isSub) loadDrafts().catch(() => {});
+  }
+
+  /** V573: открыть мастер подмены для счёта у бухгалтерии. */
+  async function openSubstitute(id, onDone) {
+    const sid = Number(id);
+    if (!Number.isFinite(sid)) return;
+    let oldInvoice = null;
+    try {
+      oldInvoice = await api('/api/payment-invoices/' + sid);
+    } catch (e) {
+      toast('Подмена счёта', e.message || 'Счёт не найден', 'err');
+      return;
+    }
+    return open({ substituteId: sid, oldInvoice, onDone });
   }
 
   function bind() {
@@ -249,9 +320,16 @@ window.AsgardPaymentBatch = (function () {
     // человека искать область перетаскивания.
     const pick = document.getElementById('pbm-empty-pick');
     if (pick) pick.onclick = () => { const f = document.getElementById('pbm-file'); if (f) f.click(); };
-    document.getElementById('pbm-save').onclick = () => saveDrafts();
+    const saveBtnB = document.getElementById('pbm-save');
+    if (saveBtnB) saveBtnB.onclick = () => saveDrafts();
     document.getElementById('pbm-submit').onclick = () => confirmAndSend();
-    document.getElementById('pbm-drafts').onclick = () => toggleDrafts();
+    const draftsBtnB = document.getElementById('pbm-drafts');
+    if (draftsBtnB) draftsBtnB.onclick = () => toggleDrafts();
+    // V573: в подмене — один файл и никаких «Моих черновиков».
+    if (S && S.substituteId) {
+      if (draftsBtnB) draftsBtnB.remove();
+      if (inp) inp.multiple = false;
+    }
     // Esc/клик по фону не должны «выкидывать» молча, если есть несохранённое.
     document.addEventListener('keydown', onKey, { once: false });
   }
@@ -275,6 +353,11 @@ window.AsgardPaymentBatch = (function () {
   function addFiles(files) {
     const ok = files.filter((f) => FILE_EXT_RE.test(f.name || '') || /pdf|image\//i.test(f.type || ''));
     if (!ok.length) { toast('Файлы', 'Приложите счёт: PDF, фото, Word или Excel', 'err'); return; }
+    /* V573: подмена — один файл, без пачки. */
+    if (S && S.substituteId) {
+      S.items = [];
+      ok.length = 1;
+    }
     for (const f of ok) {
       S.items.push({
         localId: 'l' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
@@ -328,6 +411,47 @@ window.AsgardPaymentBatch = (function () {
 
       const rec = await api('/api/payment-invoices/' + it.invoiceId + '/recognize', { method: 'POST' });
       it.fields = rec.fields || {};
+      if (S && S.substituteId && S.oldInvoice) {
+        const o = S.oldInvoice;
+        const f0 = it.fields || {};
+        const keep = (v, alt) => (v != null && v !== '' ? v : alt);
+        it.fields = {
+          ...f0,
+          supplier_name: keep(f0.supplier_name, o.supplier_name || null),
+          supplier_id: keep(f0.supplier_id, o.supplier_id || null),
+          inn: keep(f0.inn, o.counterparty_inn || null),
+          invoice_number: keep(f0.invoice_number, o.invoice_number || null),
+          invoice_date: keep(f0.invoice_date, o.invoice_date ? String(o.invoice_date).slice(0, 10) : null),
+          amount: keep(f0.amount, o.amount != null ? Number(o.amount) : null),
+          amount_net: keep(f0.amount_net, o.amount_net != null ? Number(o.amount_net) : null),
+          vat_amount: keep(f0.vat_amount, o.vat_amount != null ? Number(o.vat_amount) : null),
+          vat_rate: keep(f0.vat_rate, o.vat_rate != null ? Number(o.vat_rate) : null),
+          payment_due_at: keep(f0.payment_due_at, o.due_date ? String(o.due_date).slice(0, 10) : null),
+          approval_deadline: keep(f0.approval_deadline, o.approval_deadline ? String(o.approval_deadline).slice(0, 10) : null),
+          is_urgent: f0.is_urgent === true || o.is_urgent === true,
+          contract_number: keep(f0.contract_number, o.contract_basis_number || null),
+          contract_id: keep(f0.contract_id, o.contract_id || null),
+          work_id: keep(f0.work_id, o.work_id || null),
+          work_hint: keep(f0.work_hint, o.work_hint || null),
+          work_label: o.work_title || o.work_hint || null,
+          spend_kind: keep(f0.spend_kind, o.spend_kind || null),
+          dept_code: keep(f0.dept_code, o.dept_code || null),
+          payment_kind: keep(f0.payment_kind, o.payment_kind || null),
+          receive_channel: keep(f0.receive_channel, o.receive_channel || null),
+          comment_text: keep(f0.comment_text, o.comment_text || null),
+          initiator_note: keep(f0.initiator_note, o.initiator_note || null),
+          counterparty_email: keep(f0.counterparty_email, o.counterparty_email || null),
+          counterparty_phone: keep(f0.counterparty_phone, o.counterparty_phone || null),
+          initiator_obs_wanted: o.initiator_obs_wanted === true,
+          purpose_customer: o.purpose_customer === true,
+          purpose_asgard: o.purpose_asgard === true,
+          purpose_consumables: o.purpose_consumables === true,
+          delivery_payer: keep(f0.delivery_payer, o.delivery_payer || null),
+          delivery_payer_note: keep(f0.delivery_payer_note, o.delivery_payer_note || null),
+          line_items_json: (Array.isArray(o.line_items_json) && o.line_items_json.length && !(Array.isArray(f0.lines) && f0.lines.length))
+            ? o.line_items_json : undefined
+        };
+      }
       // V498: классификатор узнал заявку — дальше поля и гейты под заявку.
       it.is_request = !!(rec.is_request || rec.kind === 'request' || it.fields.is_request);
       it.doc_registry_id = rec.doc_registry_id || it.fields.doc_registry_id || null;
@@ -422,7 +546,24 @@ window.AsgardPaymentBatch = (function () {
       draftsBtn.classList.toggle('is-quiet-empty', !has && n === 0);
     }
     if (saveBtn) saveBtn.disabled = !readyItems().length || S.sent;
-    if (subBtn) subBtn.disabled = !readyItems().length || S.sent;
+    if (subBtn) {
+      subBtn.disabled = !readyItems().length || S.sent;
+      if (S.substituteId) subBtn.textContent = 'Заменить счёт';
+    }
+    // V573: баннер подмены — карточка «что подменяем» и предупреждение о новой цепочке.
+    const subBox = document.getElementById('pbm-sub-banner');
+    if (subBox && S.substituteId) {
+      const f = (S.items[S.activeIdx] && S.items[S.activeIdx].fields) || {};
+      const v = substituteVerdict(f);
+      const o = S.oldInvoice || {};
+      const warn = v.mode === 'new_chain';
+      subBox.innerHTML = `<div class="pbm-sec" style="border:1px solid ${warn ? '#f59e0b' : '#93c5fd'};background:${warn ? '#fffbeb' : '#eff6ff'};border-radius:10px;padding:10px 12px;margin-bottom:10px;line-height:1.45">
+        <div style="font-size:11.5px;color:#6b7280">Подменяется счёт #${esc(String(S.substituteId))}</div>
+        <div style="font-weight:800;font-size:13.5px">${esc(o.supplier_name || '—')} · ${money2(o.amount)}</div>
+        ${S.items.length ? `<div style="margin-top:6px;font-size:12.5px;font-weight:700;color:${warn ? '#b45309' : '#1d4ed8'}">${esc(v.text)}</div>` : ''}
+        ${S.items.length ? `<div style="margin-top:3px;font-size:12px;color:#374151">Станет: ${esc(f.supplier_name || '—')} · ${f.amount != null ? money2(f.amount) : '—'}</div>` : ''}
+      </div>`;
+    }
     if (hint) {
       // D-549: если среди отправленных были автосогласованные — не обещаем,
       // что всё ушло директору: часть могла уйти сразу бухгалтерии.
@@ -435,13 +576,15 @@ window.AsgardPaymentBatch = (function () {
       const gapHint = (gapsNow.length && !S.sent && active2 && active2.status === 'ready')
         ? ' Не хватает: ' + gapsNow.map((g) => g.text).join('; ') + '. Вкладка «Условия».'
         : '';
-      hint.textContent = S.sent
+      hint.textContent = S.substituteId
+        ? 'Загрузите новый файл счёта — старый не удаляется до подтверждения подмены.'
+        : (S.sent
         ? (hadAuto
           ? 'Отправлено. Счета из списка автоплатежа ушли бухгалтерии, остальные — директору.'
           : 'Отправлено директору. Дальше решение принимает он.')
         : (readyItems().length
           ? ('Проверьте суммы и нажмите «Отправить» — только тогда директор получит письмо.' + gapHint)
-          : 'Черновики не отправляются сами — даже если закрыть окно.');
+          : 'Черновики не отправляются сами — даже если закрыть окно.'));
     }
     renderList();
     renderWork();
@@ -1996,9 +2139,123 @@ window.AsgardPaymentBatch = (function () {
   }
 
   // ═══ ОТПРАВКА С ПОДТВЕРЖДЕНИЕМ ════════════════════════════════════════════
+  /** V573: подтверждение подмены счёта (одна строка, итог и вердикт). */
+  function confirmSubstitute(it) {
+    const f = it.fields || {};
+    const v = substituteVerdict(f);
+    const oldPay = S.oldInvoice || {};
+    const warn = v.mode === 'new_chain';
+    const html = `<div class="pbm-confirm">
+      <div class="pbm-confirm__head">
+        <div class="pbm-confirm__ico">${warn ? '!' : '↻'}</div>
+        <div>
+          <h4>${warn ? 'Нужна новая цепочка согласования' : 'Заменить счёт?'}</h4>
+          <p>${esc(v.text)}</p>
+        </div>
+      </div>
+      <ul class="pbm-confirm__list">
+        <li class="pbm-confirm__row"><span class="pbm-confirm__n">Было</span>
+          <span class="pbm-confirm__s">${esc(oldPay.supplier_name || '—')}</span>
+          <b class="pbm-confirm__v">${money2(oldPay.amount)}</b></li>
+        <li class="pbm-confirm__row"><span class="pbm-confirm__n">Станет</span>
+          <span class="pbm-confirm__s">${esc(f.supplier_name || '—')}</span>
+          <b class="pbm-confirm__v">${money2(f.amount)}</b></li>
+      </ul>
+      ${warn ? `<div class="pbm-confirm__warn">Старый счёт #${esc(String(S.substituteId))} будет помечен «Заменён» и уйдёт в архив, новый счёт уйдёт директору на согласование. Файл старого счёта сохранится.</div>` : ''}
+      <div class="pbm-confirm__acts">
+        <button type="button" class="pbm-btn pbm-btn--quiet" data-cancel>Вернуться и проверить</button>
+        <button type="button" class="pbm-btn pbm-btn--primary" data-go>${warn ? 'Подтвердить замену' : 'Заменить счёт'}</button>
+      </div>
+    </div>`;
+    showModal({ title: 'Подмена счёта', html, icon: '↻' });
+    const root = document.querySelector('.pbm-confirm');
+    if (!root) return;
+    root.querySelector('[data-cancel]').onclick = () => closeModal();
+    root.querySelector('[data-go]').onclick = () => sendSubstitute(it, warn);
+  }
+
+  /** V573: отправка подмены на сервер (с confirm_new_chain для новой цепочки). */
+  async function sendSubstitute(it, confirmNewChain) {
+    if (!it || !S.substituteId) return;
+    const f = it.fields || {};
+    const go = document.querySelector('.pbm-confirm [data-go]');
+    if (go) { go.disabled = true; go.textContent = 'Сохраняем…'; }
+    try {
+      let filePath = it.file_path || null;
+      let fileName = it.file_name || (it.file && it.file.name) || null;
+      if (it.invoiceId) {
+        try {
+          const draft = await api('/api/payment-invoices/' + it.invoiceId);
+          filePath = draft.file_path || filePath;
+          fileName = draft.file_name || fileName;
+        } catch (_) { /* черновик мог быть удалён — файл уже на диске */ }
+      }
+      if (!filePath) throw new Error('Файл не загружен');
+      const body = {
+        file_path: filePath,
+        file_name: fileName,
+        confirm_new_chain: confirmNewChain === true,
+        fields: {
+          supplier_name: f.supplier_name || null,
+          supplier_id: f.supplier_id || null,
+          counterparty_inn: f.inn || f.counterparty_inn || null,
+          invoice_number: f.invoice_number || null,
+          invoice_date: f.invoice_date || null,
+          due_date: f.payment_due_at || null,
+          amount: f.amount != null ? Number(f.amount) : null,
+          amount_net: f.amount_net != null ? Number(f.amount_net) : null,
+          vat_amount: f.vat_amount != null ? Number(f.vat_amount) : null,
+          vat_rate: f.vat_rate != null ? Number(f.vat_rate) : null,
+          contract_basis_number: f.contract_number || null,
+          work_id: f.work_id || null,
+          work_hint: f.work_hint || null,
+          spend_kind: f.spend_kind || null,
+          dept_code: f.dept_code || null,
+          payment_kind: f.payment_kind || null,
+          receive_channel: f.receive_channel || null,
+          comment_text: f.comment_text || null,
+          approval_deadline: f.approval_deadline || null,
+          is_urgent: f.is_urgent === true,
+          line_items: Array.isArray(f.line_items_json) && f.line_items_json.length ? f.line_items_json : undefined
+        }
+      };
+      let res = await api('/api/payment-invoices/' + S.substituteId + '/substitute', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      });
+      if (res && res.needs_confirm) {
+        body.confirm_new_chain = true;
+        res = await api('/api/payment-invoices/' + S.substituteId + '/substitute', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        });
+      }
+      // Убираем временный черновик OCR — иначе он останется мусором в списке.
+      // Файл нового счёта сервер не удалит: на него уже ссылается подменённый счёт.
+      if (it.invoiceId && Number(it.invoiceId) !== Number(S.substituteId)) {
+        await api('/api/payment-invoices/' + it.invoiceId, { method: 'DELETE' }).catch(() => {});
+      }
+      closeModal(); // подтверждение
+      closeModal(); // мастер подмены
+      if (res && res.mode === 'new_chain') {
+        toast('Новая цепочка', 'Новый счёт ушёл директору, старый помечен «Заменён»', 'ok');
+      } else {
+        toast('Подменён', 'Счёт обновлён без повторного согласования', 'ok');
+      }
+      if (typeof S.onSubstituteDone === 'function') S.onSubstituteDone(res);
+    } catch (e) {
+      toast('Не удалось подменить', e.message || 'Ошибка подмены', 'err');
+      if (go) { go.disabled = false; go.textContent = 'Повторить'; }
+    }
+  }
+
   function confirmAndSend() {
     const ready = readyItems();
     if (!ready.length) return;
+    /* V573: подмена счёта — своё подтверждение (итог, контрагент, вердикт). */
+    if (S && S.substituteId) return confirmSubstitute(ready[0]);
+    return confirmAndSendMain(ready);
+  }
+
+  function confirmAndSendMain(ready) {
     // D-568: объект обязателен только при spend_kind=work; офис/склад/прочее — нет.
     // V544: к нему добавились отдел (офис) и комментарий («прочее») — без них
     // карточка реестра создавалась «неполной» и человек шёл дозаполнять реестр.
@@ -2269,5 +2526,5 @@ window.AsgardPaymentBatch = (function () {
     }
   }
 
-  return { open, newState, openDraft };
+  return { open, newState, openDraft, openSubstitute };
 })();

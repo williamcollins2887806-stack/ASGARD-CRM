@@ -179,6 +179,9 @@ async function routes(fastify) {
    * шаблонами одной модели — это и есть предусловие ADR-2.
    */
   async function matchVector({ workId, modelId, vector }) {
+    // Probe должен быть Float32Array. Сырой Buffer здесь даёт сходство ≈ 0
+    // после L2-нормализации — планшет «никого не узнаёт».
+    const probe = vector instanceof Float32Array ? vector : bufferToVector(vector);
     const { rows } = await db.query(
       `WITH crew AS (
          SELECT DISTINCT ea.employee_id FROM employee_assignments ea
@@ -195,7 +198,7 @@ async function routes(fastify) {
 
     const { threshold, margin } = thresholdsFor(modelId);
     const scored = rows
-      .map((r) => ({ employee_id: r.employee_id, fio: r.fio, score: cosine(vector, bufferToVector(r.vector)) }))
+      .map((r) => ({ employee_id: r.employee_id, fio: r.fio, score: cosine(probe, bufferToVector(r.vector)) }))
       .sort((a, b) => b.score - a.score);
 
     if (!scored.length) {
@@ -279,6 +282,9 @@ async function routes(fastify) {
     const form = new FormData();
     form.append('employee_id', '0');
     form.append('model_ids', 'arcface-r50-112');
+    // Живой кадр: вектор нужен даже при слабом качестве. Жёсткий гейт —
+    // только при записи эталона из анкеты (strict_quality по умолчанию).
+    form.append('strict_quality', 'false');
     form.append('photo', new Blob([photoBuffer]), 'frame.jpg');
 
     let embedded;
@@ -317,7 +323,7 @@ async function routes(fastify) {
     const matched = await matchVector({
       workId,
       modelId: 'arcface-r50-112',
-      vector: Buffer.from(model.vector_b64, 'base64'),
+      vector: bufferToVector(Buffer.from(model.vector_b64, 'base64')),
     });
     const pack = (row) => (row ? { employee_id: row.employee_id, fio: row.fio, score: row.score } : null);
     return {

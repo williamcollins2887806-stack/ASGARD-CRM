@@ -536,7 +536,13 @@ ${CSS}
     <button class="sysp-btn secondary" id="sp-mimir-load-logs">↻ Загрузить последние логи</button>
   </div>
 </div>
-<div id="sp-mimir-result"></div>`;
+<div id="sp-mimir-result"></div>
+<div style="margin-top:28px">
+  <div class="sysp-section-title" style="margin:0 0 8px">🧭 Прогоны Мимира</div>
+  <div style="font-size:13px;color:var(--t3);margin-bottom:10px">Трассы L1/L2/L3: чек-лист, заметки, инструменты</div>
+  <div id="sp-mimir-runs"><div class="sysp-empty">Загрузка…</div></div>
+  <div id="sp-mimir-run-detail" style="margin-top:12px"></div>
+</div>`;
 
     if (prefillLogs) {
       const ta = $('#sp-mimir-input');
@@ -551,6 +557,78 @@ ${CSS}
         if (ta) ta.value = (d.logs || []).map(l => l.line).join('\n');
       } catch (e) { toast('Ошибка', e.message, 'err'); }
     };
+    loadMimirChatRuns();
+  }
+
+  async function loadMimirChatRuns() {
+    const box = $('#sp-mimir-runs');
+    const detail = $('#sp-mimir-run-detail');
+    if (!box) return;
+    try {
+      const d = await apiGet('/api/mimir/chat-runs?limit=30');
+      const rows = (d && d.runs) || [];
+      if (!rows.length) {
+        box.innerHTML = '<div class="sysp-empty">Прогонов пока нет</div>';
+        return;
+      }
+      box.innerHTML = `<table class="sysp-tbl" style="width:100%;font-size:13px">
+        <thead><tr>
+          <th>Когда</th><th>Кто</th><th>Ур.</th><th>Статус</th><th>Шагов</th><th>Вопрос</th>
+        </tr></thead>
+        <tbody>${rows.map((r) => `<tr data-run-id="${esc(r.id)}" style="cursor:pointer">
+          <td>${esc(fmtShort(r.started_at))}</td>
+          <td>${esc(r.user_name || r.user_id || '—')}</td>
+          <td>${esc(r.level || '—')}</td>
+          <td>${esc(r.status || '—')}</td>
+          <td>${esc(String(r.tools_count ?? r.iterations ?? 0))}</td>
+          <td style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.question || '—')}</td>
+        </tr>`).join('')}</tbody></table>`;
+      box.querySelectorAll('[data-run-id]').forEach((tr) => {
+        tr.onclick = async () => {
+          if (!detail) return;
+          detail.innerHTML = '<div class="sysp-empty">Загрузка…</div>';
+          try {
+            const one = await apiGet('/api/mimir/chat-runs/' + tr.getAttribute('data-run-id'));
+            const run = one && one.run;
+            if (!run) { detail.innerHTML = '<div class="sysp-empty">Не найден</div>'; return; }
+            const checklist = (run.checklist || []).map((c) =>
+              `<li>${c.done ? '✅' : '⬜'} ${esc(c.title || c.id || '')}</li>`).join('');
+            const notes = (run.notes || []).slice(0, 30).map((n) =>
+              `<li>${esc(typeof n === 'string' ? n : (n.text || n.finding || JSON.stringify(n).slice(0, 180)))}</li>`).join('');
+            const tools = (run.tool_calls || []).map((t, i) =>
+              `<tr><td>${i + 1}</td><td>${esc(t.name || '')}</td><td>${t.ok === false ? 'нет' : 'да'}</td><td>${esc(String(t.ms ?? '—'))}</td></tr>`).join('');
+            detail.innerHTML = `<div class="sysp-mimir-card info">
+              <div style="font-weight:700;margin-bottom:6px">Прогон #${esc(run.id)} · ${esc(run.level)} · ${esc(run.status)}</div>
+              <div style="margin-bottom:8px;opacity:.85">${esc(run.question || '')}</div>
+              <div style="font-size:12px;margin-bottom:8px">Время: ${esc(String(run.duration_ms || 0))} мс · инструментов: ${(run.tool_calls || []).length}</div>
+              <div style="font-weight:600;margin:8px 0 4px">Чек-лист</div>
+              <ul style="margin:0;padding-left:18px">${checklist || '<li>пусто</li>'}</ul>
+              <div style="font-weight:600;margin:8px 0 4px">Заметки</div>
+              <ul style="margin:0;padding-left:18px">${notes || '<li>нет</li>'}</ul>
+              <div style="font-weight:600;margin:8px 0 4px">Инструменты</div>
+              <table class="sysp-tbl" style="width:100%;font-size:12px"><thead><tr><th>#</th><th>Имя</th><th>Ок</th><th>мс</th></tr></thead>
+              <tbody>${tools || '<tr><td colspan="4">—</td></tr>'}</tbody></table>
+            </div>`;
+          } catch (e) {
+            detail.innerHTML = `<div class="sysp-empty">${esc(e.message || 'ошибка')}</div>`;
+          }
+        };
+      });
+    } catch (e) {
+      box.innerHTML = `<div class="sysp-empty">Нет данных (/api/mimir/chat-runs): ${esc(e.message || '')}</div>`;
+    }
+  }
+
+  function fmtShort(iso) {
+    if (!iso) return '—';
+    try { return new Date(iso).toLocaleString('ru-RU'); } catch (_) { return '—'; }
+  }
+
+  async function apiGet(url) {
+    const auth = await AsgardAuth.getAuth();
+    const r = await fetch(url, { headers: { Authorization: 'Bearer ' + auth.token } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
   }
 
   async function doAnalyze() {

@@ -275,6 +275,9 @@ window.AsgardApprovalPaymentPage = (function() {
       const urgentBanner = isUrg
         ? `<div style="margin-top:7px;padding:6px 10px;border-radius:8px;background:color-mix(in srgb, var(--err, #c8293b) 16%, transparent);border-left:3px solid var(--err, #c8293b);font-size:12.5px;font-weight:800;color:var(--err, #c8293b)">⚡ СРОЧНО!!!!</div>`
         : '';
+      const pauseBanner = (item.is_paused || (item.pause_reason && String(item.pause_reason).trim()))
+        ? `<div style="margin-top:7px;padding:6px 10px;border-radius:8px;background:color-mix(in srgb, var(--gold) 14%, transparent);border-left:3px solid var(--gold);font-size:12px;font-weight:700;color:var(--gold);word-break:break-word" title="${esc(item.pause_reason || '')}">⏸ На паузе${item.pause_reason ? ': ' + esc(String(item.pause_reason).slice(0, 80)) : ''}</div>`
+        : '';
       const chips = [
         item.initiator_name ? `от ${esc(String(item.initiator_name).split(' ')[0])}` : '',
         item.supplier_inn ? `ИНН ${esc(item.supplier_inn)}` : '',
@@ -360,6 +363,7 @@ window.AsgardApprovalPaymentPage = (function() {
             <div class="help" style="margin-top:4px">${item.basis_text ? esc(item.basis_text) + ' · ' : ''}${new Date(item.updated_at).toLocaleString('ru-RU')}</div>
             ${spendBanner}
             ${urgentBanner}
+            ${pauseBanner}
             ${reworkNote}
             ${obsNote}
             ${autoNote}
@@ -755,6 +759,9 @@ window.AsgardApprovalPaymentPage = (function() {
         ${(it.is_urgent === true || it.initiator_intent === 'urgent')
           ? ' <span class="ap-flag" style="background:color-mix(in srgb, var(--err, #c8293b) 16%, transparent);color:var(--err, #c8293b);font-weight:800">⚡ СРОЧНО!!!!</span>'
           : ''}
+        ${(it.is_paused || (it.pause_reason && String(it.pause_reason).trim()))
+          ? ` <span class="ap-flag" style="background:color-mix(in srgb, var(--gold) 16%, transparent);color:var(--gold);font-weight:700" title="${esc(it.pause_reason || '')}">⏸ На паузе</span>`
+          : ''}
         ${it.is_request ? ' <span class="ap-flag ap-flag--warn" style="background:#ede9fe;color:#5b21b6">ЗАЯВКА</span>' : ''}
         ${it.invoice_number ? `<span class="help"> №${esc(it.invoice_number)}</span>` : ''}
         ${spendChip(it)}
@@ -764,6 +771,9 @@ window.AsgardApprovalPaymentPage = (function() {
           ? `<div class="ap-approver" title="${esc(`Согласовал: ${it.dir_approved_name || it.dir_approved_short}`)}">✓ Согласовано: ${esc(it.dir_approved_short || it.dir_approved_name)}</div>`
           : ''}
         ${it.has_dir_note ? `<div class="help" style="margin-top:4px;color:var(--t2)">✎ ${esc(String(it.dir_note).slice(0, 70))}</div>` : ''}
+        ${(it.is_paused || (it.pause_reason && String(it.pause_reason).trim()))
+          ? `<div style="margin-top:4px;font-size:11.5px;font-weight:700;color:var(--gold);word-break:break-word">⏸ ${esc(String(it.pause_reason || 'На паузе').slice(0, 100))}</div>`
+          : ''}
         <!-- D-576: дата согласования — до срока оплаты, если она задана. -->
         ${it.approval_deadline ? `<div style="margin-top:4px;font-size:11.5px;font-weight:700;color:var(--err, #c8293b)">Согласовать до ${esc(String(it.approval_deadline).slice(0, 10).split('-').reverse().join('.'))}</div>` : ''}
         <!-- D-561 (14.12.2026, заказчик): «в реестре оплат у бухгалтерии нужен
@@ -786,7 +796,7 @@ window.AsgardApprovalPaymentPage = (function() {
           <button type="button" class="btn ghost" data-obs-dl="${esc(String(it.obs_letter_doc_id))}" data-obs-fmt="docx" title="Скачать письмо по ОБС в Word">⬇ Письмо Word</button>
           <button type="button" class="btn ghost" data-obs-dl="${esc(String(it.obs_letter_doc_id))}" data-obs-fmt="pdf" title="Скачать письмо по ОБС в PDF">⬇ Письмо PDF</button>
         </span>` : ''}
-        <button type="button" class="btn primary" data-paid="${it.id}" style="margin-left:6px">✓ Оплачено</button>
+        <button type="button" class="btn primary" data-paid="${it.id}" style="margin-left:6px"${(it.is_paused || (it.pause_reason && String(it.pause_reason).trim())) ? ' disabled title="Счёт на паузе инициатора"' : ''}>${(it.is_paused || (it.pause_reason && String(it.pause_reason).trim())) ? '⏸ На паузе' : '✓ Оплачено'}</button>
       </td>
     </tr>`;
     const rowOther = (it) => `<tr data-entity="${esc(it.entity_type)}" data-id="${it.id}" style="cursor:pointer">
@@ -1651,7 +1661,17 @@ window.AsgardApprovalPaymentPage = (function() {
       || !!(pay.pp_number && String(pay.pp_number).trim())
       || !!pay.pp_date
       || !!(pay.pp_file_path && String(pay.pp_file_path).trim())
-      || !!pay.payment_doc_id;
+      || !!pay.payment_doc_id
+      /* V573: частичные платежи — тоже движение денег. */
+      || pay.is_partial === true
+      || Number(pay.paid_parts) > 0
+      || Number(pay.paid_parts_count) > 0
+      || pay.has_payment_parts === true
+      || Number(pay.paid_amount) > 0
+      || ['partial', 'paid'].includes(String(pay.registry_pay_status || pay.pay_status || '').toLowerCase());
+  }
+  function payIsPaused(pay) {
+    return !!(pay && (pay.is_paused || (pay.pause_reason && String(pay.pause_reason).trim())));
   }
 
   /**
@@ -1822,6 +1842,9 @@ window.AsgardApprovalPaymentPage = (function() {
                 ${(pay.is_urgent === true || pay.initiator_intent === 'urgent')
                   ? '<dt>Метка</dt><dd><strong style="color:var(--err, #c8293b)">⚡ СРОЧНО!!!!</strong> счёт помечен инициатором</dd>'
                   : ''}
+                ${(pay.is_paused || (pay.pause_reason && String(pay.pause_reason).trim()))
+                  ? `<dt>Пауза</dt><dd><strong style="color:var(--gold)">⏸ На паузе</strong>${pay.pause_reason ? ' — ' + esc(pay.pause_reason) : ''}<div class="ap-hint">Согласовать нельзя, пока инициатор не снимет паузу.</div></dd>`
+                  : ''}
                 ${pay.approval_deadline ? `<dt>Согласовать до</dt><dd><strong style="color:var(--err, #c8293b)">${esc(String(pay.approval_deadline).slice(0, 10).split('-').reverse().join('.'))}</strong></dd>` : ''}
                 ${/* D-577: счёт, оплаченный частями. Бухгалтерия должна видеть
                      «оплачено 1 из 2, остаток 370 575 ₽» и какую часть платить
@@ -1924,8 +1947,8 @@ window.AsgardApprovalPaymentPage = (function() {
               </div>
             </div>` : `
             <div class="proc-pay-modal__actions" style="flex-direction:row;flex-wrap:wrap;gap:8px">
-              <button type="button" class="btn primary" id="dir-approve"${pay.items_sum_mismatch ? ' disabled title="Сначала поправьте позиции — сумма не сходится"' : ''}>Согласовать</button>
-              <button type="button" class="btn ghost" id="dir-reject">Вернуть</button>
+              <button type="button" class="btn primary" id="dir-approve"${(pay.items_sum_mismatch || pay.is_paused || (pay.pause_reason && String(pay.pause_reason).trim())) ? ' disabled title="' + (pay.is_paused || pay.pause_reason ? 'Счёт на паузе инициатора' : 'Сначала поправьте позиции — сумма не сходится') + '"' : ''}>Согласовать</button>
+              <button type="button" class="btn ghost" id="dir-reject"${(pay.is_paused || (pay.pause_reason && String(pay.pause_reason).trim())) ? ' disabled title="Счёт на паузе инициатора"' : ''}>Вернуть</button>
             </div>`}
             <!-- D-544: зона баннера подтверждения. Пустая и скрытая, пока
                  действие не нажали — тогда здесь появляется «Точно?». -->
@@ -2277,6 +2300,7 @@ window.AsgardApprovalPaymentPage = (function() {
           <button type="button" class="proc-pay-req__cp" data-copy="${esc(String(v))}" title="Скопировать">⧉</button></dd>`).join('')}</dl>`
         : `<p class="proc-pay-modal__hint">Реквизитов нет — заполните карточку поставщика (ИНН/КПП/БИК/р-с), и они появятся здесь для копирования.</p>`}
     </div>`;
+    const paused = payIsPaused(pay);
     const st = pay.status_label || (pay.pay_timing === 'deferred' ? 'Одобрен, ждёт даты' : 'Ожидает оплаты');
     const openUrl = fileApi || fileStatic || '';
     const html = `
@@ -2287,6 +2311,10 @@ window.AsgardApprovalPaymentPage = (function() {
               <div class="proc-pay-modal__section-title">Оплата счёта</div>
               <div class="proc-pay-modal__sum">${money2(pay.amount)}</div>
               <span class="proc-pay-status proc-pay-status--pay">${esc(st)}</span>
+              ${paused ? `<div style="margin-top:10px;padding:9px 12px;border-radius:9px;background:color-mix(in srgb, var(--gold) 14%, transparent);border-left:3px solid var(--gold);font-size:12.5px;font-weight:700;color:var(--gold);word-break:break-word">
+                ⏸ На паузе инициатора${pay.pause_reason ? ': ' + esc(String(pay.pause_reason)) : ''}
+                <div class="ap-hint" style="font-weight:500;color:var(--t2);margin-top:3px">Оплата недоступна, пока инициатор не снимет паузу.</div>
+              </div>` : ''}
               <dl class="proc-pay-modal__meta" style="margin-top:12px">
                 <dt>Поставщик</dt><dd>${esc(pay.supplier_name || '—')}</dd>
                 ${pay.supplier && pay.supplier.inn ? `<dt>ИНН / КПП</dt><dd>${esc(pay.supplier.inn)}${pay.supplier.kpp ? ' / ' + esc(pay.supplier.kpp) : ''}</dd>` : ''}
@@ -2329,10 +2357,10 @@ window.AsgardApprovalPaymentPage = (function() {
                 ПП необязательно: если поручения ещё нет, оплату можно отметить сейчас —
                 в истории останется пометка «без ПП».
               </div>
-              <button class="btn primary" id="pi-pay-bank" style="width:100%">Подтвердить оплату</button>
+              <button class="btn primary" id="pi-pay-bank" style="width:100%"${paused ? ' disabled title="Счёт на паузе инициатора"' : ''}>${paused ? '⏸ На паузе — оплата недоступна' : 'Подтвердить оплату'}</button>
             </div>
             <div style="text-align:center">
-              <button type="button" class="proc-pay-btn-ghost" id="pi-buh-rework">Вернуть на доработку</button>
+              <button type="button" class="proc-pay-btn-ghost" id="pi-buh-rework"${paused ? ' disabled title="Счёт на паузе инициатора"' : ''}>Вернуть на доработку</button>
             </div>
           </div>
           <div class="proc-pay-modal__preview" data-buh-api="${esc(fileApi || '')}" data-buh-name="${esc(fileName)}" data-buh-kind="${kind}">

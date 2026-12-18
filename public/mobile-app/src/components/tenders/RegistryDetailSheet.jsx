@@ -20,6 +20,7 @@ import { formatDate, formatMoney } from '@/lib/utils';
 import { FileText, Eye, Download, ListChecks } from 'lucide-react';
 import DocPreviewSheet from './DocPreviewSheet';
 import { fileDownloadUrl, downloadProtected } from '@/lib/fileDownload';
+import { PrintButton } from '@/components/shared/PrintButton';
 import WinWorkSheet from './WinWorkSheet';
 
 /**
@@ -440,41 +441,49 @@ export default function RegistryDetailSheet({ tender, open, onClose, onChanged }
                     >
                       <Eye size={17} /> Открыть смету
                     </button>
+                  <button
+                    type="button"
+                    className="spring-tap"
+                    aria-label="Скачать смету"
+                    style={{
+                      minWidth: 48, minHeight: 48, borderRadius: 14,
+                      background: 'var(--bg-elevated)', color: 'var(--text-primary)',
+                      border: '0.5px solid var(--border-norse)',
+                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                    }}
+                    onClick={() => onDownloadFile(reviewData.estimate_file)}
+                  >
+                    <Download size={18} />
+                  </button>
+                  <PrintButton
+                    variant="icon"
+                    label="Распечатать смету"
+                    url={reviewData.estimate_file.download_url || (reviewData.estimate_file.filename ? `/api/files/download/${encodeURIComponent(reviewData.estimate_file.filename)}` : '')}
+                    fileName={reviewData.estimate_file.original_name || 'Смета.pdf'}
+                    title="Смета"
+                    style={{ width: 48, height: 48, borderRadius: 14, border: '0.5px solid var(--border-norse)', background: 'var(--bg-elevated)' }}
+                  />
+                </div>
+                {reviewData?.tkp_file && (
+                  <div
+                    className="rounded-xl px-3 py-3 flex items-center gap-3"
+                    style={{ background: 'var(--bg-elevated)', border: '0.5px solid var(--border-norse)' }}
+                  >
+                    <FileText size={18} style={{ color: 'var(--blue)', flexShrink: 0 }} />
+                    <p className="c-primary text-[13px] min-w-0 flex-1 truncate">
+                      {reviewData.tkp_file.original_name || 'ТКП'}
+                    </p>
                     <button
                       type="button"
                       className="spring-tap"
-                      aria-label="Скачать смету"
-                      style={{
-                        minWidth: 48, minHeight: 48, borderRadius: 14,
-                        background: 'var(--bg-elevated)', color: 'var(--text-primary)',
-                        border: '0.5px solid var(--border-norse)',
-                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                      }}
-                      onClick={() => onDownloadFile(reviewData.estimate_file)}
+                      aria-label="Открыть ТКП"
+                      style={{ background: 'none', border: 'none', color: 'var(--blue)' }}
+                      onClick={() => setPreview({ docId: reviewData.tkp_file.id, title: 'ТКП' })}
                     >
-                      <Download size={18} />
+                      <Eye size={17} />
                     </button>
                   </div>
-                  {reviewData?.tkp_file && (
-                    <div
-                      className="rounded-xl px-3 py-3 flex items-center gap-3"
-                      style={{ background: 'var(--bg-elevated)', border: '0.5px solid var(--border-norse)' }}
-                    >
-                      <FileText size={18} style={{ color: 'var(--blue)', flexShrink: 0 }} />
-                      <p className="c-primary text-[13px] min-w-0 flex-1 truncate">
-                        {reviewData.tkp_file.original_name || 'ТКП'}
-                      </p>
-                      <button
-                        type="button"
-                        className="spring-tap"
-                        aria-label="Открыть ТКП"
-                        style={{ background: 'none', border: 'none', color: 'var(--blue)' }}
-                        onClick={() => setPreview({ docId: reviewData.tkp_file.id, title: 'ТКП' })}
-                      >
-                        <Eye size={17} />
-                      </button>
-                    </div>
-                  )}
+                )}
                 </>
               )}
             </div>
@@ -621,6 +630,14 @@ export default function RegistryDetailSheet({ tender, open, onClose, onChanged }
                     >
                       <Download size={17} />
                     </button>
+                    <PrintButton
+                      variant="icon"
+                      label="Распечатать документ"
+                      url={f.download_url || f.file_url || (f.filename ? `/api/files/download/${encodeURIComponent(f.filename)}` : '')}
+                      fileName={f.original_name || f.filename || 'Документ.pdf'}
+                      title={f.original_name || f.filename || 'Документ'}
+                      style={{ width: 32, height: 32, color: 'var(--text-secondary)' }}
+                    />
                   </div>
                 );
               })}

@@ -86,6 +86,20 @@ export async function loadMimirConductorStats() {
   }
 }
 
+/** Прогоны чата Мимира (трассы L1/L2/L3) */
+export function loadMimirChatRuns(params = {}) {
+  const qs = new URLSearchParams();
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.level) qs.set('level', String(params.level));
+  if (params.user_id) qs.set('user_id', String(params.user_id));
+  const q = qs.toString();
+  return api('/api/mimir/chat-runs' + (q ? '?' + q : '')).catch(() => null);
+}
+
+export function loadMimirChatRun(id) {
+  return api('/api/mimir/chat-runs/' + encodeURIComponent(id)).catch(() => null);
+}
+
 /* ── Утилиты ────────────────────────────────────────────────────────────── */
 export function fmtMb(mb) {
   if (!Number.isFinite(+mb)) return '—';

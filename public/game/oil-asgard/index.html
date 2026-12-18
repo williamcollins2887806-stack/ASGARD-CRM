@@ -15,9 +15,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="ASGARD OIL" />
   <title>ASGARD OIL — двор ярла</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
+  <!-- Шрифты только локальные (system-ui / Segoe UI из styles.css).
+       fonts.googleapis.com на мобильных сетях в РФ часто падает, а старый
+       capture-listener на error рисовал «Промысел не загрузился» поверх
+       уже запущенной игры — ровно та жалоба с телефона. -->
   <link rel="stylesheet" href="styles.css?v=2" />
 </head>
 <body>
@@ -28,7 +29,9 @@
   <!-- Сбой старта обязан быть видно. Раньше любая ошибка загрузки модуля
        оставляла игрока с синим фоном #aoRoot без единого намёка, а причину
        приходилось искать с ноутбука. Теперь показываем текст ошибки прямо
-       на экране — и на телефоне сразу понятно, что именно не загрузилось. -->
+       на экране — и на телефоне сразу понятно, что именно не загрузилось.
+       ВАЖНО: ловим только сбои МОДУЛЕЙ игры. Ошибки <link>/<img>/шрифтов
+       и фоновые 404 ассетов игру не останавливают. -->
   <script>
     (function () {
       var shown = false;
@@ -45,17 +48,54 @@
             '<h1 style="font-size:19px;margin:12px 0 8px">Промысел не загрузился</h1>' +
             '<p style="opacity:.75;line-height:1.5;margin:0 0 16px;font-size:14px">' +
             'Обновите страницу. Если не помогает — очистите данные сайта для asgard-crm.ru.</p>' +
+            '<button type="button" id="aoFailReload" style="margin:0 0 14px;padding:10px 18px;' +
+            'border-radius:12px;border:0;background:#c8a84b;color:#1a1208;font-weight:800;' +
+            'font-size:14px">Обновить</button>' +
             '<div style="font-size:11px;opacity:.5;word-break:break-word">' +
             String(msg || '').replace(/[<>&]/g, '') + '</div></div>';
           document.body.appendChild(box);
+          var btn = document.getElementById('aoFailReload');
+          if (btn) btn.onclick = function () {
+            try {
+              if (window.caches && caches.keys) {
+                caches.keys().then(function (keys) {
+                  return Promise.all(keys.filter(function (k) {
+                    return String(k).indexOf('asgard-oil-') === 0;
+                  }).map(function (k) { return caches.delete(k); }));
+                }).finally(function () { location.reload(); });
+                return;
+              }
+            } catch (e) { /* ignore */ }
+            location.reload();
+          };
         } catch (e) { /* показать не смогли — молчим, чтобы не зациклиться */ }
       }
+      function isGameModuleError(e) {
+        if (!e) return false;
+        // Скриптовая/рантайм ошибка с текстом — важна.
+        if (e.message && String(e.message).length) {
+          // Шум расширений и сторонних скриптов не считаем фаталом игры.
+          if (/Script error\.?/i.test(e.message) && !e.filename) return false;
+          return true;
+        }
+        var t = e.target;
+        if (!t) return false;
+        var tag = (t.tagName || '').toLowerCase();
+        if (tag !== 'script') return false;
+        var src = t.src || t.getAttribute('src') || '';
+        return /\/game\/oil-asgard\/js\//.test(src) || /\/js\/game\.js|\/js\/ui\.js/.test(src);
+      }
       window.addEventListener('error', function (e) {
-        fail(e && (e.message || (e.target && e.target.src) || ''));
+        if (!isGameModuleError(e)) return;
+        fail(e && (e.message || (e.target && (e.target.src || e.target.href)) || ''));
       }, true);
       window.addEventListener('unhandledrejection', function (e) {
         var r = e && e.reason;
-        fail(r && (r.message || r));
+        // Фоновые API (oil snapshot / exchange) не должны перекрывать поле.
+        var msg = r && (r.message || String(r));
+        if (!msg) return;
+        if (/\/api\/oil|HTTP \d+|Failed to fetch|NetworkError|Load failed/i.test(String(msg))) return;
+        fail(msg);
       });
       window.__aoFail = fail;
     })();
@@ -72,18 +112,23 @@
     // на более старых WebView (встроенные браузеры, старые Android) модуль
     // падал синтаксической ошибкой целиком: HUD не рисовался, оставался
     // синий фон #aoRoot. Версия ниже синхронизируется tools/sync_oil_version.py.
-    import { Game } from './js/game.js?v=20.28.1023';
-    import { Ui } from './js/ui.js?v=20.28.1023';
+    import { Game } from './js/game.js?v=20.28.1124';
+    import { Ui } from './js/ui.js?v=20.28.1124';
 
-    const game = new Game({
-      canvas: document.getElementById('aoCanvas'),
-      overlays: null,
-      store: window.localStorage,
-    });
-    const ui = new Ui({ root: document.getElementById('aoRoot'), game });
-    game.ui = ui;
-    ui.game = game;
-    game.start();
+    try {
+      const game = new Game({
+        canvas: document.getElementById('aoCanvas'),
+        overlays: null,
+        store: window.localStorage,
+      });
+      const ui = new Ui({ root: document.getElementById('aoRoot'), game });
+      game.ui = ui;
+      ui.game = game;
+      game.start();
+    } catch (err) {
+      if (window.__aoFail) window.__aoFail(err && (err.message || err));
+      throw err;
+    }
 
     // Офлайн-кэш игры. Игра живёт внутри приложения (/m/game/oil-asgard/),
     // поэтому регистрируем КОРНЕВОЙ /sw.js: он уже покрывает эту область и

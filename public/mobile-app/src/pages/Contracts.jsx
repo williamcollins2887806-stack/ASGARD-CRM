@@ -13,6 +13,7 @@ import {
 import { StatCard, StatRow } from '@/components/shared/StatCard';
 import { formatDate, formatMoney } from '@/lib/utils';
 import AsgardSelect from '@/components/ui/AsgardSelect';
+import { PrintButton } from '@/components/shared/PrintButton';
 
 const STATUS_MAP = {
   active:     { label: 'Действующий',   color: 'var(--green)' },
@@ -283,14 +284,22 @@ function ContractDetailSheet({ contract, onClose }) {
         ))}
 
         {c.file_url && (
-          <a
-            href={c.file_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-action spring-tap mt-1 bg-elevated c-blue"
-          >
-            <ExternalLink size={16} /> Скачать договор
-          </a>
+          <>
+            <a
+              href={c.file_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-action spring-tap mt-1 bg-elevated c-blue"
+            >
+              <ExternalLink size={16} /> Скачать договор
+            </a>
+            <PrintButton
+              url={c.file_url}
+              fileName={String(c.file_url).split('/').pop() || `Договор_${c.number || c.id}`}
+              title={`Договор №${c.number || c.id}`}
+              label="Распечатать договор"
+            />
+          </>
         )}
       </div>
     </BottomSheet>

@@ -205,19 +205,113 @@ async function search(db, args) {
     return 'не удалось выполнить поиск: ' + String(e.message || '').slice(0, 140);
   }
 
-  if (!rows.length) {
-    return 'По запросу «' + q + '» в общей папке ничего не найдено'
-      + (scope ? ' в папке «' + scope + '»' : '') + '. '
-      + 'Попробуй одно-два слова (короче) или посмотри папку: list_shared_drive(path="ObshayaAsgard").';
+  // ── AND по имени пуст — пробуем OR с рангом (18.12.2026) ─────────────
+  // «каналоочистительная машина» не встречается в именах целиком, а файл
+  // «Перечень имущества и оборудования» содержит «машины»/«оборудование».
+  // Возвращаем по одному совпадению любого слова, отсортировано по числу
+  // совпавших слов, — модель видит кандидата, а не «ничего не найдено».
+  if (!rows.length && terms.length > 1) {
+    try {
+      const orWhere = [];
+      const orParams = [];
+      const score = [];
+      for (const t of terms.slice(0, 6)) {
+        orParams.push(`%${t}%`);
+        const p = '$' + orParams.length;
+        orWhere.push('(rel_path ILIKE ' + p + ' OR name ILIKE ' + p + ')');
+        score.push('(CASE WHEN rel_path ILIKE ' + p + ' OR name ILIKE ' + p + ' THEN 1 ELSE 0 END)');
+      }
+      if (extRaw) {
+        const list = extRaw.split(',').map((e) => (e.startsWith('.') ? e : '.' + e)).filter(Boolean);
+        orParams.push(list);
+        orWhere.push('ext = ANY($' + orParams.length + ')');
+      }
+      if (scope) {
+        orParams.push(scope + '/%');
+        orWhere.push('rel_path LIKE $' + orParams.length);
+      }
+      orParams.push(limit);
+      const rr = await db.query(
+        `SELECT rel_path, name, is_dir, size_bytes, mtime, ext,
+                (${score.join(' + ')}) AS score
+           FROM shared_drive_index
+          WHERE ${orWhere.join(' AND ')}
+          ORDER BY score DESC, mtime DESC NULLS LAST
+          LIMIT $${orParams.length}`,
+        orParams
+      );
+      rows = rr.rows || [];
+    } catch (_) { /* остаёмся без fallback */ }
   }
 
-  const out = ['Найдено в общей папке: ' + rows.length + ' (запрос «' + q + '»)'];
+  // ── Поиск по содержимому (OCR) — 18.12.2026 ──────────────────────────
+  // Раньше list_shared_drive(query) искал только по имени и пути. Живой
+  // разбор: «биоорганическ»/«21.10.60-...» есть в тексте документов, а не
+  // в имени — модель получала пустоту и шла дальше. Теперь дополнительно
+  // смотрим shared_drive_ocr (status='done') и отдаём фрагмент с путём.
+  //
+  // 18.12.2026 (вечер): ИСКАЛИ ПО AND ВСЕХ СЛОВ. Запрос «каналоочистительная
+  // машина» не находил перечень имущества, где написано «А/М Камаз АКН /
+  // илосос / Автоцистерна промысловая» — модель делала вывод «техники нет».
+  // Теперь по содержимому — OR с рангом: документ, где встретилось больше
+  // слов запроса, выше; одно совпадение уже даёт кандидата, а модель решает
+  // по фрагменту.
+  let ocrHits = [];
+  if (terms.length) {
+    try {
+      const conds = [];
+      const ovals = [];
+      const scoreParts = [];
+      for (const t of terms.slice(0, 6)) {
+        ovals.push(`%${t}%`);
+        const p = '$' + ovals.length;
+        conds.push('ocr_text ILIKE ' + p);
+        scoreParts.push('(CASE WHEN ocr_text ILIKE ' + p + ' THEN 1 ELSE 0 END)');
+      }
+      ovals.push(Math.min(10, Math.max(4, limit)));
+      const or = await db.query(
+        `SELECT rel_path, ocr_text, (${scoreParts.join(' + ')}) AS score
+           FROM shared_drive_ocr
+          WHERE status = 'done' AND ocr_text IS NOT NULL
+            AND (${conds.join(' OR ')})
+          ORDER BY score DESC, processed_at DESC NULLS LAST, id DESC
+          LIMIT $${ovals.length}`,
+        ovals
+      );
+      ocrHits = or.rows || [];
+    } catch (_) { ocrHits = []; }
+  }
+
+  if (!rows.length && !ocrHits.length) {
+    return 'По запросу «' + q + '» в общей папке ничего не найдено'
+      + (scope ? ' в папке «' + scope + '»' : '') + '. '
+      + 'Попробуй одно-два слова (короче), синоним (например «илосос»/«АКН»/«перечень»/«ПТС») '
+      + 'или посмотри папку: list_shared_drive(path="ObshayaAsgard").';
+  }
+
+  const out = ['Найдено в общей папке: ' + rows.length + ' по имени/пути (запрос «' + q + '»)' ];
   for (const r of rows) {
     out.push('  ' + r.rel_path + (r.is_dir ? '/' : ' — ' + sizeRu(r.size_bytes))
       + (r.mtime ? ' · ' + String(r.mtime).slice(0, 10) : ''));
   }
+  if (ocrHits.length) {
+    out.push('');
+    out.push('Найдено по содержимому (OCR): ' + ocrHits.length);
+    for (const h of ocrHits) {
+      const txt = String(h.ocr_text || '').replace(/\s+/g, ' ');
+      const tl = txt.toLowerCase();
+      let pos = -1;
+      for (const t of terms) { pos = tl.indexOf(t); if (pos >= 0) break; }
+      const frag = pos >= 0
+        ? txt.slice(Math.max(0, pos - 160), Math.min(txt.length, pos + 260))
+        : txt.slice(0, 300);
+      const sc = Number(h.score) || 0;
+      out.push('  ' + h.rel_path + ' (совпало слов: ' + sc + '/' + Math.min(terms.length, 6)
+        + ') — «…' + frag + '…»');
+    }
+  }
   out.push('');
-  out.push('Прочитать: read_file(source="shared_drive", path="<путь из списка>").');
+  out.push('Прочитать: read_file(source="shared_drive", path="<путь из списка>") — mode=text отдаёт текст целиком по offset; для скана без текста mode=pages.');
   return out.join('\n');
 }
 

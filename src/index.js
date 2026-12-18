@@ -628,15 +628,22 @@ fastify.addHook('onSend', (request, reply, payload, done) => {
 // Барьер: /uploads/private/** НЕ раздаётся статикой — только через ACL-роуты.
 // Хук на КОРНЕВОМ инстансе: дочерний плагин не покрыл бы маршруты статики.
 fastify.addHook('onRequest', (req, reply, next) => {
-  const url = String(req.raw.url || '');
-  if (/^\/uploads\/private(\/|$)/i.test(url)) {
+  // Нормализуем URL до проверки: `//uploads//private/...` раньше проходил regex
+  // с одним слэшем, а @fastify/static нормализовал путь и отдавал файл (найдено
+  // верификатором 18.12.2026 на проде: /uploads//private/... → 200).
+  const rawUrl = String(req.raw.url || '');
+  const pathOnly = rawUrl.split('?')[0];
+  let decoded = pathOnly;
+  try { decoded = decodeURIComponent(pathOnly); } catch (_) { /* оставляем как есть */ }
+  const url = decoded.replace(/\\/g, '/').replace(/\/{2,}/g, '/');
+  if (/^\/uploads\/private(\/|$)/i.test(url) || /^\/uploads\/private(\/|$)/i.test(decoded)) {
     return reply.code(404).send({ error: 'Не найдено' });
   }
   // D-378 (P3 от верификатора 25.10.2026): письма для ОБС — внешние документы
   // с реквизитами и суммами. Каталог раздавался nginx напрямую, и PDF/HTML
   // открывались по одной ссылке без авторизации. Отдаём их ТОЛЬКО через
   // ACL-роут /api/doc-registry/:id/letter-file.
-  if (/^\/uploads\/doc-hub\/obs-letters(\/|$)/i.test(url)) {
+  if (/^\/uploads\/doc-hub\/obs-letters(\/|$)/i.test(url) || /^\/uploads\/doc-hub\/obs-letters(\/|$)/i.test(decoded)) {
     return reply.code(404).send({ error: 'Не найдено' });
   }
   next();
@@ -1066,6 +1073,9 @@ fastify.register(require('./routes/staff-documents'), { prefix: '/api/staff' });
 fastify.register(require("./routes/employee_collections"), { prefix: "/api/employee-collections" });
 fastify.register(require('./routes/notifications'), { prefix: '/api/notifications' });
 fastify.register(require('./routes/files'), { prefix: '/api/files' });
+// Печать файлов на офисный принтер (Canon MF750C) из мобильной CRM.
+// Сервер видит офисную сеть через tun0, CUPS — на localhost:631.
+fastify.register(require('./routes/print'), { prefix: '/api/print' });
 // Общая папка офиса (\\192.168.22.10\WorkFolder) через FUSE-мост asgard-share.
 // Путь — SHARED_DRIVE_ROOT, иначе роуты отвечают 503, а не 500.
 fastify.register(require('./routes/shared-drive'), { prefix: '/api/shared-drive' });
@@ -1078,6 +1088,18 @@ try {
   fastify.addHook('onClose', async () => { scanOcrWorker.stop(); });
 } catch (scanOcrErr) {
   fastify.log.warn('[ScanOCR] Init skipped: ' + scanOcrErr.message);
+}
+// Контур распределения сканов из СКАНЫ по связанным папкам (V573):
+// скан лежит в СКАНЫ 72 часа, затем Мимир ищет подходящую папку по
+// содержимому и перемещает файл (SMB2-rename).
+try {
+  const { SharedDriveDistributor } = require('./services/shared-drive-distributor');
+  const scanDistributor = new SharedDriveDistributor(fastify.db, fastify.log);
+  fastify.addHook('onReady', async () => { scanDistributor.start(); fastify.log.info('[ScanDist] Background worker started'); });
+  fastify.addHook('onClose', async () => { scanDistributor.stop(); });
+  fastify.decorate('scanDistributor', scanDistributor);
+} catch (scanDistErr) {
+  fastify.log.warn('[ScanDist] Init skipped: ' + scanDistErr.message);
 }
 fastify.register(require('./routes/settings'), { prefix: '/api/settings' });
 fastify.register(require('./routes/reports'), { prefix: '/api/reports' });

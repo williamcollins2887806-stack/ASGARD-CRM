@@ -71,6 +71,8 @@ async function findOverdue(db, now = new Date()) {
            нельзя: возвращённые бухгалтерией (payment_status='rework'/'question')
            и счета с уже прошедшими деньгами, у которых status не переписали.
            Крон слал по ним «счёт просрочен» (на клоне — 12 возвращённых). */
+        /* V573: счёт на паузе инициатора — не просрочка. */
+        AND COALESCE(pause_reason, '') = ''
         AND COALESCE(payment_status,'') NOT IN
             ('rework','question','paid','cash_issued','cash_received','expense_reported')
         AND COALESCE(status,'') <> 'paid'

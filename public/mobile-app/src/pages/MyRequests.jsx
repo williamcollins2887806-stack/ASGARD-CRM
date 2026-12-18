@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { SkeletonList } from '@/components/shared/SkeletonKit';
 import { BottomSheet } from '@/components/shared/BottomSheet';
 import { DocumentPreviewSheet } from '@/components/shared/DocumentPreviewSheet';
+import { PrintButton } from '@/components/shared/PrintButton';
 import { useHaptic } from '@/hooks/useHaptic';
 import { useAuthStore } from '@/stores/authStore';
 import { api } from '@/api/client';
@@ -40,6 +41,7 @@ import { InvoiceUploadSheet } from './my-requests/InvoiceUploadSheet';
 const STAGE_META = {
   draft: { label: 'Черновик', hint: 'Ещё не отправлен директору', icon: FileText, tone: 'var(--text-tertiary)' },
   dir: { label: 'У директора', hint: 'Ждёт решения', icon: Clock, tone: 'var(--gold)' },
+  paused: { label: 'На паузе', hint: 'Согласование и оплата остановлены', icon: Clock, tone: 'var(--gold)' },
   invoice: { label: 'Ждёт счёт', hint: 'Заявка согласована — приложите счёт', icon: FileText, tone: '#7c3aed' },
   buh: { label: 'У бухгалтерии', hint: 'Согласован, ждёт оплаты', icon: Wallet, tone: 'var(--blue)' },
   paid: { label: 'Оплачен', hint: 'Платёж проведён', icon: CheckCircle2, tone: 'var(--green)' },
@@ -89,8 +91,12 @@ export default function MyRequests() {
   const [preview, setPreview] = useState(null);     // { id, title }
   // 04.12.2026: шторка просмотра платёжки (файл требует авторизации).
   const [proofOpen, setProofOpen] = useState(false);
-  // uploadOpen: true — новый счёт; { draftId } — продолжить существующий черновик.
+  // uploadOpen: true — новый счёт; { draftId } — продолжить черновик;
+  // { substituteId } — подмена счёта у бухгалтерии (V573).
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [reasonSheet, setReasonSheet] = useState(null); // { mode: 'pause'|'return', id }
+  // V573: снятие паузы с просроченным сроком — своя шторка вместо window.prompt.
+  const [unpauseFor, setUnpauseFor] = useState(null);
 
   const switchTab = (t) => {
     haptic.light();
@@ -195,6 +201,15 @@ export default function MyRequests() {
     }
     const f = STAGE_FILTERS.find((s) => s.id === filter);
     const keys = (f && f.match) || [filter];
+    // V573: счёт на паузе остаётся в своей вкладке (директор/бухгалтерия).
+    if (filter === 'dir' || filter === 'buh') {
+      return invoices.filter((x) => {
+        const c = x.stage?.code || 'other';
+        if (c === filter) return true;
+        if (c !== 'paused') return false;
+        return filter === 'buh' ? x.status === 'pending_payment' : x.status === 'awaiting_dir';
+      });
+    }
     return invoices.filter((x) => keys.includes(x.stage?.code || 'other'));
   }, [invoices, filter, returned]);
 
@@ -214,19 +229,34 @@ export default function MyRequests() {
           borderLeft: item.is_urgent ? '3px solid var(--red)' : undefined,
         }}
       >
-        {item.is_urgent && (
-          <div
-            className="mb-1.5 px-2 py-1 rounded-md text-[10.5px] font-extrabold tracking-wide"
-            style={{
-              background: 'color-mix(in srgb, var(--red) 18%, transparent)',
-              color: 'var(--red)',
-              border: '0.5px solid color-mix(in srgb, var(--red) 45%, transparent)',
-              display: 'inline-block',
-            }}
-          >
-            ⚡ СРОЧНО!!!!
-          </div>
-        )}
+        <div className="flex flex-wrap gap-1.5 mb-1.5">
+          {item.is_urgent && (
+            <div
+              className="px-2 py-1 rounded-md text-[10.5px] font-extrabold tracking-wide"
+              style={{
+                background: 'color-mix(in srgb, var(--red) 18%, transparent)',
+                color: 'var(--red)',
+                border: '0.5px solid color-mix(in srgb, var(--red) 45%, transparent)',
+              }}
+            >
+              ⚡ СРОЧНО!!!!
+            </div>
+          )}
+          {item.is_paused && (
+            <div
+              className="px-2 py-1 rounded-md text-[10.5px] font-bold"
+              style={{
+                background: 'color-mix(in srgb, var(--gold) 18%, transparent)',
+                color: 'var(--gold)',
+                border: '0.5px solid color-mix(in srgb, var(--gold) 45%, transparent)',
+                maxWidth: '100%',
+              }}
+              title={item.pause_reason || ''}
+            >
+              ⏸ На паузе{item.pause_reason ? `: ${String(item.pause_reason).slice(0, 40)}` : ''}
+            </div>
+          )}
+        </div>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <p className="text-[15px] font-semibold leading-tight c-primary truncate">
@@ -392,6 +422,11 @@ export default function MyRequests() {
     const meta = STAGE_META[detail.stage?.code] || STAGE_META.other;
     const Icon = meta.icon;
     const isDraft = detail.status === 'draft';
+    /* V573: действия инициатора — пауза, отзыв, возврат, подмена.
+       Только свой счёт (или ADMIN), без денег и частичных платежей. */
+    const isMine = Number(detail.created_by) === Number(user?.id) || String(user?.role || '') === 'ADMIN';
+    const canInitAct = isMine && !hasPayMoney(detail)
+      && ['awaiting_dir', 'pending_payment'].includes(String(detail.status || ''));
     /* D-560e (верификатор 12.12.2026): кто вправе переподать счёт.
        Сервер (`approvalService.resubmit`) пускает ТОЛЬКО инициатора и ADMIN —
        остальным отвечает 403. Кнопку показываем по тому же правилу, иначе
@@ -431,6 +466,24 @@ export default function MyRequests() {
               }}
             >
               ⚡ СРОЧНО!!!! — счёт помечен инициатором
+            </div>
+          )}
+          {detail.is_paused && (
+            <div
+              className="rounded-xl px-3.5 py-2.5 text-[12.5px]"
+              style={{
+                background: 'color-mix(in srgb, var(--gold) 14%, transparent)',
+                border: '1px solid color-mix(in srgb, var(--gold) 40%, transparent)',
+                color: 'var(--text-primary)',
+                lineHeight: 1.4,
+                wordBreak: 'break-word',
+              }}
+            >
+              <span className="font-extrabold" style={{ color: 'var(--gold)' }}>⏸ На паузе</span>
+              {detail.pause_reason ? <> — {detail.pause_reason}</> : null}
+              {detail.paused_by_name ? (
+                <span className="c-tertiary text-[11px] block mt-1">поставил: {detail.paused_by_name}</span>
+              ) : null}
             </div>
           )}
           {/* Сумма + этап */}
@@ -574,6 +627,19 @@ export default function MyRequests() {
                   >
                     ⬇ Письмо PDF
                   </button>
+                  <PrintButton
+                    variant="icon"
+                    label="Распечатать письмо PDF"
+                    url={`/api/doc-registry/${detail.obs_letter_doc_id}/letter-file`}
+                    fileName={`Письмо-ОБС-${detail.invoice_number || detail.id}.pdf`}
+                    title={`Письмо-ОБС-${detail.invoice_number || detail.id}`}
+                    style={{
+                      width: 42, borderRadius: 11,
+                      background: 'color-mix(in srgb, #7c3aed 12%, transparent)',
+                      border: '0.5px solid color-mix(in srgb, #7c3aed 35%, var(--border-norse))',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
                 </div>
               ) : (
                 <p className="text-[11px] c-tertiary mt-1.5">
@@ -825,47 +891,122 @@ export default function MyRequests() {
             </>
           )}
 
-          {/* D-545 (01.12.2026, заказчик): «Отозвать — это отозвать счёт
-              в согласовании». Показываем ТОЛЬКО когда счёт у директора:
-              до этого он черновик (можно править), после — уже решение.
-              D-560k (L3-аудит 13.12.2026): счёт с движением денег сервер
-              отзывать не даёт (409) — блок не рисуем, чтобы телефон не
-              обещал запрещённое действие. */}
-          {detail.status === 'awaiting_dir' && !hasPayMoney(detail) && (
-            <div
-              className="card-glass px-4 py-3"
-              style={{ borderColor: 'color-mix(in srgb, var(--gold) 30%, transparent)' }}
-            >
-              <p className="text-[13px] font-semibold c-primary">Счёт у директора</p>
-              <p className="text-[11.5px] c-tertiary mt-1" style={{ lineHeight: 1.4 }}>
-                Можно отозвать и поправить. После отзыва счёт вернётся в черновик,
-                из очереди директора исчезнет.
-              </p>
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!window.confirm('Отозвать счёт с согласования? Он вернётся в черновик — директор его больше не увидит.')) return;
-                  try {
-                    const id = detail.id;
-                    await api.post(`/payment-invoices/${id}/withdraw`, {});
-                    haptic.success();
-                    toast.success('Счёт отозван — вернулся в черновик');
-                    setDetail(null);
-                    reloadAll();
-                  } catch (e) { toast.error(e?.message || 'Не удалось отозвать'); }
-                }}
-                className="btn-action spring-tap"
-                style={{
-                  marginTop: 10, width: '100%',
-                  background: 'color-mix(in srgb, var(--gold) 14%, transparent)',
-                  border: '0.5px solid color-mix(in srgb, var(--gold) 40%, transparent)',
-                  color: 'var(--text-primary)',
-                }}
+          {/* V573: действия инициатора — пауза, отзыв, возврат, подмена.
+              D-545/D-560k: только свой счёт без движения денег. */}
+          {canInitAct && (() => {
+            const st = String(detail.status || '');
+            const paused = !!detail.is_paused;
+            return (
+              <div
+                className="card-glass px-4 py-3 flex flex-col gap-2"
+                style={{ borderColor: 'color-mix(in srgb, var(--gold) 30%, transparent)' }}
               >
-                Отозвать с согласования
-              </button>
-            </div>
-          )}
+                <p className="text-[13px] font-semibold c-primary">Действия по счёту</p>
+                <p className="text-[11.5px] c-tertiary" style={{ lineHeight: 1.4 }}>
+                  {st === 'pending_payment'
+                    ? 'Счёт у бухгалтерии. Можно поставить на паузу, отозвать в черновик, вернуть или подменить файл.'
+                    : 'Счёт у директора. Можно поставить на паузу, отозвать в черновик или вернуть с причиной.'}
+                </p>
+                <div className="flex flex-col gap-2" style={{ marginTop: 4 }}>
+                  {!paused ? (
+                    <button
+                      type="button"
+                      className="btn-action spring-tap"
+                      style={{
+                        width: '100%',
+                        background: 'color-mix(in srgb, var(--gold) 14%, transparent)',
+                        border: '0.5px solid color-mix(in srgb, var(--gold) 40%, transparent)',
+                      }}
+                      onClick={() => { haptic.light(); setReasonSheet({ mode: 'pause', id: detail.id }); }}
+                    >
+                      ⏸ Поставить на паузу
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-action spring-tap"
+                      style={{
+                        width: '100%',
+                        background: 'color-mix(in srgb, var(--green) 14%, transparent)',
+                        border: '0.5px solid color-mix(in srgb, var(--green) 40%, transparent)',
+                        color: 'var(--green)',
+                      }}
+                      onClick={async () => {
+                        const due = detail.due_date ? String(detail.due_date).slice(0, 10) : null;
+                        const today = new Date().toISOString().slice(0, 10);
+                        if (due && due < today) {
+                          haptic.light();
+                          setUnpauseFor({ id: detail.id, due });
+                          return;
+                        }
+                        try {
+                          const res = await api.post(`/payment-invoices/${detail.id}/unpause`, {});
+                          haptic.success();
+                          toast.success('Пауза снята — счёт снова в очереди');
+                          setDetail((cur) => ({ ...cur, ...(res?.payment || {}), is_paused: false, pause_reason: null }));
+                          reloadAll();
+                        } catch (e) { toast.error(e?.message || 'Не удалось снять паузу'); }
+                      }}
+                    >
+                      ▶ Снять паузу
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-action spring-tap"
+                    style={{
+                      width: '100%',
+                      background: 'color-mix(in srgb, var(--gold) 10%, transparent)',
+                      border: '0.5px solid color-mix(in srgb, var(--gold) 35%, transparent)',
+                    }}
+                    onClick={async () => {
+                      const msg = st === 'pending_payment'
+                        ? 'Отозвать счёт в черновик? Он уйдёт из очереди бухгалтерии; после правок отправьте директору заново.'
+                        : 'Отозвать счёт с согласования? Он вернётся в черновик — директор его больше не увидит.';
+                      if (!window.confirm(msg)) return;
+                      try {
+                        await api.post(`/payment-invoices/${detail.id}/withdraw`, {});
+                        haptic.success();
+                        toast.success('Счёт отозван — вернулся в черновик');
+                        setDetail(null);
+                        reloadAll();
+                      } catch (e) { toast.error(e?.message || 'Не удалось отозвать'); }
+                    }}
+                  >
+                    Отозвать в черновик
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-action spring-tap"
+                    style={{
+                      width: '100%',
+                      background: 'color-mix(in srgb, var(--red) 10%, transparent)',
+                      border: '0.5px solid color-mix(in srgb, var(--red) 35%, transparent)',
+                      color: 'var(--red)',
+                    }}
+                    onClick={() => { haptic.light(); setReasonSheet({ mode: 'return', id: detail.id }); }}
+                  >
+                    Вернуть счёт
+                  </button>
+                  {st === 'pending_payment' && !paused && detail.has_file !== false && (
+                    <button
+                      type="button"
+                      className="btn-action btn-primary spring-tap"
+                      style={{ width: '100%' }}
+                      onClick={() => {
+                        haptic.light();
+                        const id = detail.id;
+                        setDetail(null);
+                        setUploadOpen({ substituteId: id });
+                      }}
+                    >
+                      Подменить счёт
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           {detail.is_returned && (
             <div
@@ -875,6 +1016,7 @@ export default function MyRequests() {
               <p className="text-[13px] font-semibold c-primary">
                 {detail.returned_by === 'buh' ? 'Возвращён бухгалтерией'
                   : detail.returned_by === 'dir' ? 'Возвращён директором'
+                    : detail.returned_by === 'initiator' ? 'Возвращён инициатором'
                     /* D-560f: автора в данных нет — не выдумываем человека. */
                     : detail.auto_closed ? 'Закрыт автоматически'
                       : 'Возвращён — автор не указан'}
@@ -1184,8 +1326,39 @@ export default function MyRequests() {
       {uploadOpen && (
         <InvoiceUploadSheet
           draftId={typeof uploadOpen === 'object' ? uploadOpen.draftId : null}
+          substituteId={typeof uploadOpen === 'object' ? uploadOpen.substituteId : null}
           onClose={() => setUploadOpen(false)}
           onDone={() => { setUploadOpen(false); reloadAll(); }}
+        />
+      )}
+
+      {reasonSheet && (
+        <ReasonActionSheet
+          mode={reasonSheet.mode}
+          invoiceId={reasonSheet.id}
+          onClose={() => setReasonSheet(null)}
+          onDone={(payment) => {
+            setReasonSheet(null);
+            if (reasonSheet.mode === 'return') {
+              setDetail(null);
+            } else if (payment) {
+              setDetail((cur) => (cur ? { ...cur, ...payment, is_paused: true } : cur));
+            }
+            reloadAll();
+          }}
+        />
+      )}
+
+      {unpauseFor && (
+        <UnpauseDueDateSheet
+          invoiceId={unpauseFor.id}
+          oldDue={unpauseFor.due}
+          onClose={() => setUnpauseFor(null)}
+          onDone={(payment) => {
+            setUnpauseFor(null);
+            if (payment) setDetail((cur) => (cur ? { ...cur, ...payment, is_paused: false, pause_reason: null } : cur));
+            reloadAll();
+          }}
         />
       )}
 
@@ -1305,8 +1478,119 @@ function hasPayMoney(d) {
   const ps = String(d.payment_status || '').toLowerCase();
   if (['paid', 'cash_issued', 'cash_received', 'expense_reported'].includes(ps)) return true;
   if (String(d.status || '').toLowerCase() === 'paid') return true;
-  return !!(String(d.pp_number || '').trim() || d.pp_date
-    || String(d.pp_file_path || '').trim() || d.payment_doc_id);
+  if (String(d.pp_number || '').trim() || d.pp_date
+    || String(d.pp_file_path || '').trim() || d.payment_doc_id) return true;
+  /* V573/V568: частичная оплата — остаток > 0 при paid_parts, или is_partial. */
+  if (d.is_partial === true) return true;
+  if (d.has_payment_parts === true) return true;
+  if (Number(d.paid_parts) > 0) return true;
+  if (Number(d.paid_parts_count) > 0) return true;
+  if (Number(d.paid_amount) > 0) return true;
+  if (['partial', 'paid'].includes(String(d.registry_pay_status || d.pay_status || '').toLowerCase())) return true;
+  return false;
+}
+
+/** V573: шторка причины для паузы / возврата инициатором. */
+function ReasonActionSheet({ mode, invoiceId, onClose, onDone }) {
+  const haptic = useHaptic();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const isPause = mode === 'pause';
+  const title = isPause ? 'Поставить на паузу' : 'Вернуть счёт';
+  const hint = isPause
+    ? 'Директор и бухгалтерия увидят причину и не смогут согласовать или оплатить, пока вы не снимете паузу.'
+    : 'Счёт уйдёт из цепочки согласования. Причина сохранится в «Возвращённых».';
+  const submit = async () => {
+    const reason = String(text || '').trim();
+    if (!reason) { toast.error('Укажите причину'); return; }
+    setBusy(true);
+    try {
+      const path = isPause
+        ? `/payment-invoices/${invoiceId}/pause`
+        : `/payment-invoices/${invoiceId}/initiator-return`;
+      const res = await api.post(path, { reason });
+      haptic.success();
+      toast.success(isPause ? 'Счёт на паузе' : 'Счёт возвращён');
+      onDone?.(res?.payment || null);
+    } catch (e) {
+      toast.error(e?.message || 'Не удалось выполнить');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <BottomSheet open onClose={onClose} title={title} maxHeight="70vh">
+      <div className="flex flex-col gap-3 pb-3">
+        <p className="text-[12px] c-tertiary" style={{ lineHeight: 1.4 }}>{hint}</p>
+        <textarea
+          className="input-field"
+          rows={4}
+          placeholder="Причина…"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={isPause ? 500 : 1000}
+          style={{ resize: 'vertical', minHeight: 96 }}
+        />
+        <button
+          type="button"
+          className="btn-action btn-primary spring-tap"
+          disabled={busy || !String(text).trim()}
+          onClick={submit}
+          style={{ width: '100%' }}
+        >
+          {busy ? 'Сохраняем…' : title}
+        </button>
+      </div>
+    </BottomSheet>
+  );
+}
+
+/** V573: снятие паузы с просроченным сроком — выбрать новый срок оплаты (без window.prompt). */
+function UnpauseDueDateSheet({ invoiceId, oldDue, onClose, onDone }) {
+  const haptic = useHaptic();
+  const [due, setDue] = useState(() => {
+    const d = new Date(); d.setDate(d.getDate() + 1);
+    return d.toISOString().slice(0, 10);
+  });
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    const v = String(due || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { toast.error('Укажите новую дату'); return; }
+    setBusy(true);
+    try {
+      const res = await api.post(`/payment-invoices/${invoiceId}/unpause`, { due_date: v });
+      haptic.success();
+      toast.success('Пауза снята — счёт снова в очереди');
+      onDone?.(res?.payment || null);
+    } catch (e) {
+      toast.error(e?.message || 'Не удалось снять паузу');
+    } finally { setBusy(false); }
+  };
+  return (
+    <BottomSheet open onClose={onClose} title="Новый срок оплаты" maxHeight="70vh">
+      <div className="flex flex-col gap-3 pb-3">
+        <p className="text-[12px] c-tertiary" style={{ lineHeight: 1.4 }}>
+          Срок оплаты{oldDue ? ` (${String(oldDue).split('-').reverse().join('.')})` : ''} уже прошёл.
+          Укажите новый — счёт вернётся в очередь бухгалтерии.
+        </p>
+        <input
+          type="date"
+          value={due}
+          onChange={(e) => setDue(e.target.value)}
+          className="input-field"
+        />
+        <button
+          type="button"
+          className="btn-action btn-primary spring-tap"
+          disabled={busy}
+          onClick={submit}
+          style={{ width: '100%' }}
+        >
+          {busy ? 'Сохраняем…' : 'Снять паузу'}
+        </button>
+      </div>
+    </BottomSheet>
+  );
 }
 
 /**

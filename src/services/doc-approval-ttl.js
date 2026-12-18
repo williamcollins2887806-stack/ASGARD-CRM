@@ -66,6 +66,8 @@ async function archiveExpired(db, log) {
         SET status='archived', archived_at=NOW(), updated_at=NOW()
       WHERE status='awaiting_dir'
         AND COALESCE(approval_expires_at, created_at + ($1 || ' hours')::interval) < NOW()
+        /* V573: счёт на паузе инициатора не уходит в архив по TTL. */
+        AND pause_reason IS NULL
         AND COALESCE(payment_status,'') NOT IN
             ('paid','cash_issued','cash_received','expense_reported')
         AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL

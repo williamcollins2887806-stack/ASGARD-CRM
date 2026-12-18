@@ -952,7 +952,7 @@
     // Пилюля документов убрана (А2, 18.11.2026): полные тексты документов
     // уходят в модель ВСЕГДА, как в Cursor — агент сам видит файлы проекта.
     // Остались два реальных переключателя поведения.
-    pills: { deep: false, web: false },
+    pills: { deep: false, analysis: false, web: false },
     // ── Карта контекста (А2, 18.11.2026) ──────────────────────────────────
     // Ответ GET /context: имена, размеры и роли документов. Из него шапка
     // чата берёт счётчик «12 документов · 84 тыс. символов», а клик по нему
@@ -3257,6 +3257,7 @@
     // и кнопка-дубль только сбивала РП: «зачем нужна кнопка документы».
     var pills = [
       { k: 'deep', icon: ICON.spark, label: 'Подробно' },
+      { k: 'analysis', icon: ICON.spark, label: 'Глубокий анализ' },
       { k: 'web', icon: ICON.search, label: 'Поиск' }
     ];
     host.innerHTML = '<div class="mca-compose-in">'
@@ -3283,7 +3284,9 @@
         return '<button type="button" class="mca-pill' + (S.pills[p.k] ? ' is-on' : '') + '"'
           + ' data-mca-pill="' + p.k + '" title="' + (
             p.k === 'deep' ? 'Развёрнутый разбор с расчётами'
-              : 'Веб-поиск: нормы, реагенты, оборудование'
+              : (p.k === 'analysis'
+                ? 'Глубокий анализ L3: чек-лист, документы, сага, рынок'
+                : 'Веб-поиск: нормы, реагенты, оборудование')
           ) + '">' + p.icon + '<span>' + p.label + '</span></button>';
       }).join('')
       + '</div>'
@@ -3664,6 +3667,25 @@
             prAct.progress = { done: prDone, total: prTotal };
           }
         }
+      }
+      return true;
+    }
+    // Конспект глубокого анализа (L3): «пункт N из M»
+    if (obj.type === 'research') {
+      if (S.think) {
+        var rText = String(obj.text
+          || ('Конспект анализа: пункт '
+            + (Number(obj.checklist_done) || 0)
+            + ' из '
+            + (Number(obj.checklist_total) || 0)));
+        pushSay(S.think, rText, false);
+        S.think.research = {
+          done: Number(obj.checklist_done) || 0,
+          total: Number(obj.checklist_total) || 0,
+          notes: Number(obj.notes) || 0,
+          level: obj.level || 'L3',
+          text: rText
+        };
       }
       return true;
     }
@@ -4056,8 +4078,9 @@
         // compacted пересобирают ленту целиком (renderFeed), поэтому
         // ссылка на узел ответа устаревает: сбрасываем, иначе следующие
         // чанки писались бы в оторванный от документа элемент.
-        if (obj.type !== 'tool') answerEl = null;
-        return (obj.type === 'tool' || obj.type === 'progress') ? 'delta' : '';
+        if (obj.type !== 'tool' && obj.type !== 'research') answerEl = null;
+        return (obj.type === 'tool' || obj.type === 'progress' || obj.type === 'research')
+          ? 'delta' : '';
       }
       if (obj.type === 'error') return 'error';
       return '';
@@ -4088,6 +4111,7 @@
         // со старым контрактом — сервер его всё равно игнорирует.
         include_documents: true,
         verbose: !!S.pills.deep,
+        deep_analysis: !!S.pills.analysis,
         web_search: !!S.pills.web
       };
 

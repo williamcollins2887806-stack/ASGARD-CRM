@@ -1580,8 +1580,7 @@ window.AsgardDocHubPage = (function () {
   }
   function payCell(row) {
     // V498: заявка — не платёжный документ. В колонке «Оплата» — её условия.
-    if (isRequest(row)) {
-      const terms = {
+    if (isRequest(row)) {      const terms = {
         prepaid: 'предоплата',
         postpaid: 'отсрочка',
         on_completion: 'по факту',
@@ -1607,6 +1606,10 @@ window.AsgardDocHubPage = (function () {
       const paidTxt = money(paid);
       return '<span class="dh-pill dh-pill--warn">оплачен частично</span>'
         + `<div class="dh-subline">оплачено ${paidTxt}, остаток ${remTxt}</div>`;
+    }
+    if (row.payment_is_paused) {
+      return '<span class="dh-pill dh-pill--warn">на паузе</span>'
+        + `<div class="dh-subline" title="${esc(row.payment_pause_reason || '')}">${esc(String(row.payment_pause_reason || '').slice(0, 60))}</div>`;
     }
     if (st === 'awaiting_dir') {
       return '<span class="dh-pill dh-pill--warn">у директора</span><div class="dh-subline">ждёт согласования</div>';
@@ -5227,6 +5230,34 @@ window.AsgardDocHubPage = (function () {
       const payLink = row.payment_invoice_id
         ? `<p class="dh-pay-link"><a href="#/approval-payment?id=${row.payment_invoice_id}">Открыть заявку на оплату</a></p>`
         : '';
+      /* V573: пауза инициатора в карточке реестра. */
+      const pauseBanner = row.payment_is_paused
+        ? `<div class="dh-coach" style="border-color:color-mix(in srgb,var(--gold) 45%,var(--brd,#334155))">
+             <div class="dh-coach__ico" style="background:color-mix(in srgb,var(--gold) 18%,transparent);color:var(--gold)">⏸</div>
+             <div class="dh-coach__body"><strong>На паузе инициатора</strong><p>${esc(String(row.payment_pause_reason || '').slice(0, 300))}${row.payment_paused_at ? ' · ' + fmtDate(row.payment_paused_at) : ''}</p></div>
+           </div>`
+        : '';
+      /* V573: подмена счёта из реестра — только автор/ADMIN, статус pending_payment,
+         нет фактов оплаты и частичных платежей, не на паузе. */
+      const canSubstituteHere = (() => {
+        if (!row.payment_invoice_id) return false;
+        if (String(row.payment_invoice_status || '') !== 'pending_payment') return false;
+        if (row.payment_is_paused) return false;
+        if (row.pay_status === 'paid' || row.pay_status === 'partial') return false;
+        if (String(row.payment_invoice_pay_status || '') === 'paid') return false;
+        if (Number(row.paid_amount) > 0) return false;
+        if (row.has_pp || row.has_pp_file) return false;
+        if (row.payment_invoice_has_file === false) return false;
+        const uid = Number(currentUserId());
+        const role = String((window.AsgardAuth && AsgardAuth.user && AsgardAuth.user.role) || '');
+        const author = row.payment_invoice_created_by != null
+          ? Number(row.payment_invoice_created_by) === uid
+          : (Number(row.created_by) === uid || Number(row.doc_owner_id) === uid);
+        return author || role === 'ADMIN';
+      })();
+      const substituteLink = canSubstituteHere
+        ? `<p class="dh-pay-link"><button type="button" class="dh-btn dh-btn--ghost dh-btn--sm" id="dhSubstituteBtn" data-pay-id="${esc(String(row.payment_invoice_id))}">↻ Подменить счёт</button></p>`
+        : '';
 
       // Closing JSON editor rows
       let closingItems = [];
@@ -5412,7 +5443,9 @@ window.AsgardDocHubPage = (function () {
               <div class="dh-coach__ico">→</div>
               <div class="dh-coach__body"><strong>Что дальше</strong><p>${esc(nextActionText(row))}</p></div>
             </div>
+            ${pauseBanner}
             ${payLink}
+            ${substituteLink}
             ${drawerProofBlock(row)}
             ${drawerInitiatorNote(row)}
 
@@ -6194,6 +6227,23 @@ window.AsgardDocHubPage = (function () {
       d.querySelectorAll('[data-pp-dl]').forEach((b) => {
         b.onclick = () => openProofBlob(b.dataset.ppDl, b.dataset.ppName, true);
       });
+      /* V573: подмена счёта из карточки реестра. */
+      const subBtn = d.querySelector('#dhSubstituteBtn');
+      if (subBtn) {
+        subBtn.onclick = (e) => {
+          e.preventDefault();
+          const pid = Number(subBtn.getAttribute('data-pay-id'));
+          if (!Number.isFinite(pid) || pid <= 0) return;
+          if (window.AsgardPaymentBatch && typeof window.AsgardPaymentBatch.openSubstitute === 'function') {
+            window.AsgardPaymentBatch.openSubstitute(pid, async () => {
+              try { await refreshRow(id); } catch (_) { /* ok */ }
+              await openDrawer(id).catch(() => {});
+            });
+            return;
+          }
+          toast('Подмена счёта', 'Мастер согласования не загружен — обновите страницу', 'err');
+        };
+      }
 
       // ─── D-386: «Откуда платим» ──────────────────────────────────────────
       // Переключение контура и выбор договора сохраняются СРАЗУ, не по

@@ -20,6 +20,13 @@ DST = ROOT / 'public' / 'm' / 'game' / 'oil-asgard'
 ver = re.search(r"SHELL_VERSION = '([0-9.]+)'", SW.read_text(encoding='utf-8')).group(1)
 print('SHELL_VERSION =', ver)
 
+# Источник истины — public/game/oil-asgard/. Копия под /m/game/ обязана
+# совпадать целиком: иначе правка index.html (шрифты, fail-overlay) доезжает
+# только на /game/, а телефон открывает /m/game/ со старым багом.
+DST.mkdir(parents=True, exist_ok=True)
+shutil.copy2(SRC / 'index.html', DST / 'index.html')
+print('sync index.html -> m/game/oil-asgard/')
+
 IMPORT_RE = re.compile(r"(import\s*\{[^}]*\}\s*from\s*'\./js/[^']*\.js)\?v=[^']*'")
 
 for p in (SRC / 'index.html', DST / 'index.html'):
@@ -34,5 +41,6 @@ for p in (SRC / 'index.html', DST / 'index.html'):
 for rel in ('js/game.js', 'js/render/viking.js', 'js/ui.js', 'js/core/state.js', 'js/core/jarls.js', 'styles.css'):
     s, d = SRC / rel, DST / rel
     if s.exists():
+        d.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(s, d)
         print('sync', rel)

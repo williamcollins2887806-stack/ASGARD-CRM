@@ -34,6 +34,7 @@ import { useHaptic } from '@/hooks/useHaptic';
 import { PageShell } from '@/components/layout/PageShell';
 import { BottomSheet } from '@/components/shared/BottomSheet';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { PrintButton } from '@/components/shared/PrintButton';
 import { SkeletonList } from '@/components/shared/SkeletonKit';
 import { PullToRefresh } from '@/components/shared/PullToRefresh';
 import { formatMoney as fmt, formatMoneyShort as fmtMoneyShort } from '@/lib/utils';
@@ -1099,6 +1100,19 @@ function TkpConstructorSheet({ card, onClose, onAttached }) {
           <div style={{flex:1}}/>
           <Btn onClick={saveDraft} disabled={busy || !tkpId}>💾</Btn>
           <Btn onClick={downloadPdf} disabled={busy || !tkpId}>📄 PDF</Btn>
+          <PrintButton
+            variant="button"
+            label="ТКП"
+            url={`/api/tkp/${tkpId}/pdf`}
+            fileName={`ТКП_${tkpId}.pdf`}
+            title={`ТКП #${tkpId}`}
+            disabled={!tkpId}
+            style={{
+              width: 'auto', padding: '0 12px', height: 36, borderRadius: 10,
+              background: 'var(--bg-elevated)', border: '0.5px solid var(--border-norse)',
+              color: 'var(--text-primary)', fontSize: 12, fontWeight: 600,
+            }}
+          />
           <Btn primary onClick={attachToCard} disabled={busy || !tkpId}>📎 Прикрепить</Btn>
         </>
       }

@@ -406,9 +406,14 @@ async function routes(fastify) {
    * Конкурентность 2 — soffice прожорлив, 16 ГБ RAM не резиновые.
    */
   const PDF_CACHE = path.resolve(process.env.SHARED_DRIVE_CACHE || '/var/cache/asgard-drive');
-  const OFFICE_EXT = new Set(['.doc', '.docx', '.rtf', '.odt', '.xls', '.xlsx', '.ods', '.ppt', '.pptx', '.odp']);
+  const OFFICE_EXT = new Set(['.doc', '.docx', '.rtf', '.odt', '.xls', '.xlsx', '.xlsm', '.ods', '.csv', '.ppt', '.pptx', '.odp']);
+  const SHEET_EXT = new Set(['.xls', '.xlsx', '.xlsm', '.ods', '.csv']);
+  const TEXT_EXT = new Set(['.doc', '.docx', '.rtf', '.odt']);
+  const RENDER_CACHE_VER = 'v2';
   const convertQueue = [];
   let convertRunning = 0;
+  /** Параллельные запросы на один ключ ждут один job — иначе tmp-<key> дерётся. */
+  const inFlight = new Map();
 
   /** D-578: явный EACCES → понятная ошибка, без сырого mkdir stack в LogMonitor. */
   async function ensureCacheDir(dir) {
@@ -424,76 +429,180 @@ async function routes(fastify) {
     }
   }
 
-  async function convertToPdf(absPath, st) {
+  function renderCacheKey(absPath, st) {
     const crypto = require('crypto');
-    const key = crypto.createHash('sha1')
-      .update(absPath).update(String(st.size)).update(String(st.mtimeMs))
+    return crypto.createHash('sha1')
+      .update(RENDER_CACHE_VER)
+      .update('|')
+      .update(absPath)
+      .update('|')
+      .update(path.basename(absPath))
+      .update('|')
+      .update(String(st.size))
+      .update('|')
+      .update(String(st.mtimeMs))
       .digest('hex');
-    const outPdf = path.join(PDF_CACHE, `${key}.pdf`);
+  }
 
+  async function findCachedPdf(key) {
+    const outPdf = path.join(PDF_CACHE, `${key}.pdf`);
     try {
       const cached = await fs.stat(outPdf);
       if (cached.size > 0) return outPdf;
     } catch (_) { /* нет в кэше */ }
+    return null;
+  }
 
-    await ensureCacheDir(PDF_CACHE);
+  /**
+   * Конвертация Office → PDF.
+   * 18.12.2026: кириллица/`№` в имени ломали soffice (КТТ.xls); raw execFile
+   * оставлял сирот. Теперь: ASCII-имя in.<ext>, единый libreoffice.runSoffice,
+   * явные фильтры Calc/Writer, сериализация по key, фолбэк SheetJS→PDF.
+   */
+  async function convertToPdf(absPath, st, relPath) {
+    const key = renderCacheKey(absPath, st);
+    const cached = await findCachedPdf(key);
+    if (cached) return cached;
 
-    const job = async () => {
-      const work = path.join(PDF_CACHE, `tmp-${key}`);
-      const outDir = path.join(work, 'out');
-      const profile = path.join(work, 'profile');
-      await ensureCacheDir(outDir);
-      await ensureCacheDir(profile);
+    if (inFlight.has(key)) return inFlight.get(key);
 
-      // soffice НЕ читает напрямую с FUSE (I/O error на seek) — берём локальную копию.
-      // Копируем через SMB2-поток (400 КБ/с), а не FUSE (9 КБ/с, 17.12.2026):
-      // рендер xlsx/pdf через FUSE занимал десятки секунд.
-      const localIn = path.join(work, path.basename(absPath));
-      try {
-        const relIn = path.relative(ROOT, absPath).split(path.sep).join('/');
-        const smbStream = smbBridge.stream(relIn, 0, 0);
-        const { createWriteStream } = require('fs');
-        let copied = false;
-        try {
-          await pipeline(smbStream, createWriteStream(localIn));
-          copied = true;
-        } catch (_) { copied = false; }
-        if (!copied || !fsSync.existsSync(localIn) || fsSync.statSync(localIn).size === 0) {
-          await fs.copyFile(absPath, localIn);
-        }
-
-        const { execFile } = require('child_process');
-        await new Promise((resolve, reject) => {
-          execFile('/usr/bin/soffice', [
-            '--headless', '--norestore', '--invisible', '--nolockcheck', '--nodefault',
-            // свой профиль: без него soffice падает на чужом HOME
-            `-env:UserInstallation=file://${profile}`,
-            '--convert-to', 'pdf', '--outdir', outDir, localIn,
-          ], {
-            timeout: 180000,
-            maxBuffer: 8 * 1024 * 1024,
-            env: { ...process.env, HOME: work, TMPDIR: work },
-          }, (err, stdout, stderr) => {
-            if (err) return reject(new Error(`soffice: ${err.message} ${String(stderr || '').slice(0, 300)}`));
-            resolve();
-          });
-        });
-
-        const base = path.basename(absPath).replace(/\.[^.]+$/, '');
-        const produced = path.join(outDir, `${base}.pdf`);
-        const made = await fs.stat(produced).catch(() => null);
-        if (!made || made.size === 0) throw new Error('soffice: PDF не создан');
-        await fs.rename(produced, outPdf);
-        return outPdf;
-      } finally {
-        await fs.rm(work, { recursive: true, force: true }).catch(() => {});
-      }
-    };
-
-    return new Promise((resolve, reject) => {
-      convertQueue.push({ job, resolve, reject });
+    const promise = new Promise((resolve, reject) => {
+      convertQueue.push({
+        job: () => runConvertJob(absPath, st, relPath, key),
+        resolve,
+        reject,
+      });
       pumpQueue();
     });
+    inFlight.set(key, promise);
+    promise.finally(() => { inFlight.delete(key); });
+    return promise;
+  }
+
+  async function copyLocalSource(absPath, relPath, localIn) {
+    const relIn = (relPath || path.relative(ROOT, absPath).split(path.sep).join('/'));
+    const { createWriteStream } = require('fs');
+    let copied = false;
+    try {
+      const smbStream = smbBridge.stream(relIn, 0, 0);
+      await pipeline(smbStream, createWriteStream(localIn));
+      copied = true;
+    } catch (_) { copied = false; }
+    if (!copied || !fsSync.existsSync(localIn) || fsSync.statSync(localIn).size === 0) {
+      await fs.copyFile(absPath, localIn);
+    }
+  }
+
+  async function sofficeToPdf(localIn, outDir, profile, work, ext) {
+    const lo = require('../services/libreoffice');
+    const bin = lo.findBinarySync();
+    if (!bin) throw new Error('soffice: LibreOffice не установлен');
+
+    const isSheet = SHEET_EXT.has(ext);
+    const isText = TEXT_EXT.has(ext);
+    const convertTarget = isSheet
+      ? 'pdf:calc_pdf_Export'
+      : (isText ? 'pdf:writer_pdf_Export' : 'pdf');
+
+    const env = { ...process.env, HOME: work, TMPDIR: work };
+    const attempts = [];
+    if (isSheet) {
+      attempts.push([
+        ...lo.baseArgs(profile),
+        '--invisible', '--nodefault',
+        '--infilter=MS Excel 97',
+        '--convert-to', convertTarget,
+        '--outdir', outDir,
+        localIn,
+      ]);
+    }
+    attempts.push([
+      ...lo.baseArgs(profile),
+      '--invisible', '--nodefault',
+      '--convert-to', convertTarget,
+      '--outdir', outDir,
+      localIn,
+    ]);
+    if (convertTarget !== 'pdf') {
+      attempts.push([
+        ...lo.baseArgs(profile),
+        '--invisible', '--nodefault',
+        '--convert-to', 'pdf',
+        '--outdir', outDir,
+        localIn,
+      ]);
+    }
+
+    let lastErr = '';
+    for (const args of attempts) {
+      const r = await lo.runSoffice(bin, args, {
+        timeoutMs: 180000,
+        env,
+        sweepMarker: profile,
+      });
+      const produced = path.join(outDir, 'in.pdf');
+      const made = await fs.stat(produced).catch(() => null);
+      if (made && made.size > 0) return produced;
+      // soffice иногда пишет PDF с исходным basename — ищем любой .pdf
+      try {
+        const files = await fs.readdir(outDir);
+        const pdfName = files.find((f) => f.toLowerCase().endsWith('.pdf'));
+        if (pdfName) {
+          const p = path.join(outDir, pdfName);
+          const st2 = await fs.stat(p).catch(() => null);
+          if (st2 && st2.size > 0) return p;
+        }
+      } catch (_) { /* пусто */ }
+      lastErr = String(r.stderr || r.stdout || '').slice(0, 300)
+        || (r.timedOut ? 'timeout' : (`exit=${r.status}`));
+    }
+    throw new Error(`soffice: PDF не создан (${lastErr || 'unknown'})`);
+  }
+
+  async function spreadsheetFallbackPdf(localIn, outPdf, title) {
+    const office = require('../services/office-build');
+    const buf = await office.renderSpreadsheetPdf(localIn, { title });
+    await fs.writeFile(outPdf, buf);
+    return outPdf;
+  }
+
+  async function runConvertJob(absPath, st, relPath, key) {
+    const outPdf = path.join(PDF_CACHE, `${key}.pdf`);
+    const hit = await findCachedPdf(key);
+    if (hit) return hit;
+
+    await ensureCacheDir(PDF_CACHE);
+    const work = path.join(PDF_CACHE, `tmp-${key}`);
+    const outDir = path.join(work, 'out');
+    const profile = path.join(work, 'profile');
+    await ensureCacheDir(outDir);
+    await ensureCacheDir(profile);
+
+    const ext = extOf(absPath) || '.bin';
+    // ASCII-имя: кириллица и «№» в basename ломали soffice (КТТ.xls).
+    const localIn = path.join(work, `in${ext}`);
+    const title = path.basename(absPath);
+
+    try {
+      await copyLocalSource(absPath, relPath, localIn);
+
+      try {
+        const produced = await sofficeToPdf(localIn, outDir, profile, work, ext);
+        await fs.rename(produced, outPdf);
+        return outPdf;
+      } catch (sofficeErr) {
+        if (SHEET_EXT.has(ext)) {
+          log.warn(
+            { err: String(sofficeErr && sofficeErr.message).slice(0, 300), path: relPath || absPath },
+            '[shared-drive/render] soffice fail → SheetJS PDF fallback'
+          );
+          return await spreadsheetFallbackPdf(localIn, outPdf, title);
+        }
+        throw sofficeErr;
+      }
+    } finally {
+      await fs.rm(work, { recursive: true, force: true }).catch(() => {});
+    }
   }
 
   function pumpQueue() {
@@ -531,12 +640,29 @@ async function routes(fastify) {
       return reply.code(400).send({ error: 'Этот тип в PDF не конвертируется — используйте /preview или /download' });
     }
 
+    // HEAD: не гоняем soffice, если PDF ещё не в кэше — только проверка наличия.
+    const isHead = String(request.method || '').toUpperCase() === 'HEAD';
+    if (isHead) {
+      const key = renderCacheKey(abs, st);
+      const cached = await findCachedPdf(key);
+      if (!cached) {
+        return reply.code(404).send({ error: 'Превью ещё не готово — откройте файл (GET)' });
+      }
+      const pdfStat = await fs.stat(cached);
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Length', pdfStat.size)
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Cache-Control', 'private, max-age=300')
+        .code(200)
+        .send();
+    }
+
     let pdfPath;
     try {
-      pdfPath = await convertToPdf(abs, st);
+      pdfPath = await convertToPdf(abs, st, rel);
     } catch (e) {
       const isPerm = e && (e.code === 'CACHE_EACCES' || e.code === 'EACCES' || e.code === 'EPERM');
-      // EACCES — warn (права на кэш), остальное — error
       const line = isPerm
         ? `[shared-drive/render] нет прав на кэш: ${rel}`
         : `[shared-drive/render] FAIL ${rel}`;
@@ -930,6 +1056,119 @@ async function routes(fastify) {
     } catch (e) {
       return reply.code(503).send({ mounted: false, root: ROOT, error: e.message });
     }
+  });
+
+  /* ── Распределение сканов по связанным папкам (V573) ──────────────────
+   * Требование заказчика (18.12.2026): скан лежит в СКАНЫ 72 часа, потом
+   * его перемещают в подходящую папку. Папку выбирает Мимир по СОДЕРЖИМОМУ
+   * (OCR скана + файлы/тексты в папке-кандидате), а не только по названию.
+   *
+   * /distribute/state   — статус очереди и настройки.
+   * /distribute/settings — настроить порог уверенности/задержку/включить.
+   * /distribute/plan     — dry-run: спросить Мимира про 1..N файлов, НЕ двигая.
+   * /distribute/apply    — переместить по решению Мимира (уверенность >= порога).
+   * /distribute/run      — запустить тик воркера прямо сейчас.
+   */
+  const distributor = () => fastify.scanDistributor || null;
+
+  fastify.get('/distribute/state', auth, async () => {
+    const d = distributor();
+    if (!d) return { ok: false, error: 'контур распределения не запущен' };
+    try {
+      const state = await d.state();
+      return { ok: true, ...state };
+    } catch (e) {
+      return { ok: false, error: String(e.message || e).slice(0, 300) };
+    }
+  });
+
+  fastify.post('/distribute/settings', auth, async (request, reply) => {
+    if (!canManageIndex(request)) return reply.code(403).send({ error: 'Недостаточно прав' });
+    const body = request.body || {};
+    const allowed = ['enabled', 'hold_hours', 'min_confidence', 'batch_size', 'interval_ms'];
+    const updates = [];
+    for (const k of allowed) {
+      if (body[k] === undefined) continue;
+      updates.push(k);
+      await fastify.db.query(
+        `INSERT INTO shared_drive_distribution_settings (key, value) VALUES ($1, $2)
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+        [k, String(body[k])]
+      );
+    }
+    return { ok: true, updated: updates };
+  });
+
+  /**
+   * Dry-run: спросить Мимира про один или несколько сканов из СКАНЫ.
+   * Тело: { paths?: string[], limit?: number }.
+   * Возвращает решение по каждому (папка/уверенность/почему) БЕЗ переноса —
+   * это безопасный способ проверить работу «на 10 тестовых файлах».
+   */
+  fastify.post('/distribute/plan', auth, async (request, reply) => {
+    const d = distributor();
+    if (!d) return reply.code(503).send({ error: 'контур распределения не запущен' });
+    const body = request.body || {};
+    let paths = Array.isArray(body.paths) ? body.paths.map(String) : [];
+    if (!paths.length) {
+      const limit = Math.max(1, Math.min(50, Number(body.limit) || 10));
+      const r = await fastify.db.query(
+        `SELECT rel_path FROM shared_drive_ocr
+          WHERE rel_path LIKE 'ObshayaAsgard/СКАНЫ/%' AND status='done'
+            AND new_name IS NOT NULL AND new_name <> ''
+            AND coalesce(ocr_quality, 0) >= 50
+          ORDER BY processed_at DESC NULLS LAST, id DESC
+          LIMIT $1`, [limit]
+      );
+      paths = r.rows.map((x) => x.rel_path);
+    }
+    if (!paths.length) return { ok: true, items: [], note: 'нет сканов для проверки' };
+    const out = [];
+    for (const p of paths) {
+      try {
+        const res = await d.planOne({ rel_path: p }, { apply: false });
+        out.push(res);
+      } catch (e) {
+        out.push({ ok: false, rel_path: p, error: String(e.message || e).slice(0, 300) });
+      }
+    }
+    return { ok: true, count: out.length, items: out };
+  });
+
+  /**
+   * Применить решение Мимира. По умолчанию переносит только при уверенности
+   * >= порога (70). Тело: { paths?: string[], limit?: number, minConfidence?: number }.
+   * Возвращает фактически перемещённые пути и отказы.
+   */
+  fastify.post('/distribute/apply', auth, async (request, reply) => {
+    if (!canWrite(request)) return reply.code(403).send({ error: 'Недостаточно прав' });
+    const d = distributor();
+    if (!d) return reply.code(503).send({ error: 'контур распределения не запущен' });
+    const body = request.body || {};
+    const minConfidence = Number(body.minConfidence || 70);
+    let paths = Array.isArray(body.paths) ? body.paths.map(String) : [];
+    if (!paths.length) {
+      const limit = Math.max(1, Math.min(50, Number(body.limit) || 10));
+      const r = await fastify.db.query(
+        `SELECT rel_path FROM shared_drive_ocr
+          WHERE rel_path LIKE 'ObshayaAsgard/СКАНЫ/%' AND status='done'
+            AND new_name IS NOT NULL AND new_name <> ''
+            AND coalesce(ocr_quality, 0) >= 50
+          ORDER BY processed_at DESC NULLS LAST, id DESC
+          LIMIT $1`, [limit]
+      );
+      paths = r.rows.map((x) => x.rel_path);
+    }
+    const out = [];
+    for (const p of paths) {
+      try {
+        const res = await d.planOne({ rel_path: p }, { apply: true, minConfidence });
+        out.push(res);
+      } catch (e) {
+        out.push({ ok: false, rel_path: p, error: String(e.message || e).slice(0, 300) });
+      }
+    }
+    return { ok: true, count: out.length, items: out };
   });
 }
 

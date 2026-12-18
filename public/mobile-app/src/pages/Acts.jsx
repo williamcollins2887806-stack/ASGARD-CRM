@@ -9,6 +9,8 @@ import { PullToRefresh } from '@/components/shared/PullToRefresh';
 import { FileCheck, Search, ChevronRight, X, ExternalLink, DollarSign } from 'lucide-react';
 import { formatDate, formatMoney } from '@/lib/utils';
 import { StatCard, StatRow } from '@/components/shared/StatCard';
+import { PrintButton } from '@/components/shared/PrintButton';
+import { fileDownloadUrl } from '@/lib/fileDownload';
 
 const STATUS_MAP = {
   draft: { label: 'Черновик', color: 'var(--text-tertiary)' },
@@ -111,7 +113,12 @@ function ActDetailSheet({ act, onClose }) {
     <BottomSheet open={!!act} onClose={onClose} title={act.number || `Акт #${act.id}`}>
       <div className="flex flex-col gap-3 pb-4">
         {fields.map((f, i) => <FieldRow key={i} {...f} />)}
-        {act.file_url && <a href={act.file_url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 py-3 rounded-xl font-semibold text-[14px] spring-tap mt-1 c-blue" style={{ background: 'var(--bg-elevated)' }}><ExternalLink size={16} /> Скачать акт</a>}
+        {act.id && (
+          <>
+            <a href={fileDownloadUrl(`/api/acts/${act.id}/pdf`)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 py-3 rounded-xl font-semibold text-[14px] spring-tap mt-1 c-blue" style={{ background: 'var(--bg-elevated)' }}><ExternalLink size={16} /> Скачать акт</a>
+            <PrintButton url={`/api/acts/${act.id}/pdf`} fileName={`Акт_${act.act_number || act.number || act.id}.pdf`} title={`Акт №${act.act_number || act.number || act.id}`} label="Распечатать акт" />
+          </>
+        )}
       </div>
     </BottomSheet>
   );

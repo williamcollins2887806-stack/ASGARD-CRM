@@ -50,9 +50,17 @@ function stageOf(x) {
      payment_status. Иначе счёт с `payment_status='rework'` показывался
      инициатору как «Возвращён бухгалтерией» и предлагал подать заново. */
   if (isPaidInvoice(x)) return { code: 'paid', label: 'Оплачен', cls: 'ok' };
+  /* V573: пауза — флаг поверх статуса. В списке инициатора показываем отдельно. */
+  if (x.pause_reason && String(x.pause_reason).trim()
+      && (x.status === 'awaiting_dir' || x.status === 'pending_payment')) {
+    return { code: 'paused', label: 'На паузе', cls: 'warn' };
+  }
   if (x.status === 'awaiting_dir') return { code: 'dir', label: 'У директора', cls: 'warn' };
   // V554: заявка согласована, ждёт счёт — отдельный этап у инициатора.
   if (x.status === 'awaiting_invoice') return { code: 'invoice', label: 'Ждёт счёт', cls: 'warn' };
+  if (x.status === 'rejected' && x.initiator_return_reason) {
+    return { code: 'rejected', label: 'Возвращён инициатором', cls: 'err' };
+  }
   if (x.status === 'rejected') return { code: 'rejected', label: 'Возвращён', cls: 'err' };
   /* D-560i (четвёртый L3-аудит 12.12.2026): возврат ДИРЕКТОРА ставит только
      `status='rework'` (payment_status не трогает). Такой счёт не попадал ни в
@@ -113,6 +121,16 @@ function returnReasonOf(x) {
     || !!String(x.pp_file_path || '').trim()
     || !!x.payment_doc_id;
   if (paid) return { reason: null, by: null, at: null };
+
+  /* V573: возврат инициатором — отдельный автор, раньше dir/buh. */
+  const initText = String(x.initiator_return_reason || '').trim();
+  if (initText) {
+    return {
+      reason: initText,
+      by: 'initiator',
+      at: x.initiator_returned_at || null,
+    };
+  }
 
   const dirText = String(x.dir_comment || '').trim();
   const buhText = String(x.payment_comment || '').trim();
@@ -219,6 +237,11 @@ async function myInvoices(db, user, opts = {}) {
                Без этих колонок телефон («Мои заявки» → /api/my-requests) не видел
                баннер СРОЧНО и не сортировал срочные первыми. */
             pi.is_urgent, pi.approval_deadline,
+            /* V573: пауза и возврат инициатора. */
+            pi.pause_reason, pi.paused_at, pi.paused_by,
+            pi.initiator_return_reason, pi.initiator_returned_at,
+            pi.replaced_by_invoice_id, pi.replaces_invoice_id,
+            pau.name AS paused_by_name,
             /* 04.12.2026 (заказчик): «ни инициатор ни директор не видят
                платёжки». Колонки платёжки существовали (V540), но в «Мои
                заявки» не отдавались вовсе: инициатор видел «Оплачен» и не мог
@@ -253,6 +276,7 @@ async function myInvoices(db, user, opts = {}) {
             pav.name AS prev_dir_approved_name,
             prv.name AS prev_return_by_name,
             d.initiator_obs_wanted, d.obs_letter_doc_id, d.obs_letter_status,
+            d.pay_status AS registry_pay_status,
             u.name AS initiator_name,
             -- 04.12.2026 (заказчик): «видно, кто согласовал счёт» — инициатору и
             -- бухгалтерии. dir_approved_by писался давно, но имени в ответе
@@ -273,6 +297,7 @@ async function myInvoices(db, user, opts = {}) {
        LEFT JOIN users nbu ON nbu.id = pi.initiator_buh_note_by
        LEFT JOIN users pav ON pav.id = pi.prev_dir_approved_by
        LEFT JOIN users prv ON prv.id = pi.prev_return_by
+       LEFT JOIN users pau ON pau.id = pi.paused_by
        LEFT JOIN doc_registry d ON d.id = pi.doc_registry_id
        /* D-574: объект работ — из счёта, если в карточке реестра пусто. */
        LEFT JOIN works w ON w.id = COALESCE(pi.work_id, d.work_id)
@@ -328,6 +353,17 @@ async function myInvoices(db, user, opts = {}) {
     base.is_urgent = x.is_urgent === true || x.initiator_intent === 'urgent';
     base.approval_deadline = x.approval_deadline || null;
     base.has_approval_deadline = !!x.approval_deadline;
+    /* V573: пауза и возврат инициатора — телефон рисует плашку и кнопки. */
+    base.pause_reason = x.pause_reason || null;
+    base.paused_at = x.paused_at || null;
+    base.paused_by = x.paused_by || null;
+    base.paused_by_name = x.paused_by_name || null;
+    base.is_paused = !!(x.pause_reason && String(x.pause_reason).trim());
+    base.pause_label = base.is_paused ? ('На паузе: ' + String(x.pause_reason).trim()) : null;
+    base.initiator_return_reason = x.initiator_return_reason || null;
+    base.initiator_returned_at = x.initiator_returned_at || null;
+    base.replaced_by_invoice_id = x.replaced_by_invoice_id || null;
+    base.replaces_invoice_id = x.replaces_invoice_id || null;
     // D-561: показываем фактический срок — из заявки, иначе из реестра документов.
     base.due_date = x.due_date || x.payment_due_at || null;
     delete base.payment_due_at;
@@ -390,6 +426,17 @@ async function myInvoices(db, user, opts = {}) {
         base.parts = [];
       }
     } catch (_) { base.parts = base.parts || []; }
+    /* V573: частичные платежи видны инициатору даже если график не сохранён
+       (журнал payment_invoice_payments — источник факта денег). */
+    base.has_payment_parts = Array.isArray(x.part_payments) && x.part_payments.length > 0;
+    if (base.has_payment_parts && !(Number(base.paid_parts) > 0)) {
+      base.paid_parts = x.part_payments.length;
+      base.paid_amount = x.part_payments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      base.is_partial = true;
+    }
+    if (base.has_payment_parts && !base.parts_label) {
+      base.parts_label = `Оплачено частями: ${base.paid_parts || x.part_payments.length}`;
+    }
     // «Ждёт ответа» — вопрос есть, ответа нет и бухгалтерия ещё не прочитала.
     base.buh_note_awaiting = base.has_initiator_buh_note && !base.has_initiator_buh_reply
       && !x.initiator_buh_note_read_at;

@@ -137,18 +137,23 @@ class Client:
                 pass
 
     def rename(self, rel_from, rel_to):
-        """Переименование файла по SMB2 (FILE_RENAME_INFORMATION).
+        """Переименование/перемещение файла по SMB2 (FILE_RENAME_INFORMATION).
 
         Зачем: FUSE-rename на проде то падал с EIO, то занимал 7+ секунд
         (18.12.2026: 5 ошибок «EIO: i/o error, rename» на сканах). SMB2
         делает то же одним запросом.
+
+        ВАЖНО (инцидент 18.12.2026): file_name в FILE_RENAME_INFORMATION —
+        это ПУТЬ относительно root_directory. При root_directory=0 это путь
+        от КОРНЯ шары, поэтому передавать только имя файла нельзя — файл
+        уезжает в корень. Раньше так и было: 93 скана оказались в корне
+        WorkFolder вместо своих папок.
         """
         self.connect()
         src = rel_from.strip('/').replace('\\', '/').replace('/', '\\')
         dst = rel_to.strip('/').replace('\\', '/').replace('/', '\\')
         if not src or not dst:
             raise ValueError('пустой путь для rename')
-        dst_name = dst.rsplit('\\', 1)[-1]
         f = Open(self.tree, src)
         f.create(
             ImpersonationLevel.Impersonation,
@@ -162,7 +167,8 @@ class Client:
             info = FileRenameInformation()
             info['replace_if_exists'] = False
             info['root_directory'] = 0
-            info['file_name'] = dst_name.encode('utf-16-le')
+            # Полный путь от корня шары, а не только имя файла!
+            info['file_name'] = dst.encode('utf-16-le')
             req = SMB2SetInfoRequest()
             req['info_type'] = InfoType.SMB2_0_INFO_FILE
             req['file_info_class'] = FileInformationClass.FILE_RENAME_INFORMATION

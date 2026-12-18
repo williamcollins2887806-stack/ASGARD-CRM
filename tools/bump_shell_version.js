@@ -16,6 +16,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const SW = path.join(ROOT, 'public', 'sw.js');
@@ -159,6 +160,22 @@ function main() {
   console.log(`[bump] ting ?v=: ${s.tingQv.map((q) => q.join(',')).join(' | ')}`);
   if (!s.ok) {
     console.error('ERROR: не всё обновилось!');
+    process.exit(1);
+  }
+  // ASGARD OIL: ?v= модулей и копия /m/game/ должны совпасть с оболочкой,
+  // иначе телефон держит старый index.html (Google Fonts → «Промысел не загрузился»).
+  try {
+    const r = spawnSync('python', ['tools/sync_oil_version.py'], {
+      cwd: ROOT, encoding: 'utf8', shell: false,
+    });
+    if (r.stdout) process.stdout.write(r.stdout);
+    if (r.stderr) process.stderr.write(r.stderr);
+    if (r.status !== 0) {
+      console.error('ERROR: sync_oil_version.py failed');
+      process.exit(r.status || 1);
+    }
+  } catch (err) {
+    console.error('ERROR: не удалось запустить sync_oil_version.py:', err.message);
     process.exit(1);
   }
   console.log(`[bump] OK — все места согласованы на ${next}`);

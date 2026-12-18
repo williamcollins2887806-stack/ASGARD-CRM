@@ -354,6 +354,20 @@ async function searchFiles(db, user, args) {
   // ── 2. Документы объекта (scope=all) ────────────────────────────────
   const scope = String(a.scope || 'chat').toLowerCase();
   if (scope === 'all') {
+    // 2a. Текст документов карточки (ocr_text)
+    // 2b. Текст общей папки (shared_drive_ocr, status='done') — без этого
+    //     поиск по фразам «21.10.60...» не видел документы на шаре.
+    try {
+      const or = await db.query(
+        `SELECT rel_path, ocr_text FROM shared_drive_ocr
+          WHERE status = 'done' AND ocr_text ILIKE '%' || $1 || '%'
+          LIMIT 20`, [query]
+      ).catch(() => ({ rows: [] }));
+      for (const r of (or.rows || [])) {
+        if (hits.length >= limit * 4) break;
+        pushHits(r.ocr_text, 'shared_drive:' + r.rel_path, String(r.rel_path).split('/').pop() || 'файл', 'shared_drive');
+      }
+    } catch (_) { /* OCR-таблицы нет — пропускаем */ }
     const ref = refOf(a);
     try {
       // Права на объект. `assertTenderAccessFor` принимает (db, user, tenderId);
@@ -862,16 +876,44 @@ async function locateFileForRead(db, a, source, user) {
       return { ok: false, error: 'не удалось: нужен path — путь файла в общей папке '
         + '(например «ObshayaAsgard/Тендеры/ТЗ.pdf»). Найди файл: list_shared_drive(query="часть имени")' };
     }
-    try {
-      const safeDrive = await driveFs.resolveSafe(p);
+    const tryResolve = async (rel) => {
+      const safeDrive = await driveFs.resolveSafe(rel);
       const st = await require('fs').promises.stat(safeDrive.abs);
-      if (!st.isFile()) return { ok: false, error: 'нельзя: это папка, а не файл' };
+      if (!st.isFile()) return null;
       return { ok: true, abs: safeDrive.abs, label: require('path').basename(safeDrive.abs) };
+    };
+    try {
+      const direct = await tryResolve(p);
+      if (direct) return direct;
     } catch (e) {
+      // ── Путь не открылся: ищем по имени в индексе (18.12.2026) ─────────
+      // Модель часто передаёт только имя файла без полного пути. Ищем в
+      // shared_drive_index по имени (точное → префикс → подстрока) и
+      // подставляем rel_path — тогда read_file открывает файл с первого раза.
+      try {
+        const base = String(p).replace(/\\/g, '/').split('/').filter(Boolean).pop() || p;
+        const r = await db.query(
+          `SELECT rel_path FROM shared_drive_index
+            WHERE is_dir = false AND (lower(name) = lower($1)
+               OR lower(name) LIKE lower($1) || '%'
+               OR lower(name) LIKE '%' || lower($1) || '%')
+            ORDER BY CASE WHEN lower(name) = lower($1) THEN 0
+                          WHEN lower(name) LIKE lower($1) || '%' THEN 1 ELSE 2 END,
+                     length(name), mtime DESC NULLS LAST
+            LIMIT 1`,
+          [base]
+        ).catch(() => ({ rows: [] }));
+        if (r.rows[0] && r.rows[0].rel_path) {
+          const viaIndex = await tryResolve(r.rows[0].rel_path);
+          if (viaIndex) return viaIndex;
+        }
+      } catch (_) { /* остаётся честный отказ ниже */ }
       return { ok: false, error: 'файл не найден в общей папке — '
         + String((e && e.message) || 'нет доступа').slice(0, 140)
         + '. Найди файл: list_shared_drive(query="часть имени")' };
     }
+    return { ok: false, error: 'файл не найден в общей папке — '
+      + 'путь указан неверно. Найди файл: list_shared_drive(query="часть имени")' };
   } else if (src === 'upload_path') {
     const p = String(a.path || a.name || '').trim();
     if (!p) return { ok: false, error: 'не удалось: нужен path' };
@@ -7449,6 +7491,102 @@ const DEFS = [
       }
     }
   },
+  // ── Глубокий анализ L1/L2/L3 (18.12.2026) ──────────────────────────────
+  // Внутренняя память исследования: без подтверждения РП, не WRITE.
+  {
+    type: 'function',
+    function: {
+      name: 'research_plan',
+      description: 'Завести или обновить план глубокого анализа (L3): цель и чек-лист. '
+        + 'Вызывай ПЕРВЫМ на «проанализируй», «изучи», «сравни», «стоит ли». '
+        + 'Без этого на L3 отвечать нельзя. Подтверждения не требует.',
+      parameters: {
+        type: 'object',
+        properties: {
+          goal: { type: 'string', description: 'Цель исследования одной фразой' },
+          level: { type: 'string', enum: ['L2', 'L3'], description: 'Уровень (по умолчанию L3)' },
+          checklist: {
+            type: 'array',
+            description: 'Пункты чек-листа; если не передан — стандартный плейбук',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string' },
+                title: { type: 'string' }
+              }
+            }
+          }
+        },
+        required: ['goal']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'research_note',
+      description: 'Записать заметку в конспект анализа: что нашли, откуда, цифры. '
+        + 'Вызывай после каждого важного блока на L3, чтобы не забыть. '
+        + 'Подтверждения не требует.',
+      parameters: {
+        type: 'object',
+        properties: {
+          text: { type: 'string', description: 'Текст заметки' },
+          source: { type: 'string', description: 'Источник: инструмент, файл, id объекта' },
+          checklist_id: { type: 'string', description: 'Закрыть пункт чек-листа: id пункта (docs, volumes, customer, market, risks, verdict) — не номер строки' },
+          done: { type: 'boolean', description: 'Пометить пункт выполненным (с checklist_id)' },
+          skipped: { type: 'boolean', description: 'Пометить пункт пропущенным' },
+          numbers: { description: 'Ключевые числа из этой находки (любой JSON)' }
+        },
+        required: ['text']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'research_status',
+      description: 'Показать чек-лист и заметки исследования. '
+        + 'На L3 ОБЯЗАТЕЛЕН перед финальным ответом РП. Подтверждения не требует.',
+      parameters: { type: 'object', properties: {} }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'research_finish',
+      description: 'Закрыть исследование с итогами и вердиктом. '
+        + 'Вызывай в конце L3 после research_status. Подтверждения не требует.',
+      parameters: {
+        type: 'object',
+        properties: {
+          verdict: { type: 'string', description: 'Краткий вердикт: проходим / не проходим / нужна маржа X%' },
+          summary: { type: 'string', description: 'Итог в 2–5 предложениях' },
+          gaps: { type: 'string', description: 'Что не удалось проверить' }
+        },
+        required: ['verdict']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'load_skill',
+      description: 'Загрузить скил/правило Мимира по имени (себестоимость, 421/пр, мониторинг цен, verify-gate). '
+        + 'Вызывай, когда тема совпала — не тащи все скилы сразу. Подтверждения не требует.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: {
+            type: 'string',
+            description: 'Имя: tender-cost-calc, smeta-421-method, smeta-customer-requirements, '
+              + 'smeta-fer-basis-index, smeta-price-monitoring, smeta-resource-template, verify-gate'
+          }
+        },
+        required: ['name']
+      }
+    }
+  },
   // ── Общая папка офиса (17.12.2026) ─────────────────────────────────────
   // Доступна ВСЕМ рабочим ролям (решение заказчика): чтение, запись и правка.
   // Хранится на файловом сервере офиса (\\192.168.22.10\WorkFolder) и
@@ -8613,6 +8751,24 @@ const HANDLERS = {
     const res = await mimirChat.loadDocumentText(db, ref, name);
     if (res && res.ok) {
       return paged(String(res.text || ''), res.name || name);
+    }
+
+    // ── Текст в БД пуст, а файл есть на диске (18.12.2026) ───────────────
+    // Раньше read_file возвращал «не удалось: ... текста нет» и модель шла
+    // дальше, так и не прочитав скан/архив. Теперь пробуем диск: экстрактор
+    // сам делает OCR скана, LibreOffice для .doc/.xls, распаковку .zip/.7z.
+    if (res && (res.emptyText || res.notFound)) {
+      let found = null;
+      try { found = await resolveDocFile(db, ref, name); } catch (_) { found = null; }
+      if (found && found.ok) {
+        const fromDisk = await readLocatedFile(found.abs, name, { mode: 'text' }, {
+          onProgress: typeof a.__onProgress === 'function' ? a.__onProgress : null
+        });
+        if (fromDisk && !/^не удалось/.test(fromDisk) && !/текст не извлечён/.test(fromDisk)) {
+          return fromDisk + '\n[прочитано с диска: документ есть, текст в карточке не был сохранён]';
+        }
+        return fromDisk || ('не удалось: ' + ((res && res.error) || 'документ не найден'));
+      }
     }
 
     // …затем ручные файлы заявки: РП считает их такими же документами.
@@ -17996,6 +18152,104 @@ const HANDLERS = {
   },
 
   // ═════════════════════════════════════════════════════════════════════════
+  // ГЛУБОКИЙ АНАЛИЗ L1/L2/L3 (18.12.2026)
+  // ═════════════════════════════════════════════════════════════════════════
+  async research_plan(db, user, args) {
+    const research = require('./mimir-research');
+    const a = args || {};
+    const convId = Number(a.__conversationId || a.conversation_id) || 0;
+    if (!convId) {
+      return fail('NO_ARG', 'не удалось: нет conversation_id для плана исследования');
+    }
+    const goal = String(a.goal || '').trim();
+    if (!goal) return fail('NO_ARG', 'не удалось: укажи goal — цель исследования');
+    const level = a.level === 'L2' ? 'L2' : 'L3';
+    let checklist = null;
+    if (Array.isArray(a.checklist) && a.checklist.length) {
+      checklist = a.checklist.map((item, i) => ({
+        id: String((item && item.id) || ('step_' + (i + 1))),
+        title: String((item && (item.title || item.name)) || item.id || ('Пункт ' + (i + 1))),
+        done: false,
+      }));
+    }
+    const state = await research.ensurePlan(db, convId, { level, goal, checklist });
+    if (!state) {
+      return 'План принят локально (таблица research ещё не применена на этом стенде). '
+        + 'Цель: ' + goal + '. Уровень: ' + level;
+    }
+    return 'План исследования сохранён.\n' + research.formatStatusText(state);
+  },
+
+  async research_note(db, user, args) {
+    const research = require('./mimir-research');
+    const a = args || {};
+    const convId = Number(a.__conversationId || a.conversation_id) || 0;
+    if (!convId) return fail('NO_ARG', 'не удалось: нет conversation_id');
+    const text = String(a.text || '').trim();
+    if (!text) return fail('NO_ARG', 'не удалось: пустая заметка');
+    let state = await research.addNote(db, convId, {
+      text,
+      source: a.source,
+      numbers: a.numbers,
+    });
+    if (a.checklist_id) {
+      const before = await research.loadState(db, convId);
+      const target = before ? research.resolveChecklistItem(before.checklist || [], a.checklist_id) : null;
+      state = await research.markChecklist(db, convId, a.checklist_id, {
+        done: a.done !== false && !a.skipped,
+        skipped: !!a.skipped,
+        note: text.slice(0, 200),
+      });
+      if (!target) {
+        return 'Заметка записана, но пункт «' + a.checklist_id + '» не найден в чек-листе — '
+          + 'укажи id пункта (docs, volumes, customer, market, risks, verdict). '
+          + 'Всего заметок: ' + (Array.isArray(state && state.notes) ? state.notes.length : '?');
+      }
+    }
+    if (!state) return 'Заметка принята (таблица research недоступна): ' + text.slice(0, 300);
+    return 'Заметка записана. Всего заметок: '
+      + (Array.isArray(state.notes) ? state.notes.length : '?')
+      + (a.checklist_id ? '. Пункт «' + a.checklist_id + '» обновлён.' : '');
+  },
+
+  async research_status(db, user, args) {
+    const research = require('./mimir-research');
+    const a = args || {};
+    const convId = Number(a.__conversationId || a.conversation_id) || 0;
+    if (!convId) return fail('NO_ARG', 'не удалось: нет conversation_id');
+    const state = await research.loadState(db, convId);
+    return research.formatStatusText(state);
+  },
+
+  async research_finish(db, user, args) {
+    const research = require('./mimir-research');
+    const a = args || {};
+    const convId = Number(a.__conversationId || a.conversation_id) || 0;
+    if (!convId) return fail('NO_ARG', 'не удалось: нет conversation_id');
+    const verdict = String(a.verdict || '').trim();
+    if (!verdict) return fail('NO_ARG', 'не удалось: укажи verdict');
+    const findings = {
+      verdict,
+      summary: String(a.summary || '').slice(0, 4000),
+      gaps: String(a.gaps || '').slice(0, 2000),
+      at: new Date().toISOString(),
+    };
+    const state = await research.finishResearch(db, convId, findings);
+    return 'Исследование закрыто.\nВердикт: ' + verdict
+      + (findings.gaps ? '\nПробелы: ' + findings.gaps : '')
+      + '\n' + research.formatStatusText(state);
+  },
+
+  async load_skill(db, user, args) {
+    const skills = require('./mimir-skills');
+    const name = String((args && args.name) || '').trim();
+    const r = skills.loadSkill(name);
+    if (!r.ok) return fail('NO_ARG', 'не удалось: ' + r.error);
+    return 'Скил «' + r.name + '» загружен'
+      + (r.cached ? ' (из кэша)' : '') + ':\n\n' + r.text;
+  },
+
+  // ═════════════════════════════════════════════════════════════════════════
   // ОБЩАЯ ПАПКА ОФИСА (17.12.2026)
   // ═════════════════════════════════════════════════════════════════════════
   // \\192.168.22.10\WorkFolder. Доступна всем рабочим ролям: чтение, запись,
@@ -18048,7 +18302,8 @@ function getToolDefinitions() {
  * которого аргумент забыли, не должен молча пройти мимо проверки.
  */
 const OBJECT_FREE_TOOLS = new Set(['web_search', 'describe_schema', 'show_preview', 'search_files', 'read_contract',
-  'list_shared_drive', 'write_shared_file', 'edit_shared_file']);
+  'list_shared_drive', 'write_shared_file', 'edit_shared_file',
+  'research_plan', 'research_note', 'research_status', 'research_finish', 'load_skill']);
 
 async function executeTool(db, user, name, args, opts) {
   const tool = String(name || '').trim();

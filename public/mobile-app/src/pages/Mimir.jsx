@@ -10,6 +10,7 @@ import { MimirWelcome } from '@/components/chat/MimirWelcome';
 import MimirKeyboard from '@/components/chat/MimirKeyboard';
 import SendIcon from '@/components/chat/SendIcon';
 import MimirLiveSheet from '@/components/chat/MimirLiveSheet';
+import { PrintButton } from '@/components/shared/PrintButton';
 import { relativeTime } from '@/lib/utils';
 
 /**
@@ -1403,6 +1404,12 @@ const PILLS = [
     title: 'Развёрнутый разбор с расчётами',
   },
   {
+    key: 'analysis',
+    label: 'Глубокий анализ',
+    Icon: Sparkles,
+    title: 'Глубокий анализ L3: чек-лист, документы, сага, рынок',
+  },
+  {
     key: 'web',
     label: 'Поиск',
     Icon: Search,
@@ -1597,7 +1604,7 @@ export default function Mimir() {
    * у десктопа: РП один раз включил «Документы» и не тычет в пилюлю перед
    * каждым вопросом.
    */
-  const [pills, setPills] = useState({ docs: false, deep: false, web: false });
+  const [pills, setPills] = useState({ docs: false, deep: false, analysis: false, web: false });
 
   const feedRef = useRef(null);
   const textareaRef = useRef(null);
@@ -2237,6 +2244,16 @@ export default function Mimir() {
           paint();
           return true;
         }
+        case 'research': {
+          const done = Number(obj.checklist_done) || 0;
+          const total = Number(obj.checklist_total) || 0;
+          const rText = obj.text || `Конспект анализа: пункт ${done} из ${total}`;
+          if (!Array.isArray(think.flow)) think.flow = [];
+          think.flow.push({ kind: 'say', text: rText });
+          think.research = { done, total, notes: Number(obj.notes) || 0, level: obj.level || 'L3', text: rText };
+          paint();
+          return true;
+        }
         case 'tool': {
           if (!Array.isArray(think.flow)) think.flow = [];
           if (obj.status === 'running') {
@@ -2363,6 +2380,7 @@ export default function Mimir() {
       // отдельного переключателя «Документы» нет (см. PILLS выше).
       include_documents: true,
         verbose: !!pills.deep,
+        deep_analysis: !!pills.analysis,
         web_search: !!pills.web,
       };
 
@@ -2970,6 +2988,14 @@ export default function Mimir() {
                     >
                       Скачать
                     </button>
+                    <PrintButton
+                      variant="icon"
+                      label="Распечатать файл"
+                      url={f.download_url || f.url}
+                      fileName={f.download_name || f.name || 'файл'}
+                      title={f.download_name || f.name || 'файл'}
+                      style={{ width: 26, height: 24, color: 'var(--gold)' }}
+                    />
                     <button
                       type="button"
                       className="text-[11px] px-2 py-0.5 rounded-md spring-tap"
@@ -3153,6 +3179,14 @@ export default function Mimir() {
                                     >
                                       Скачать
                                     </button>
+                                    <PrintButton
+                                      variant="icon"
+                                      label="Распечатать файл"
+                                      url={f.download_url || f.url}
+                                      fileName={f.name || 'файл'}
+                                      title={f.name || 'файл'}
+                                      style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid var(--border-norse)', color: 'var(--text-secondary)' }}
+                                    />
                                   </div>
                                 </div>
                               ))}

@@ -83,6 +83,11 @@ const JOIN_SQL = `SELECT d.*,
      живут в заявке; реестр показывает их через JOIN, как срок оплаты. */
   pi.approval_deadline AS approval_deadline,
   pi.is_urgent AS is_urgent,
+  /* V573: пауза инициатора в реестре документов. */
+  pi.pause_reason AS payment_pause_reason,
+  pi.paused_at AS payment_paused_at,
+  pi.created_by AS payment_invoice_created_by,
+  (pi.file_path IS NOT NULL AND length(trim(pi.file_path)) > 0) AS payment_invoice_has_file,
   -- 04.12.2026 (заказчик): «инициатор должен видеть платёжку в карточке счёта
   -- в реестре документов». Платёжка живёт в заявке (payment_invoices.pp_file_*,
   -- V540) — дублировать её в doc_registry НЕЛЬЗЯ: две копии разъедутся
@@ -496,6 +501,12 @@ function decorate(row, viewerId, extra) {
     out.paid_at = row.paid_at || null;
     out.paid_by_name = row.paid_by_name || null;
     out.payment_comment = row.payment_comment || null;
+    /* V573: пауза инициатора — реестр показывает плашку и даёт кнопку подмены. */
+    out.payment_pause_reason = row.payment_pause_reason || null;
+    out.payment_paused_at = row.payment_paused_at || null;
+    out.payment_is_paused = !!(row.payment_pause_reason && String(row.payment_pause_reason).trim());
+    out.payment_pause_label = out.payment_is_paused
+      ? ('На паузе: ' + String(row.payment_pause_reason).trim()) : null;
     // Записка инициатора бухгалтерии (баннер в карточке). `unread` нужен,
     // чтобы снимать его после прочтения, а не показывать вечно.
     const noteText = String(row.initiator_buh_note || '').trim();

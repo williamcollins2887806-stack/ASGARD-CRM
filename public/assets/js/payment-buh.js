@@ -68,16 +68,19 @@ window.AsgardPaymentBuh = (function () {
     catch (e) { toast('Партия', e.message || 'не загрузилась', 'err'); return; }
     const b = data.batch || {};
     const items = data.items || [];
-    const payable = items.filter((x) => x.payment_status === 'pending_payment' || x.status === 'pending_payment');
+    // V573: счёт на паузе инициатора не входит в «к оплате» и не оплачивается пачкой.
+    const isPausedIt = (x) => !!(x && (x.is_paused || (x.pause_reason && String(x.pause_reason).trim())));
+    const payable = items.filter((x) => (x.payment_status === 'pending_payment' || x.status === 'pending_payment') && !isPausedIt(x));
     const waiting = items.filter((x) => x.status === 'awaiting_dir');
     const paid = items.filter((x) => x.payment_status === 'paid' || x.status === 'paid');
     const total = payable.reduce((s, x) => s + Number(x.amount || 0), 0);
 
     const rowOf = (it) => {
-      const isPayable = it.payment_status === 'pending_payment' || it.status === 'pending_payment';
+      const isPayable = (it.payment_status === 'pending_payment' || it.status === 'pending_payment') && !isPausedIt(it);
       const isPaid = it.payment_status === 'paid' || it.status === 'paid';
-      const st = isPaid ? 'ok' : isPayable ? 'ready' : 'wait';
-      const stLabel = isPaid ? 'Оплачен' : isPayable ? 'К оплате' : 'У директора';
+      const paused = isPausedIt(it);
+      const st = isPaid ? 'ok' : paused ? 'wait' : isPayable ? 'ready' : 'wait';
+      const stLabel = isPaid ? 'Оплачен' : paused ? 'На паузе' : isPayable ? 'К оплате' : 'У директора';
       const req = it.payee_requisites || {};
       return `<div class="pbuh__row ${isPaid ? 'is-paid' : ''}" data-row="${it.id}">
         <div class="pbuh__main">
@@ -89,7 +92,8 @@ window.AsgardPaymentBuh = (function () {
             ${it.items_sum_mismatch ? ' · <span style="color:#b42828;font-weight:600">позиции ≠ сумма</span>' : ''}
             ${deliveryBadge(it) ? ' · ' + deliveryBadge(it) : ''}
           </div>
-          ${isPayable && (req.bik || req.rs) ? `<div class="pbuh__req">
+          ${paused ? `<div style="margin-top:6px;padding:5px 8px;border-radius:7px;background:color-mix(in srgb, var(--gold) 14%, transparent);border-left:3px solid var(--gold);font-size:11.5px;font-weight:700;color:var(--gold);word-break:break-word" title="${esc(it.pause_reason || '')}">⏸ На паузе${it.pause_reason ? ': ' + esc(String(it.pause_reason).slice(0, 80)) : ''}</div>` : ''}
+          ${isPayable && !paused && (req.bik || req.rs) ? `<div class="pbuh__req">
             ${req.bik ? `<button type="button" class="pbuh__copy" data-copy="${esc(req.bik)}">БИК ${esc(req.bik)}</button>` : ''}
             ${req.rs ? `<button type="button" class="pbuh__copy" data-copy="${esc(req.rs)}">р/с ${esc(req.rs)}</button>` : ''}
             ${req.ks ? `<button type="button" class="pbuh__copy" data-copy="${esc(req.ks)}">к/с ${esc(req.ks)}</button>` : ''}
@@ -99,6 +103,7 @@ window.AsgardPaymentBuh = (function () {
         <div class="pbuh__st pbuh__st--${st}">${stLabel}</div>
         <div class="pbuh__act">
           ${isPaid ? (it.pp_number ? `<span class="pbuh__pp">п/п ${esc(it.pp_number)}</span>` : '<span class="pbuh__pp">—</span>')
+            : paused ? '<span class="pbuh__pp" title="Счёт на паузе инициатора">⏸ пауза</span>'
             : isPayable ? `<button type="button" class="btn primary pbuh__pay" data-pay="${it.id}">Оплатить</button>`
             : '<span class="pbuh__pp">ждёт директора</span>'}
         </div>
@@ -153,26 +158,35 @@ window.AsgardPaymentBuh = (function () {
   function openPayForm(payId, pay, onDone) {
     const today = new Date().toISOString().slice(0, 10);
     const mismatch = !!(pay && pay.items_sum_mismatch);
+    const pausedF = !!(pay && (pay.is_paused || (pay.pause_reason && String(pay.pause_reason).trim())));
+    const lock = mismatch || pausedF;
     const html = `<div class="pbuh__form">
       <div class="pbuh__form-head">
         <div class="pbuh__sup">${esc((pay && pay.supplier_name) || '—')}</div>
         <div class="pbuh__sum">${money2(pay && pay.amount)}</div>
       </div>
+      ${pausedF ? `<div style="margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:color-mix(in srgb, var(--gold) 14%, transparent);border-left:3px solid var(--gold);line-height:1.35;font-size:13px">
+        <strong>Счёт на паузе инициатора</strong>${pay.pause_reason ? ' — ' + esc(String(pay.pause_reason)) : ''}. Оплата заблокирована, пока инициатор не снимет паузу.
+      </div>` : ''}
       ${mismatch ? `<div style="margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:rgba(180,40,40,.08);line-height:1.35;font-size:13px">
         <strong>Позиции не сходятся с суммой</strong>
         (${money2(pay.items_sum)} vs ${money2(pay.amount)}). Оплата заблокирована — счёт остаётся в очереди, поправьте позиции по PDF.
       </div>` : ''}
-      <div class="pbuh__frow"><label>№ платёжного поручения</label><input id="pbuh-pp" placeholder="например 1234"${mismatch ? ' disabled' : ''}></div>
-      <div class="pbuh__frow"><label>Дата п/п</label><input id="pbuh-ppd" type="date" value="${today}"${mismatch ? ' disabled' : ''}></div>
-      <div class="pbuh__frow"><label>Комментарий</label><input id="pbuh-cmt" placeholder="необязательно"${mismatch ? ' disabled' : ''}></div>
+      <div class="pbuh__frow"><label>№ платёжного поручения</label><input id="pbuh-pp" placeholder="например 1234"${lock ? ' disabled' : ''}></div>
+      <div class="pbuh__frow"><label>Дата п/п</label><input id="pbuh-ppd" type="date" value="${today}"${lock ? ' disabled' : ''}></div>
+      <div class="pbuh__frow"><label>Комментарий</label><input id="pbuh-cmt" placeholder="необязательно"${lock ? ' disabled' : ''}></div>
       <div class="pbuh__actions">
         <button type="button" class="btn ghost" id="pbuh-cancel">Отмена</button>
-        <button type="button" class="btn primary" id="pbuh-confirm"${mismatch ? ' disabled title="Сначала поправьте позиции"' : ''}>Провести оплату</button>
+        <button type="button" class="btn primary" id="pbuh-confirm"${lock ? ' disabled title="' + (pausedF ? 'Счёт на паузе инициатора' : 'Сначала поправьте позиции') + '"' : ''}>Провести оплату</button>
       </div>
     </div>`;
     showModal({ title: 'Оплата счёта', html });
     document.getElementById('pbuh-cancel').onclick = () => closeModal();
     document.getElementById('pbuh-confirm').onclick = async () => {
+      if (pausedF) {
+        toast('Оплата заблокирована', 'Счёт на паузе инициатора — сначала снимите паузу', 'err');
+        return;
+      }
       if (mismatch) {
         toast('Оплата заблокирована', 'Позиции не сходятся с суммой счёта — поправьте по PDF', 'err');
         return;

@@ -4,6 +4,7 @@ import { BottomSheet } from '@/components/shared/BottomSheet';
 import { formatMoney } from '@/lib/utils';
 import { useHaptic } from '@/hooks/useHaptic';
 import { SkeletonList } from '@/components/shared/SkeletonKit';
+import { PrintButton } from '@/components/shared/PrintButton';
 
 /**
  * CashStatementScreen — выписка (D-457).
@@ -207,6 +208,31 @@ export default function CashStatementScreen({
             }}>
             {xlsxBusy ? '…' : '📥 Excel'}
           </button>
+          <PrintButton
+            variant="icon"
+            label="Распечатать выписку"
+            url={(() => {
+              const q = new URLSearchParams({ from, to, view, format: 'xlsx' });
+              if (layer === 'cashbox') {
+                if (cashType !== 'all') q.set('type', cashType);
+                return `/api/cash/balance/statement?${q.toString()}`;
+              }
+              if (layer === 'holders') {
+                if (roleFilter) q.set('roles', roleFilter);
+                return `/api/cash/company-statement?${q.toString()}`;
+              }
+              if (userId) q.set('pm_id', String(userId));
+              return `/api/cash/statement?${q.toString()}`;
+            })()}
+            fileName={`Выписка_${layer}_${from}_${to}.xlsx`}
+            title={`Выписка ${from} — ${to}`}
+            style={{
+              width: 40, height: 34, borderRadius: 10,
+              background: 'color-mix(in srgb, var(--gold) 12%, var(--bg-surface))',
+              color: 'var(--gold)',
+              border: '0.5px solid color-mix(in srgb, var(--gold) 35%, var(--border-norse))',
+            }}
+          />
         </div>
 
         {/* Фильтры слоя */}

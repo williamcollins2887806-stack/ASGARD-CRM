@@ -435,19 +435,34 @@ export default function ApprovalPayment() {
                       : (item.due_tone && item.due_tone !== 'none'
                         ? `3px solid ${dueColor(item.due_tone)}` : undefined),
                   }}>
-                  {item.is_urgent && (
-                    <div
-                      className="mb-1.5 px-2 py-1 rounded-md text-[10.5px] font-extrabold tracking-wide"
-                      style={{
-                        background: 'color-mix(in srgb, var(--red) 18%, transparent)',
-                        color: 'var(--red)',
-                        border: '0.5px solid color-mix(in srgb, var(--red) 45%, transparent)',
-                        display: 'inline-block',
-                      }}
-                    >
-                      ⚡ СРОЧНО!!!!
-                    </div>
-                  )}
+                  <div className="flex flex-wrap gap-1.5 mb-1.5">
+                    {item.is_urgent && (
+                      <div
+                        className="px-2 py-1 rounded-md text-[10.5px] font-extrabold tracking-wide"
+                        style={{
+                          background: 'color-mix(in srgb, var(--red) 18%, transparent)',
+                          color: 'var(--red)',
+                          border: '0.5px solid color-mix(in srgb, var(--red) 45%, transparent)',
+                        }}
+                      >
+                        ⚡ СРОЧНО!!!!
+                      </div>
+                    )}
+                    {item.is_paused && (
+                      <div
+                        className="px-2 py-1 rounded-md text-[10.5px] font-bold"
+                        style={{
+                          background: 'color-mix(in srgb, var(--gold) 18%, transparent)',
+                          color: 'var(--gold)',
+                          border: '0.5px solid color-mix(in srgb, var(--gold) 45%, transparent)',
+                          maxWidth: '100%',
+                        }}
+                        title={item.pause_reason || ''}
+                      >
+                        ⏸ На паузе{item.pause_reason ? `: ${String(item.pause_reason).slice(0, 36)}` : ''}
+                      </div>
+                    )}
+                  </div>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-[14px] font-semibold c-primary truncate">{item.supplier_name || '—'}</p>
@@ -500,13 +515,15 @@ function BatchSheet({ data, busy, isBuh, isDirector, onClose, onDone, setBusy })
   useEffect(() => { setChecked(new Set()); setPp(''); }, [data?.id, single?.id]);
 
   const pending = items.filter((x) => x.status === 'awaiting_dir');
+  const isPausedIt = (x) => !!(x && (x.is_paused || (x.pause_reason && String(x.pause_reason).trim())));
   /* D-560q (двенадцатый L3-аудит 13.12.2026): возвращённый бухгалтерией счёт
      лежит в `status='pending_payment'`, но `payment_status='rework'` — платить
      по нему нечего. Раньше он попадал в «К оплате» (кнопка «Оплатить» на
-     экране, отказ 409 на сервере). Очередь — только реальная. */
+     экране, отказ 409 на сервере). Очередь — только реальная.
+     V573: счёт на паузе инициатора тоже не в очереди оплаты. */
   const payable = items.filter((x) => x.status === 'pending_payment'
-    && !['rework', 'question'].includes(String(x.payment_status || '').toLowerCase()));
-
+    && !['rework', 'question'].includes(String(x.payment_status || '').toLowerCase())
+    && !isPausedIt(x));
   const toggle = (id) => {
     haptic.light();
     setChecked((prev) => {
@@ -515,7 +532,7 @@ function BatchSheet({ data, busy, isBuh, isDirector, onClose, onDone, setBusy })
       return n;
     });
   };
-  const allOn = () => { haptic.medium(); setChecked(new Set(pending.map((x) => x.id))); };
+  const allOn = () => { haptic.medium(); setChecked(new Set(pending.filter((x) => !isPausedIt(x)).map((x) => x.id))); };
   const allOff = () => { haptic.light(); setChecked(new Set()); };
 
   const decide = async (mode) => {
@@ -527,7 +544,10 @@ function BatchSheet({ data, busy, isBuh, isDirector, onClose, onDone, setBusy })
         mode === 'approve' ? { approve: ids } : { reject: ids });
       haptic.success?.();
       onDone();
-    } catch { haptic.error?.(); }
+    } catch (e) {
+      haptic.error?.();
+      toast.error((e && (e.message || (e.body && e.body.error))) || 'Не удалось выполнить решение');
+    }
     finally { setBusy(false); }
   };
 
@@ -564,6 +584,21 @@ function BatchSheet({ data, busy, isBuh, isDirector, onClose, onDone, setBusy })
               }}
             >
               ⚡ СРОЧНО!!!! — счёт помечен инициатором
+            </div>
+          )}
+          {single.is_paused && (
+            <div
+              className="rounded-xl px-3.5 py-2.5 text-[12.5px]"
+              style={{
+                background: 'color-mix(in srgb, var(--gold) 14%, transparent)',
+                border: '1px solid color-mix(in srgb, var(--gold) 40%, transparent)',
+                lineHeight: 1.4,
+                wordBreak: 'break-word',
+              }}
+            >
+              <span className="font-extrabold" style={{ color: 'var(--gold)' }}>⏸ На паузе</span>
+              {single.pause_reason ? <> — {single.pause_reason}</> : null}
+              <p className="text-[11px] c-tertiary mt-1">Согласовать или оплатить нельзя, пока инициатор не снимет паузу.</p>
             </div>
           )}
           <div>
@@ -635,16 +670,17 @@ function BatchSheet({ data, busy, isBuh, isDirector, onClose, onDone, setBusy })
                   style={{ background: 'var(--bg-elevated)', color: 'var(--text-primary)', border: '1px solid var(--border-subtle)' }} />
               </div>
               <button
-                disabled={busy || !pp.trim()}
+                disabled={busy || !pp.trim() || !!single.is_paused}
                 onClick={() => payOne(single.id)}
+                title={single.is_paused ? 'Счёт на паузе инициатора' : undefined}
                 className="w-full mt-2 py-3 rounded-xl font-semibold spring-tap"
                 style={{
-                  background: pp.trim() ? 'var(--green)' : 'var(--bg-elevated)',
-                  color: pp.trim() ? '#000' : 'var(--text-tertiary)',
+                  background: (pp.trim() && !single.is_paused) ? 'var(--green)' : 'var(--bg-elevated)',
+                  color: (pp.trim() && !single.is_paused) ? '#000' : 'var(--text-tertiary)',
                   opacity: busy ? 0.5 : 1,
                 }}
               >
-                Оплачено
+                {single.is_paused ? 'На паузе — оплата недоступна' : 'Оплачено'}
               </button>
             </div>
           )}
@@ -674,6 +710,7 @@ function BatchSheet({ data, busy, isBuh, isDirector, onClose, onDone, setBusy })
 
         {items.map((it) => {
           const isPending = it.status === 'awaiting_dir';
+          const paused = isPausedIt(it);
           /* D-560n: кнопка «Оплатить» висела у счёта, где деньги уже двигались
              (касса или ПП): `issue-cash` статус не меняет, и `isPayable` по
              `status='pending_payment'` оставался истинным. Нажатие гасилось
@@ -681,13 +718,15 @@ function BatchSheet({ data, busy, isBuh, isDirector, onClose, onDone, setBusy })
           const hasMoney = String(it.status) === 'paid'
             || ['paid', 'cash_issued', 'cash_received', 'expense_reported']
               .includes(String(it.payment_status || ''))
-            || !!it.pp_number || !!it.pp_date || !!it.pp_file_path || !!it.payment_doc_id;
+            || !!it.pp_number || !!it.pp_date || !!it.pp_file_path || !!it.payment_doc_id
+            || it.is_partial === true || Number(it.paid_parts) > 0 || Number(it.paid_amount) > 0;
           /* D-560o: возвращённый бухгалтерией счёт имеет
              `status='pending_payment'`, а `payment_status='rework'` — кнопка
              «Оплатить» висела и на нём. Очередь оплаты — это
-             `payment_status='pending_payment'`, а не отсутствие факта денег. */
+             `payment_status='pending_payment'`, а не отсутствие факта денег.
+             V573: на паузе инициатора — не платим. */
           const psLower = String(it.payment_status || '').toLowerCase();
-          const isPayable = !hasMoney
+          const isPayable = !hasMoney && !paused
             && String(it.status) === 'pending_payment'
             && (psLower === 'pending_payment' || psLower === 'awaiting_payment');
           const isPaid = it.status === 'paid' || it.payment_status === 'paid';
@@ -702,12 +741,13 @@ function BatchSheet({ data, busy, isBuh, isDirector, onClose, onDone, setBusy })
               }}>
               <div className="flex items-start gap-2.5">
                 {isPending && (
-                  <button onClick={() => toggle(it.id)} aria-label="Выбрать счёт"
+                  <button onClick={() => { if (!paused) toggle(it.id); }} disabled={paused} aria-label="Выбрать счёт"
                     className="spring-tap flex items-center justify-center"
                     style={{
                       width: 24, height: 24, borderRadius: 7, flexShrink: 0, marginTop: 2,
                       background: on ? 'var(--gold)' : 'var(--bg-card)',
                       border: `2px solid ${on ? 'var(--gold)' : 'var(--border-strong)'}`,
+                      opacity: paused ? 0.4 : 1,
                     }}>
                     {on ? <Check size={14} style={{ color: '#000' }} /> : null}
                   </button>
@@ -722,6 +762,15 @@ function BatchSheet({ data, busy, isBuh, isDirector, onClose, onDone, setBusy })
                   <p className="text-[10px] mt-0.5 font-semibold" style={{ color: dueColor(it.due_tone || 'none') }}>
                     {dueText(it)}
                   </p>
+                  {paused && (
+                    <div className="mt-1.5 rounded-md px-2 py-1"
+                      style={{ background: 'color-mix(in srgb, var(--gold) 14%, transparent)', borderLeft: '3px solid var(--gold)' }}>
+                      <p className="text-[10.5px] font-bold" style={{ color: 'var(--gold)' }}>
+                        ⏸ На паузе{it.pause_reason ? `: ${String(it.pause_reason).slice(0, 80)}` : ''}
+                      </p>
+                      <p className="text-[10px] c-tertiary">Согласовать или оплатить нельзя, пока инициатор не снимет паузу.</p>
+                    </div>
+                  )}
                   {isPaid && it.pp_number && <p className="text-[10px] c-tertiary mt-0.5">п/п {it.pp_number}</p>}
                   {/* D-561 (14.12.2026, заказчик): «для ОБС-счетов баннер ОБС»
                       и рядом с «Скачать счёт» — скачать письмо Word/PDF. На
@@ -808,6 +857,11 @@ function BatchSheet({ data, busy, isBuh, isDirector, onClose, onDone, setBusy })
         )}
         {isDirector && pending.length === 0 && (
           <p className="text-[12px] c-tertiary text-center py-2">Все счета этой партии рассмотрены</p>
+        )}
+        {isDirector && pending.some((x) => isPausedIt(x)) && (
+          <p className="text-[11px] c-tertiary text-center">
+            Счета на паузе инициатора пропускаются в партии — согласовать их нельзя до снятия паузы.
+          </p>
         )}
       </div>
     </BottomSheet>

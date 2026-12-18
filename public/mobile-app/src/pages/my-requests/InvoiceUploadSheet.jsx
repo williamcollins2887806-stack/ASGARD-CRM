@@ -133,17 +133,32 @@ function newItem(file) {
   };
 }
 
-export function InvoiceUploadSheet({ onClose, onDone, draftId = null }) {
+export function InvoiceUploadSheet({ onClose, onDone, draftId = null, substituteId = null }) {
   const haptic = useHaptic();
+  const isSubstitute = !!substituteId;
   const [items, setItems] = useState([]);
   const [activeIdx, setActiveIdx] = useState(0);
   const [tab, setTab] = useState('main');
   const [busy, setBusy] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [subWarn, setSubWarn] = useState(null); // needs_confirm payload for new_chain
   // D-564: комментарий инициатора директору — общий на пачку отправляемых счетов.
   const [initNote, setInitNote] = useState('');
   const [previewOpen, setPreviewOpen] = useState(false);
   const [loadingDraft, setLoadingDraft] = useState(!!draftId);
+  const [oldInvoice, setOldInvoice] = useState(null);
+
+  useEffect(() => {
+    if (!substituteId) return;
+    let alive = true;
+    (async () => {
+      try {
+        const d = await api.get(`/payment-invoices/${substituteId}`);
+        if (alive) setOldInvoice(d);
+      } catch { /* карточка подсказки не критична */ }
+    })();
+    return () => { alive = false; };
+  }, [substituteId]);
 
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
@@ -259,12 +274,15 @@ export function InvoiceUploadSheet({ onClose, onDone, draftId = null }) {
     const hasSupplier = !!(f.supplier_name && f.supplier_name !== 'Распознаётся…');
     const hasAmount = Number(f.amount) > 0;
     const hasFile = !!(it?.invoiceId);
+    // V573: для подмены достаточно контрагента, суммы и файла — реестр
+    // обновится по старому счёту, требовать отдел/объект заново не нужно.
+    if (isSubstitute) return hasSupplier && hasAmount && hasFile;
     const isReq = !!(it?.is_request || f.is_request || f.package_type === 'request');
     // V544: без объекта/отдела/комментария карточка реестра создастся неполной.
     // Заявка (V498): объект/договор не обязательны — достаточно исполнителя и суммы.
     const registryOk = isReq ? true : registryGaps(f).length === 0;
     return hasSupplier && hasAmount && hasFile && registryOk;
-  }, []);
+  }, [isSubstitute]);
 
   /* ─── Загрузка и распознавание ─────────────────────────────────────── */
 
@@ -278,7 +296,7 @@ export function InvoiceUploadSheet({ onClose, onDone, draftId = null }) {
       fd.append('file', it.file);
       const up = await api.postForm('/payment-invoices/upload', fd);
       if (!up || !up.file_path) throw new Error('Не удалось загрузить файл');
-      patch({ progress: 34 });
+      patch({ progress: 34, file_path: up.file_path, file_name: up.file_name || it.file?.name });
 
       let invoiceId = it.invoiceId;
       if (!invoiceId) {
@@ -304,6 +322,44 @@ export function InvoiceUploadSheet({ onClose, onDone, draftId = null }) {
       if (!isRequest && (f.supplier_name || f.inn)) {
         loadCpContracts(f.inn, f.supplier_name, f.contract_number).catch(() => {});
       }
+      // V573: подмена счёта — поля нового файла поверх контекста старого счёта.
+      // Распознанное из нового важнее; пустое берём из старого (контрагент, сумма,
+      // реквизиты, основание), иначе in_place мог бы затереть сумму/контрагента.
+      const oldF = isSubstitute && oldInvoice ? {
+        supplier_name: oldInvoice.supplier_name || null,
+        supplier_inn: oldInvoice.counterparty_inn || null,
+        supplier_id: oldInvoice.supplier_id || null,
+        invoice_number: oldInvoice.invoice_number || null,
+        invoice_date: oldInvoice.invoice_date ? String(oldInvoice.invoice_date).slice(0, 10) : null,
+        amount: oldInvoice.amount != null ? Number(oldInvoice.amount) : null,
+        amount_net: oldInvoice.amount_net != null ? Number(oldInvoice.amount_net) : null,
+        vat_amount: oldInvoice.vat_amount != null ? Number(oldInvoice.vat_amount) : null,
+        vat_rate: oldInvoice.vat_rate != null ? Number(oldInvoice.vat_rate) : null,
+        payment_due_at: oldInvoice.due_date ? String(oldInvoice.due_date).slice(0, 10) : null,
+        approval_deadline: oldInvoice.approval_deadline ? String(oldInvoice.approval_deadline).slice(0, 10) : null,
+        is_urgent: oldInvoice.is_urgent === true || oldInvoice.initiator_intent === 'urgent',
+        contract_number: oldInvoice.contract_basis_number || null,
+        contract_id: oldInvoice.contract_id || null,
+        work_id: oldInvoice.work_id || null,
+        work_hint: oldInvoice.work_hint || null,
+        work_label: oldInvoice.work_title || oldInvoice.work_hint || null,
+        spend_kind: oldInvoice.spend_kind || null,
+        dept_code: oldInvoice.dept_code || null,
+        payment_kind: oldInvoice.payment_kind || null,
+        receive_channel: oldInvoice.receive_channel || null,
+        comment_text: oldInvoice.comment_text || null,
+        initiator_note: oldInvoice.initiator_note || null,
+        counterparty_email: oldInvoice.counterparty_email || null,
+        counterparty_phone: oldInvoice.counterparty_phone || null,
+        initiator_obs_wanted: oldInvoice.initiator_obs_wanted === true,
+        purpose_customer: oldInvoice.purpose_customer === true,
+        purpose_asgard: oldInvoice.purpose_asgard === true,
+        purpose_consumables: oldInvoice.purpose_consumables === true,
+        delivery_payer: oldInvoice.delivery_payer || null,
+        delivery_payer_note: oldInvoice.delivery_payer_note || null,
+        payment_schedule: Array.isArray(oldInvoice.payment_schedule) ? oldInvoice.payment_schedule : []
+      } : null;
+      const keep = (v, alt) => (v != null && v !== '' ? v : (alt != null && alt !== '' ? alt : v));
 
       patch({
         progress: 100,
@@ -318,21 +374,38 @@ export function InvoiceUploadSheet({ onClose, onDone, draftId = null }) {
           ? (rec.error || 'Автоматически прочитать файл не удалось — заполните поля вручную.')
           : null,
         fields: {
-          supplier_name: f.supplier_name || null,
-          supplier_inn: f.inn || null,
-          supplier_id: null,
-          invoice_number: f.invoice_number || null,
-          invoice_date: f.invoice_date || null,
-          amount: f.amount || null,
-          amount_net: isRequest ? (f.amount || f.amount_net || null) : (f.amount_net || null),
-          vat_amount: isRequest ? 0 : (f.vat_amount || null),
-          vat_rate: isRequest ? 0 : (f.vat_rate != null ? f.vat_rate : null),
-          payment_due_at: f.payment_due_at || null,
-          contract_number: f.contract_number || null,
-          contract_id: null,
-          work_id: null,
-          work_hint: f.work_hint || null,
-          spend_kind: isRequest ? 'other' : null,
+          supplier_name: keep(f.supplier_name, oldF?.supplier_name),
+          supplier_inn: keep(f.inn, oldF?.supplier_inn),
+          supplier_id: oldF?.supplier_id || null,
+          invoice_number: keep(f.invoice_number, oldF?.invoice_number),
+          invoice_date: keep(f.invoice_date, oldF?.invoice_date),
+          amount: keep(f.amount, oldF?.amount),
+          amount_net: isRequest ? keep(f.amount || f.amount_net, oldF?.amount_net) : keep(f.amount_net, oldF?.amount_net),
+          vat_amount: isRequest ? 0 : keep(f.vat_amount, oldF?.vat_amount),
+          vat_rate: isRequest ? 0 : keep(f.vat_rate != null ? f.vat_rate : null, oldF?.vat_rate),
+          payment_due_at: keep(f.payment_due_at, oldF?.payment_due_at),
+          approval_deadline: keep(f.approval_deadline, oldF?.approval_deadline),
+          is_urgent: f.is_urgent === true || oldF?.is_urgent === true,
+          contract_number: keep(f.contract_number, oldF?.contract_number),
+          contract_id: oldF?.contract_id || null,
+          work_id: oldF?.work_id || null,
+          work_hint: keep(f.work_hint, oldF?.work_hint),
+          work_label: oldF?.work_label || null,
+          spend_kind: keep(f.spend_kind, oldF?.spend_kind) || (isRequest ? 'other' : null),
+          dept_code: oldF?.dept_code || null,
+          payment_kind: oldF?.payment_kind || null,
+          receive_channel: oldF?.receive_channel || null,
+          comment_text: keep(f.comment_text, oldF?.comment_text),
+          initiator_note: oldF?.initiator_note || null,
+          counterparty_email: oldF?.counterparty_email || null,
+          counterparty_phone: oldF?.counterparty_phone || null,
+          initiator_obs_wanted: oldF?.initiator_obs_wanted === true,
+          purpose_customer: oldF?.purpose_customer === true,
+          purpose_asgard: oldF?.purpose_asgard === true,
+          purpose_consumables: oldF?.purpose_consumables === true,
+          delivery_payer: keep(f.delivery_payer, oldF?.delivery_payer),
+          delivery_payer_note: keep(f.delivery_payer_note, oldF?.delivery_payer_note),
+          payment_schedule: oldF?.payment_schedule || [],
           is_request: isRequest,
           package_type: isRequest ? 'request' : 'invoice',
           request_kind: f.request_kind || (isRequest ? 'service' : null),
@@ -342,33 +415,38 @@ export function InvoiceUploadSheet({ onClose, onDone, draftId = null }) {
           sf_due_at: null,
           service_done_at: null,
           sf_basis: 'invoice',
-          pay_timing: 'immediate',
+          pay_timing: oldInvoice?.pay_timing || 'immediate',
           _lines: Array.isArray(f.lines) ? f.lines.length : 0
         }
       });
     } catch (e) {
       patch({ status: 'error', progress: 0, error: e?.message || 'Ошибка распознавания' });
     }
-  }, []);
+  }, [isSubstitute, oldInvoice]);
 
   /** Добавить файлы (пачкой) и обработать последовательно. */
   const addFiles = useCallback(async (fileList) => {
-    const files = Array.from(fileList || []).filter(
+    let files = Array.from(fileList || []).filter(
       (f) => FILE_EXT_RE.test(f.name || '') || /pdf|image\//i.test(f.type || '')
     );
     if (!files.length) {
       toast.error('Приложите счёт: PDF, фото, Word или Excel');
       return;
     }
+    /* V573: подмена — один файл, без пачки. */
+    if (isSubstitute) {
+      files = files.slice(0, 1);
+      setItems([]);
+    }
     const created = files.map(newItem);
-    setItems((cur) => [...cur, ...created]);
-    setActiveIdx((i) => (i === 0 && items.length === 0 ? 0 : i));
+    setItems((cur) => (isSubstitute ? created : [...cur, ...created]));
+    setActiveIdx(0);
     // Последовательно, а не параллельно: иначе пачка OCR душит сервер и
     // ответы приходят с таймаутом (то же решение, что на десктопе).
     for (const it of created) {
       await processItem(it);
     }
-  }, [items.length, processItem]);
+  }, [items.length, processItem, isSubstitute]);
 
   const retryItem = async () => {
     if (!active) return;
@@ -477,7 +555,80 @@ export function InvoiceUploadSheet({ onClose, onDone, draftId = null }) {
     }
   };
 
+  /** V573: подмена счёта у бухгалтерии. */
+  const submitSubstitute = async (confirmNewChain = false) => {
+    const it = readyItems[0];
+    if (!it || !substituteId) return;
+    const f = it.fields || {};
+    setBusy(true);
+    try {
+      // Нужен file_path нового файла. Берём с карточки временного черновика.
+      let filePath = it.file_path || null;
+      let fileName = it.file?.name || null;
+      if (it.invoiceId) {
+        const draft = await api.get(`/payment-invoices/${it.invoiceId}`);
+        filePath = draft.file_path || filePath;
+        fileName = draft.file_name || fileName;
+      }
+      if (!filePath) throw new Error('Файл не загружен');
+      const res = await api.post(`/payment-invoices/${substituteId}/substitute`, {
+        file_path: filePath,
+        file_name: fileName,
+        confirm_new_chain: confirmNewChain === true,
+        fields: {
+          supplier_name: f.supplier_name,
+          supplier_id: f.supplier_id,
+          counterparty_inn: f.supplier_inn,
+          invoice_number: f.invoice_number,
+          invoice_date: f.invoice_date,
+          due_date: f.payment_due_at,
+          amount: f.amount,
+          amount_net: f.amount_net,
+          vat_amount: f.vat_amount,
+          vat_rate: f.vat_rate,
+          contract_basis_number: f.contract_number,
+          work_id: f.work_id,
+          work_hint: f.work_hint,
+          spend_kind: f.spend_kind,
+          dept_code: f.dept_code,
+          payment_kind: f.payment_kind,
+          receive_channel: f.receive_channel,
+          comment_text: f.comment_text,
+          approval_deadline: f.approval_deadline,
+          is_urgent: f.is_urgent === true,
+          line_items: f.line_items || f._lines_arr || undefined,
+        },
+      });
+      if (res?.needs_confirm) {
+        setSubWarn(res);
+        setConfirmOpen(true);
+        return;
+      }
+      // Удаляем временный черновик OCR, если он не совпадает с целевым счётом.
+      if (it.invoiceId && Number(it.invoiceId) !== Number(substituteId)) {
+        await api.delete(`/payment-invoices/${it.invoiceId}`).catch(() => {});
+      }
+      haptic.success();
+      if (res?.mode === 'new_chain') {
+        toast.success('Новый счёт ушёл на согласование, старый помечен «Заменён»');
+      } else {
+        toast.success('Счёт обновлён без повторного согласования');
+      }
+      setConfirmOpen(false);
+      setSubWarn(null);
+      onDone?.();
+    } catch (e) {
+      toast.error(e?.message || 'Не удалось подменить счёт');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const submitAll = async () => {
+    if (isSubstitute) {
+      await submitSubstitute(false);
+      return;
+    }
     const target = readyItems.filter(isComplete);
     if (!target.length) {
       toast.error('Нет готовых счетов: заполните поставщика и сумму');
@@ -538,44 +689,71 @@ export function InvoiceUploadSheet({ onClose, onDone, draftId = null }) {
     );
   }
 
+  const sheetTabs = isSubstitute
+    ? TABS.filter((t) => t.id !== 'review')
+    : TABS;
+
   return (
     <>
       <BottomSheet
         open
         onClose={onClose}
-        title="Счета на согласование"
+        title={isSubstitute ? 'Подменить счёт' : 'Счета на согласование'}
         maxHeight="94vh"
         footer={
           items.length > 0 ? (
             <div className="flex gap-2">
+              {!isSubstitute && (
+                <button
+                  type="button"
+                  onClick={saveDrafts}
+                  disabled={busy || !readyItems.length}
+                  className="btn-action spring-tap"
+                  style={{ background: 'var(--bg-elevated)', border: '0.5px solid var(--border-light)' }}
+                >
+                  {busy ? <Loader2 size={15} className="animate-spin" /> : 'Черновик'}
+                </button>
+              )}
               <button
                 type="button"
-                onClick={saveDrafts}
-                disabled={busy || !readyItems.length}
-                className="btn-action spring-tap"
-                style={{ background: 'var(--bg-elevated)', border: '0.5px solid var(--border-light)' }}
-              >
-                {busy ? <Loader2 size={15} className="animate-spin" /> : 'Черновик'}
-              </button>
-              <button
-                type="button"
-                onClick={() => { haptic.medium(); setConfirmOpen(true); }}
+                onClick={() => {
+                  haptic.medium();
+                  if (isSubstitute) submitSubstitute(false);
+                  else setConfirmOpen(true);
+                }}
                 disabled={busy || !readyItems.length}
                 className="btn-action btn-primary spring-tap"
                 style={{ flex: 2, opacity: readyItems.length ? 1 : 0.5 }}
               >
-                Отправить директору
+                {isSubstitute ? 'Заменить счёт' : 'Отправить директору'}
               </button>
             </div>
           ) : null
         }
       >
         <div className="flex flex-col gap-3 pb-2">
+          {isSubstitute && oldInvoice && (
+            <div
+              className="rounded-xl px-3.5 py-2.5 text-[12px]"
+              style={{
+                background: 'color-mix(in srgb, var(--blue) 10%, transparent)',
+                border: '0.5px solid color-mix(in srgb, var(--blue) 30%, transparent)',
+                lineHeight: 1.4,
+              }}
+            >
+              Подмена счёта #{oldInvoice.id}: {oldInvoice.supplier_name || '—'} ·{' '}
+              {oldInvoice.amount != null ? formatMoney(oldInvoice.amount) : '—'}
+              <span className="c-tertiary block mt-1">
+                Тот же контрагент и сумма ≤ +15% — без новой цепочки. Иначе старый
+                будет помечен «Заменён», новый уйдёт директору.
+              </span>
+            </div>
+          )}
           {/* Шаг 1: выбор файлов */}
           <input
             ref={fileInputRef}
             type="file"
-            multiple
+            multiple={!isSubstitute}
             accept={FILE_ACCEPT}
             style={{ display: 'none' }}
             onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }}
@@ -753,7 +931,7 @@ export function InvoiceUploadSheet({ onClose, onDone, draftId = null }) {
                     </div>
                   )}
                   <div className="flex gap-1.5">
-                    {TABS.map((t) => (
+                    {sheetTabs.map((t) => (
                       <button
                         key={t.id}
                         type="button"
@@ -804,84 +982,109 @@ export function InvoiceUploadSheet({ onClose, onDone, draftId = null }) {
         </div>
       </BottomSheet>
 
-      {/* Подтверждение отправки */}
+      {/* Подтверждение отправки / подмены new_chain */}
       {confirmOpen && (
-        <BottomSheet open onClose={() => setConfirmOpen(false)} title="Отправить директору?" maxHeight="80vh"
+        <BottomSheet
+          open
+          onClose={() => { setConfirmOpen(false); setSubWarn(null); }}
+          title={subWarn ? 'Нужна новая цепочка согласования' : 'Отправить директору?'}
+          maxHeight="80vh"
           footer={
             <button
               type="button"
-              onClick={submitAll}
+              onClick={() => (subWarn ? submitSubstitute(true) : submitAll())}
               disabled={busy}
               className="btn-primary spring-tap"
               style={{ width: '100%' }}
             >
-              {busy ? 'Отправляем…' : `Отправить ${readyItems.filter(isComplete).length}`}
+              {busy
+                ? 'Сохраняем…'
+                : (subWarn ? 'Подтвердить замену' : `Отправить ${readyItems.filter(isComplete).length}`)}
             </button>
           }
         >
           <div className="flex flex-col gap-3 pb-2">
-            <p className="text-[12.5px] c-secondary">
-              Директор получит уведомление. Проверьте суммы и контрагентов.
-            </p>
-            {readyItems.map((it) => {
-              const ok = isComplete(it);
-              return (
-                <div key={it.localId} className="card-glass px-3.5 py-2.5 flex items-center gap-2">
-                  {ok
-                    ? <CheckCircle2 size={16} style={{ color: 'var(--green)', flexShrink: 0 }} />
-                    : <AlertTriangle size={16} style={{ color: 'var(--gold)', flexShrink: 0 }} />}
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[13px] font-semibold c-primary truncate">
-                      {it.fields?.supplier_name || 'Контрагент не заполнен'}
-                    </p>
-                    <p className="text-[11px] c-tertiary">
-                      {it.fields?.amount ? formatMoney(it.fields.amount) : 'сумма не заполнена'}
-                      {it.fields?.invoice_number ? ` · № ${it.fields.invoice_number}` : ''}
+            {subWarn ? (
+              <div
+                className="rounded-xl px-3.5 py-2.5 text-[12.5px]"
+                style={{
+                  background: 'color-mix(in srgb, var(--gold) 14%, transparent)',
+                  border: '1px solid color-mix(in srgb, var(--gold) 40%, transparent)',
+                  lineHeight: 1.4,
+                }}
+              >
+                {subWarn.message || 'Новый счёт уйдёт на согласование директору, старый будет помечен «Заменён».'}
+                <div className="mt-2 c-tertiary text-[11.5px]">
+                  Было: {subWarn.old_supplier || '—'} · {subWarn.old_amount != null ? formatMoney(subWarn.old_amount) : '—'}
+                  <br />
+                  Станет: {subWarn.new_supplier || '—'} · {subWarn.new_amount != null ? formatMoney(subWarn.new_amount) : '—'}
+                </div>
+              </div>
+            ) : (
+              <p className="text-[12.5px] c-secondary">
+                Директор получит уведомление. Проверьте суммы и контрагентов.
+              </p>
+            )}
+            {!subWarn && (
+              <>
+                {readyItems.map((it) => {
+                  const ok = isComplete(it);
+                  return (
+                    <div key={it.localId} className="card-glass px-3.5 py-2.5 flex items-center gap-2">
+                      {ok
+                        ? <CheckCircle2 size={16} style={{ color: 'var(--green)', flexShrink: 0 }} />
+                        : <AlertTriangle size={16} style={{ color: 'var(--gold)', flexShrink: 0 }} />}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[13px] font-semibold c-primary truncate">
+                          {it.fields?.supplier_name || 'Контрагент не заполнен'}
+                        </p>
+                        <p className="text-[11px] c-tertiary">
+                          {it.fields?.amount ? formatMoney(it.fields.amount) : 'сумма не заполнена'}
+                          {it.fields?.invoice_number ? ` · № ${it.fields.invoice_number}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+                {incomplete.length > 0 && (
+                  <div
+                    className="rounded-xl px-3 py-2.5"
+                    style={{ background: 'color-mix(in srgb, var(--gold) 10%, transparent)', border: '0.5px solid color-mix(in srgb, var(--gold) 30%, transparent)' }}
+                  >
+                    <p className="text-[11.5px]" style={{ color: 'var(--gold)' }}>
+                      В {incomplete.length} {plural(incomplete.length, 'счёте', 'счетах', 'счетах')} не хватает данных
+                      для реестра: поставщик, сумма, объект (для работ), отдел (для офиса) или комментарий
+                      (для «прочего») — они не уйдут директору.
                     </p>
                   </div>
+                )}
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="inv-init-note" className="text-[12.5px] font-semibold c-primary">
+                    Комментарий директору <span className="c-tertiary font-normal">— необязательно</span>
+                  </label>
+                  <textarea
+                    id="inv-init-note"
+                    rows={3}
+                    maxLength={2000}
+                    value={initNote}
+                    onChange={(e) => setInitNote(e.target.value)}
+                    placeholder="Зачем оплачивать: что за работы, для какого объекта, почему срочно…"
+                    className="w-full rounded-xl px-3 py-2 text-[13px] c-primary"
+                    style={{
+                      background: 'var(--bg-primary)',
+                      border: '0.5px solid var(--border-norse)',
+                      resize: 'vertical',
+                      minHeight: 72,
+                      lineHeight: 1.45,
+                      outline: 'none',
+                    }}
+                  />
+                  <p className="text-[10.5px] c-tertiary">
+                    Директор увидит это в карточке счёта — и на компьютере, и в телефоне.
+                  </p>
                 </div>
-              );
-            })}
-            {incomplete.length > 0 && (
-              <div
-                className="rounded-xl px-3 py-2.5"
-                style={{ background: 'color-mix(in srgb, var(--gold) 10%, transparent)', border: '0.5px solid color-mix(in srgb, var(--gold) 30%, transparent)' }}
-              >
-                <p className="text-[11.5px]" style={{ color: 'var(--gold)' }}>
-                  В {incomplete.length} {plural(incomplete.length, 'счёте', 'счетах', 'счетах')} не хватает данных
-                  для реестра: поставщик, сумма, объект (для работ), отдел (для офиса) или комментарий
-                  (для «прочего») — они не уйдут директору.
-                </p>
-              </div>
+              </>
             )}
-            {/* D-564 (02.12.2026, заказчик): «инициатор может написать
-                комментарий директору — зачем оплачивать этот счёт».
-                Текст уходит в initiator_note и виден директору в карточке. */}
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="inv-init-note" className="text-[12.5px] font-semibold c-primary">
-                Комментарий директору <span className="c-tertiary font-normal">— необязательно</span>
-              </label>
-              <textarea
-                id="inv-init-note"
-                rows={3}
-                maxLength={2000}
-                value={initNote}
-                onChange={(e) => setInitNote(e.target.value)}
-                placeholder="Зачем оплачивать: что за работы, для какого объекта, почему срочно…"
-                className="w-full rounded-xl px-3 py-2 text-[13px] c-primary"
-                style={{
-                  background: 'var(--bg-primary)',
-                  border: '0.5px solid var(--border-norse)',
-                  resize: 'vertical',
-                  minHeight: 72,
-                  lineHeight: 1.45,
-                  outline: 'none',
-                }}
-              />
-              <p className="text-[10.5px] c-tertiary">
-                Директор увидит это в карточке счёта — и на компьютере, и в телефоне.
-              </p>
-            </div>
           </div>
         </BottomSheet>
       )}

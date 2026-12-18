@@ -3471,6 +3471,92 @@ ${history && history.length > 0 ? `\nКОНТЕКСТ ДИАЛОГА:\n${history
 
     return { expenses: result.rows, financials };
   });
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // Прогоны Мимира (трассы L1/L2/L3) — экран «Прогоны Мимира» / SystemPanel
+  // ═══════════════════════════════════════════════════════════════════════════
+  const tracesSvc = require('../services/mimir-chat-traces');
+
+  fastify.get('/chat-runs', {
+    preHandler: [fastify.authenticate]
+  }, async (request, reply) => {
+    const user = request.user;
+    const q = request.query || {};
+    const seeAll = mimirData.hasFullAccess(user && user.role);
+    const filterUserId = seeAll && q.user_id ? Number(q.user_id) : (seeAll ? null : user.id);
+    try {
+      const rows = await tracesSvc.listTraces(db, {
+        userId: filterUserId || (seeAll ? null : user.id),
+        seeAll,
+        level: q.level || null,
+        since: q.since || null,
+        limit: q.limit || 30,
+      });
+      return {
+        ok: true,
+        runs: rows.map((r) => ({
+          id: r.id,
+          run_id: r.run_id,
+          conversation_id: r.conversation_id,
+          user_id: r.user_id,
+          user_name: r.user_name || null,
+          level: r.level,
+          question: String(r.question || '').slice(0, 200),
+          status: r.status,
+          iterations: r.iterations,
+          tools_count: Number(r.tools_count) || 0,
+          duration_ms: r.duration_ms,
+          started_at: r.started_at,
+          finished_at: r.finished_at,
+        })),
+      };
+    } catch (e) {
+      request.log.warn({ err: e.message }, '[mimir] chat-runs list');
+      return reply.code(500).send({ ok: false, error: e.message });
+    }
+  });
+
+  fastify.get('/chat-runs/:id', {
+    preHandler: [fastify.authenticate]
+  }, async (request, reply) => {
+    const user = request.user;
+    const seeAll = mimirData.hasFullAccess(user && user.role);
+    try {
+      const row = await tracesSvc.getTrace(db, request.params.id, {
+        userId: user.id,
+        seeAll,
+      });
+      if (!row) return reply.code(404).send({ ok: false, error: 'прогон не найден' });
+      return {
+        ok: true,
+        run: {
+          id: row.id,
+          run_id: row.run_id,
+          conversation_id: row.conversation_id,
+          user_id: row.user_id,
+          user_name: row.user_name || null,
+          level: row.level,
+          question: row.question,
+          status: row.status,
+          iterations: row.iterations,
+          tool_calls: row.tool_calls || [],
+          checklist: row.checklist || [],
+          notes: row.notes || [],
+          findings: row.findings || [],
+          answer_excerpt: row.answer_excerpt || '',
+          tokens_in: row.tokens_in,
+          tokens_out: row.tokens_out,
+          duration_ms: row.duration_ms,
+          error_text: row.error_text,
+          started_at: row.started_at,
+          finished_at: row.finished_at,
+        },
+      };
+    } catch (e) {
+      request.log.warn({ err: e.message }, '[mimir] chat-runs get');
+      return reply.code(500).send({ ok: false, error: e.message });
+    }
+  });
 }
 
 /**

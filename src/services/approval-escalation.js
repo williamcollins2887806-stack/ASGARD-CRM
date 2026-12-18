@@ -160,6 +160,8 @@ async function runOnce(db, log, now) {
        LEFT JOIN users u ON u.id = p.created_by
       WHERE p.status = 'awaiting_dir'
         AND e.next_at <= $1
+        /* V573: на паузе эскалацию директору не шлём. */
+        AND COALESCE(p.pause_reason, '') = ''
         -- D-317: не будим директора из-за мусорных карточек. Старый поток
         -- создавал заявку ДО распознавания (поставщик «Распознаётся…», сумма 0).
         AND COALESCE(p.amount, 0) > 0

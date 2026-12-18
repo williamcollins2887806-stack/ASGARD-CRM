@@ -3418,8 +3418,10 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
     //     и без этого он возвращал бы пустой контекст.
     //   verbose          — «Подробно»: развёрнутый разбор вместо краткого
     //   web_search       — «Поиск»: веб-поиск через agent-loop
+    //   deep_analysis    — «Глубокий анализ»: форс L3 (18.12.2026)
     const verbose = b.verbose === true;
     const useWebSearch = b.web_search === true;
+    const deepAnalysis = b.deep_analysis === true;
 
     // ── Беседа: одна на ref + пользователь ────────────────────────────────
     // Повторное открытие тендера продолжает существующий чат, а не плодит
@@ -3818,7 +3820,7 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
         + 'НЕ спрашивай РП, какие файлы есть: они перечислены здесь.'
       : '';
 
-    const system = (isPersonal
+    let system = (isPersonal
       ? [
         'Ты — Мимир, инженер-сметчик компании «Асгард-Сервис».',
         'Это личный чат без привязки к тендеру: помогаешь с расчётами, нормами,',
@@ -3878,6 +3880,80 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       + CONCERN_INSTRUCTION
       // ── Подсказка по теме (этап 0и) ────────────────────────────────────
       + topicHint;
+
+    // ── Уровень L1/L2/L3 + конспект исследования (18.12.2026) ────────────
+    const researchSvc = require('../services/mimir-research');
+    const skillsSvc = require('../services/mimir-skills');
+    const tracesSvc = require('../services/mimir-chat-traces');
+    let taskLevel = researchSvc.classifyLevel(text, {
+      deepAnalysis,
+      verbose,
+    });
+    let researchState = null;
+    try {
+      researchState = await researchSvc.loadState(db, conversationId);
+      // Короткое уточнение в уже идущем L3 — не сбрасываем в L1.
+      // Только явные продолжения («дальше», «продолжи»), иначе простой факт
+      // в той же беседе уезжал в тяжёлый цикл (прод 18.12.2026).
+      if (researchState && researchState.status === 'running' && researchState.level === 'L3'
+        && taskLevel === 'L1' && String(text || '').length < 80
+        && /продолж|дальше|ещё\s+раз|еще\s+раз|а\s+что\s+с|уточн/i.test(String(text || ''))) {
+        taskLevel = 'L3';
+      }
+    } catch (_) { /* таблица может ещё не быть */ }
+    // ── L3: план и конспект существуют ДО первого шага (18.12.2026) ──────
+    // Раньше чек-лист появлялся только после research_plan от модели. Если
+    // она забывала его вызвать (или контекст сжался), заметки не вели.
+    // Теперь на L3 состояние создаём сами; модель только дополняет его.
+    if (taskLevel === 'L3' && conversationId) {
+      try {
+        if (!researchState || !Array.isArray(researchState.checklist) || !researchState.checklist.length) {
+          const goalLine = String(text || '').replace(/\s+/g, ' ').slice(0, 400);
+          researchState = await researchSvc.ensurePlan(db, conversationId, {
+            level: 'L3',
+            goal: goalLine,
+          });
+        }
+        // Продолжение уже начатого исследования: статус снова running
+        if (researchState && researchState.status === 'done') {
+          researchState = await researchSvc.saveState(db, conversationId, {
+            level: 'L3',
+            goal: researchState.goal || String(text || '').slice(0, 400),
+            checklist: researchState.checklist,
+            notes: researchState.notes || [],
+            findings: researchState.findings || {},
+            status: 'running',
+          });
+        }
+      } catch (_) { /* план не критичен для хода */ }
+    }
+    const levelLimits = researchSvc.limitsForLevel(taskLevel);
+    const turnIterations = levelLimits.iterations;
+    const turnBudgetMs = levelLimits.budgetMs;
+    system = system
+      + '\n\n' + researchSvc.buildResearchPromptBlock({
+        level: taskLevel,
+        goal: researchState && researchState.goal,
+        checklist: researchState && researchState.checklist,
+        notes: researchState && researchState.notes,
+        status: researchState && researchState.status,
+      })
+      + '\n\n' + skillsSvc.verifyGateBrief()
+      + '\n\n' + skillsSvc.skillsPromptHint()
+      + (deepAnalysis ? '\n\n## РЕЖИМ: ГЛУБОКИЙ АНАЛИЗ\nПилюля включена — уровень L3 обязателен.' : '');
+
+    // Трасса прогона (V575): пишется после классификации, до стрима.
+    let traceId = null;
+    let traceToolCalls = [];
+    try {
+      traceId = await tracesSvc.startTrace(db, {
+        runId,
+        conversationId,
+        userId: Number(request.user.id) || 0,
+        level: taskLevel,
+        question: text,
+      });
+    } catch (_) { /* журнал трассы не валит ход */ }
 
     // ── Авто-контекст: полные тексты документов (А2, 18.11.2026) ─────────
     // Требование заказчика: «зачем нужна кнопка документы, почему нельзя
@@ -4258,7 +4334,13 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       // Пилюля «Поиск» остаётся выключателем ВНЕШНЕГО поиска: без неё модель
       // работает только по нашим данным. Остальные инструменты доступны
       // всегда — это чтение базы под правами РП.
-      const tools = useWebSearch
+      //
+      // 18.12.2026: на L3 web_search доступен ВСЕГДА. Плейбук L3 упоминает
+      // web_search (рыночные цены, наличие техники, КП), а без пилюли его не
+      // было в списке — модель тратила рассуждения на «инструмента нет».
+      // Внешний поиск — только чтение, права не обходит.
+      const allowWeb = useWebSearch || taskLevel === 'L3';
+      const tools = allowWeb
         ? agentTools.getToolDefinitions()
         : agentTools.getToolDefinitions().filter((t) => t.function.name !== 'web_search');
 
@@ -4440,6 +4522,14 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       let verifiedAfterWrite = false; // была ли проверка/read-back ПОСЛЕ него
       let verifyNudgeSent = false;  // уже просили проверить один раз
       const isVerifyRead = (tool) => VERIFY_READ_TOOLS.has(tool);
+      // ── L3: отчёт до записи (18.12.2026) ─────────────────────────────
+      // Живой прогон: модель ушла в confirm patch_positions и отдала РП
+      // одну строку «Уровень: L3…» вместо разбора. Теперь на L3 write-
+      // инструменты блокируются до research_finish/отчёта; модель получает
+      // служебный отказ и обязана закончить текстом.
+      let l3Finished = false;
+      let l3StatusNudged = false;
+      let l3FinishNudged = false;
 
       // Сквозной бюджет base64 на изображения за весь ход. Иначе несколько
       // `read_file mode=pages` подряд дают суммарно больше лимита запроса,
@@ -4465,17 +4555,100 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       // Результаты уже выполненных в ходе чтений — для повтора без
       // повторного OCR/чтения (17.12.2026, см. ниже).
       const toolResultsSeen = new Map(); // `${tool}|${md5(args)}` → resultStr
-      let turnDeadline = Date.now() + TURN_BUDGET_MS;
-      for (let iter = 0; iter < TOOL_ITERATIONS; iter++) {
+      // ── L3: авто-закрытие пунктов чек-листа по факту вызова (18.12.2026) ──
+      // Живой прогон 2272: 66 шагов, research_note один раз, 5 из 7 пунктов
+      // так и не закрыты — модель «забывала» отмечать. Теперь сервер сам
+      // закрывает пункт, когда реально вызван инструмент из его домена.
+      let l3AutoClosed = false;
+      const L3_DOMAIN = {
+        docs: /^(list_documents|read_file|search_files|find_in_document)$/,
+        saga: /^(get_customer|get_history|query_data)$/,
+        calcs: /^(get_analysis|get_smeta|expert_norms|run_analysis)$/,
+        works: /^(get_work|get_fot|get_timesheet|get_invoices|get_acts)$/,
+        drive: /^(list_shared_drive)$/,
+        market: /^(search_market|compare_prices|search_products|get_stock)$/,
+        verdict: /^(research_finish)$/,
+      };
+      // L3 поднимает лимиты; L1 остаётся на базовых (classifyLevel + limitsForLevel).
+      let turnDeadline = Date.now() + turnBudgetMs;
+      send({ type: 'phase', stage: 'level', level: taskLevel, iterations: turnIterations, ms: turnBudgetMs });
+      // ── L3: бюджет поисковых вызовов (18.12.2026) ───────────────────────
+      // Живой прогон 2272: 18× list_shared_drive + 11× search_market при
+      // 59 шагах — поиск съел половину хода. Общий счётчик поисковых
+      // инструментов; после лимита — одно служебное «хватит искать».
+      let searchCalls = 0;
+      let searchBudgetNudged = false;
+      let timeWarned = false;
+      const SEARCH_BUDGET_L3 = parseInt(process.env.MIMIR_SEARCH_BUDGET_L3 || '14', 10);
+      for (let iter = 0; iter < turnIterations; iter++) {
         if (cancelled) break;
         if (Date.now() > turnDeadline) {
           // Дедлайн: дальше только финал без инструментов (см. ниже).
-          send({ type: 'phase', stage: 'deadline', ms: TURN_BUDGET_MS });
+          send({ type: 'phase', stage: 'deadline', ms: turnBudgetMs });
           request.log.warn(
-            { iter, ms: Date.now() - turnStartedAt },
+            { iter, ms: Date.now() - turnStartedAt, level: taskLevel },
             '[mimir-chat] дедлайн хода — принудительный финал'
           );
           break;
+        }
+        // ── L3: предупреждение по ВРЕМЕНИ за 20 % до дедлайна ────────────
+        // 2272 (18.12.2026): 720 с истекли на 27-м шаге, модель не успела
+        // research_finish и отчёт оборвался. Теперь за ~4 мин до конца
+        // (для 1200 с — за 240 с) одно служебное сообщение «сворачивайся».
+        if (taskLevel === 'L3' && !timeWarned) {
+          const elapsed = Date.now() - turnStartedAt;
+          const budget = Math.max(1, turnDeadline - turnStartedAt);
+          if (elapsed >= budget * 0.8) {
+            timeWarned = true;
+            const leftSec = Math.max(1, Math.round((turnDeadline - Date.now()) / 1000));
+            send({ type: 'phase', stage: 'time_budget', left_sec: leftSec });
+            messages.push({
+              role: 'user',
+              content: '[СЛУЖЕБНО] Прошло ' + Math.round(elapsed / 1000) + ' с из '
+                + Math.round(budget / 1000) + ' с бюджета L3. Осталось ~' + leftSec + ' с. '
+                + 'Завершай: закрой оставшиеся пункты одним research_note, вызови research_status '
+                + 'и research_finish и напиши РП полный отчёт. Новые поиски/чтения не начинай.'
+            });
+          }
+        }
+        // ── L3: предупреждения за 5 и 2 шага, затем стоп-сигнал ──────────
+        // Живой прогон 2272: лимит шагов кончился на search_market, и
+        // research_finish/status не успели. Теперь за 5 шагов — мягкое
+        // предупреждение, за 2 — жёсткий разворот к финалу.
+        if (taskLevel === 'L3') {
+          const left = turnIterations - iter;
+          const warnAt = Math.max(6, turnIterations - 5);
+          const stopAt = Math.max(4, turnIterations - 2);
+          if (iter === warnAt) {
+            send({ type: 'phase', stage: 'budget', left });
+            messages.push({
+              role: 'user',
+              content: '[СЛУЖЕБНО] Осталось ' + left + ' шагов до лимита L3. '
+                + 'Сверни поиски: закрой оставшиеся пункты чек-листа одним research_note, '
+                + 'вызови research_status и research_finish, затем пиши РП полный отчёт. '
+                + 'Новые направления не начинай — только то, что критично для вердикта.'
+            });
+          } else if (iter === stopAt) {
+            send({ type: 'phase', stage: 'wrapping', left });
+            messages.push({
+              role: 'user',
+              content: '[СЛУЖЕБНО] Осталось ' + left + ' шага до лимита L3. '
+                + 'ЗАКАНЧИВАЙ: research_note (что успел) → research_status → research_finish → '
+                + 'полный текстовый отчёт РП. Инструменты поиска/чтения больше не вызывай.'
+            });
+          }
+          // Бюджет поисков: после 14 поисковых вызовов — «хватит искать».
+          if (!searchBudgetNudged && searchCalls >= SEARCH_BUDGET_L3) {
+            searchBudgetNudged = true;
+            send({ type: 'phase', stage: 'search_budget', used: searchCalls });
+            messages.push({
+              role: 'user',
+              content: '[СЛУЖЕБНО] Сделано ' + searchCalls + ' поисковых вызовов — достаточно. '
+                + 'Новые поиски по общей папке/рынку не начинай. Используй уже найденное: '
+                + 'закрой оставшиеся пункты чек-листа одним research_note, вызови research_status '
+                + 'и research_finish и пиши РП полный отчёт. Если чего-то нет — так и скажи в отчёте.'
+            });
+          }
         }
 
         // Номер шага в журнале: 1-based, чтобы ноль означал «ещё не начали».
@@ -4550,6 +4723,27 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
             textOut = '';
             continue;
           }
+          // ── L3: не отдаём РП однострочный ответ без отчёта (18.12.2026) ──
+          // Живой прогон: модель ушла в confirm на patch_positions и отдала
+          // 102 символа «Уровень: L3…». Требуем research_status → полный
+          // текстовый отчёт и research_finish, иначе ответ не тот, что просили.
+          if (taskLevel === 'L3' && !l3Finished && !l3FinishNudged
+              && Date.now() < turnDeadline) {
+            l3FinishNudged = true;
+            messages.push({ role: 'assistant', content: textOut || null });
+            messages.push({
+              role: 'user',
+              content: '[СЛУЖЕБНО] Это L3 — глубокий разбор. Ты ещё не закрыл исследование '
+                + 'и дал короткий ответ. Сначала вызови research_status (что закрыто, '
+                + 'что нет), затем research_finish с вердиктом и напиши РП ПОЛНЫЙ '
+                + 'развёрнутый отчёт: документы и объёмы, история заказчика, просчёты, '
+                + 'риски, что не проверено, вердикт «проходим / не проходим / нужна маржа». '
+                + 'Одной строки «Уровень: L3» недостаточно. Запись в карточку не нужна — '
+                + 'опиши правку текстом.'
+            });
+            textOut = '';
+            continue;
+          }
           answered = true;
           break;
         }
@@ -4578,6 +4772,22 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           // «сделайте вручную в карточке», и продолжаем цикл.
           if (agentTools.isWriteCall(name, args)
             && !agentTools.NOT_IMPLEMENTED_WRITE_TOOLS.has(name)) {
+            // ── L3: запись только после отчёта (18.12.2026) ──────────────
+            if (taskLevel === 'L3' && !l3Finished) {
+              const blockMsg = 'нельзя: на L3 запись «' + name + '» запрещена до окончания разбора. '
+                + 'Сначала закрой чек-лист (research_note), вызови research_status, '
+                + 'research_finish с вердиктом и напиши РП полный отчёт текстом. '
+                + 'Правку опиши в отчёте — РП решит, применять ли её.';
+              messages.push({ role: 'tool', tool_call_id: tc.id, content: capToolResult(blockMsg) });
+              send({ type: 'tool', name, status: 'done', chars: blockMsg.length, blocked: 'l3_report_first' });
+              try {
+                traceToolCalls = await tracesSvc.appendToolCall(db, traceId, {
+                  name, ok: false, ms: 0, argsBrief: JSON.stringify(args || {}).slice(0, 180),
+                  resultChars: blockMsg.length, error: 'blocked: l3 report first',
+                }, traceToolCalls);
+              } catch (_) {}
+              continue;
+            }
             // ── Личный режим подтверждений (01.12.2026, этап 29) ──────────
             // always     — спрашиваем всё (по умолчанию);
             // write_only — только удаление и отправку наружу;
@@ -4716,11 +4926,45 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           // переходила к ответу. С третьего раза инструмент НЕ выполняется:
           // возвращаем «уже вызывал, данные те же», чтобы она собрала ответ
           // по уже полученному, а не жгла шаги.
+          // ── L3: после исчерпания бюджета поисков — не выполняем новые ──
+          // Считаем только реальные поисковые вызовы (не research_* и не
+          // чтение файла по уже найденному пути).
+          const isSearchTool = /^(search_market|search_products|list_shared_drive|web_search)$/.test(String(name || ''));
+          if (isSearchTool) searchCalls += 1;
+          if (taskLevel === 'L3' && isSearchTool && searchCalls > SEARCH_BUDGET_L3 + 6) {
+            const stopMsg = 'Поиск остановлен: исчерпан бюджет поисковых вызовов на L3 ('
+              + searchCalls + '). Используй уже найденные данные и заканчивай отчёт: '
+              + 'research_note → research_status → research_finish → текст РП.';
+            messages.push({ role: 'tool', tool_call_id: tc.id, content: stopMsg });
+            send({ type: 'tool', name, status: 'done', chars: 0, dedup: true });
+            continue;
+          }
           let repeatKey = '';
           try {
+            // ── Дедуп по смыслу, а не по точным аргументам (18.12.2026) ──
+            // Живой прогон: модель звала search_market «уголь», «активированный
+            // уголь», «уголь активированный», list_shared_drive «канализац» и
+            // «канализации» — точный md5 различал их, и поиск шёл заново.
+            // Нормализуем: для поисковых инструментов — только запрос (нижний
+            // регистр, без кавычек/пунктуации, слова отсортированы); для
+            // остальных — как было.
+            let normArgs = args || {};
+            if (/^(search_market|search_products|list_shared_drive|search_files|web_search)$/.test(String(name || ''))) {
+              const q = String((args && (args.query || args.q)) || '').toLowerCase()
+                .replace(/[«»"'`.,;:!?()]/g, ' ')
+                .split(/\s+/).filter((w) => w.length >= 3)
+                .map((w) => w.replace(/(ами|ями|ого|его|ых|их|ов|ей|ам|ям|ах|ях|ы|и|а|я|у|ю|е|о|ь)$/, ''))
+                .sort();
+              normArgs = {
+                q: Array.from(new Set(q)).join(' '),
+                path: String((args && args.path) || '').toLowerCase(),
+                availability: String((args && args.availability) || ''),
+                kind: String((args && args.kind) || ''),
+              };
+            }
             const digest = require('crypto')
               .createHash('md5')
-              .update(JSON.stringify(args || {}))
+              .update(JSON.stringify(normArgs))
               .digest('hex');
             repeatKey = name + '|' + digest;
           } catch (_) { repeatKey = ''; }
@@ -4728,7 +4972,7 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
             const seen = (toolCallsSeen.get(repeatKey) || 0) + 1;
             toolCallsSeen.set(repeatKey, seen);
             if (seen >= TOOL_REPEAT_LIMIT) {
-              const dupMsg = 'Этот вызов (' + name + ' с теми же аргументами) уже '
+              const dupMsg = 'Этот вызов (' + name + ' с тем же смыслом запроса) уже '
                 + 'выполнялся ' + (seen - 1) + ' раз(а) и дал тот же результат. '
                 + 'Повторять бессмысленно: либо используй полученные данные для ответа, '
                 + 'либо измени аргументы (offset, limit, другой документ/запрос). '
@@ -4779,6 +5023,8 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
                 + '\n[этот же файл уже прочитан в этом ходе — используй данные выше, не читай заново]'
             });
             send({ type: 'tool', name, status: 'done', chars: cachedRepeat.length, cached: true });
+            // L3: закрытие исследования должно отмечаться и при кэше
+            if (name === 'research_finish') l3Finished = true;
             continue;
           }
 
@@ -4836,6 +5082,21 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
             result = 'не удалось: ' + (e && e.message ? e.message : 'неизвестная ошибка');
           }
           const resultStr = String(result == null ? '' : result);
+          if (name === 'research_finish' && !/^не удалось/.test(resultStr)) {
+            l3Finished = true;
+          }
+          // ── L3: сервер сам отмечает пункт чек-листа по факту вызова ─────
+          // Только когда инструмент отработал без ошибки. Пометка «done» +
+          // короткий note; модель может уточнить своим research_note.
+          if (taskLevel === 'L3' && !/^не удалось/.test(resultStr)) {
+            const itemId = Object.keys(L3_DOMAIN).find((k) => L3_DOMAIN[k].test(String(name || '')));
+            if (itemId) {
+              try {
+                researchState = await researchSvc.markChecklist(db, conversationId, itemId, { done: true });
+                l3AutoClosed = true;
+              } catch (_) {}
+            }
+          }
           // ── Долгий инструмент не съедает бюджет хода (17.12.2026) ──────
           // OCR скана на 15 страниц идёт ~110 с. Раньше дедлайн хода (180 с
           // от старта) после такого чтения уже истёк — модель не успевала
@@ -4846,6 +5107,52 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           if (toolMs > 30000) {
             turnDeadline = Math.max(turnDeadline, Date.now() + 90000);
           }
+          // Трасса + SSE конспекта исследования
+          try {
+            const argsBrief = JSON.stringify(args || {}).slice(0, 180);
+            const toolOk = !/^не удалось/.test(resultStr)
+              && !/requires_confirm/.test(resultStr);
+            traceToolCalls = await tracesSvc.appendToolCall(db, traceId, {
+              name,
+              ok: toolOk,
+              ms: toolMs,
+              argsBrief,
+              resultChars: resultStr.length,
+              error: toolOk ? undefined : resultStr.slice(0, 200),
+            }, traceToolCalls);
+            if (/^research_/.test(String(name || '')) || l3AutoClosed) {
+              let rs = null;
+              try { rs = await researchSvc.loadState(db, conversationId); } catch (_) {}
+              if (rs) {
+                await tracesSvc.touchTrace(db, traceId, {
+                  checklist: rs.checklist,
+                  notes: rs.notes,
+                  findings: rs.findings,
+                });
+                l3AutoClosed = false;
+                const doneN = (rs.checklist || []).filter((x) => x && x.done).length;
+                const totalN = (rs.checklist || []).length;
+                send({
+                  type: 'research',
+                  tool: name,
+                  level: taskLevel,
+                  status: rs.status,
+                  checklist_done: doneN,
+                  checklist_total: totalN,
+                  notes: (rs.notes || []).length,
+                  checklist: (rs.checklist || []).map((x) => ({
+                    id: x.id, title: x.title, done: !!x.done, skipped: !!x.skipped,
+                  })),
+                  last_note: (rs.notes || []).length
+                    ? String((rs.notes[rs.notes.length - 1] || {}).text || '').slice(0, 300)
+                    : '',
+                  text: 'Конспект анализа: пункт ' + doneN + ' из ' + totalN,
+                });
+              } else {
+                send({ type: 'research', tool: name, level: taskLevel, text: 'Конспект анализа' });
+              }
+            }
+          } catch (_) { /* трасса не валит ход */ }
           // Запоминаем результат чтения — повтор в этом ходе отдаём из
           // памяти, без повторного OCR (17.12.2026). Ключ — по файлу+offset.
           if (readKey) {
@@ -5065,10 +5372,31 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       // reasoning и без ответа.
       if (!pendingConfirm && !cancelled && !answered) {
         try {
+          // ── Финал при исчерпании шагов/времени (18.12.2026) ───────────
+          // Раньше просто «Лимит шагов исчерпан»: модель выдавала короткую
+          // отписку, а чек-лист оставался незакрытым. Теперь в финал идёт
+          // ЧЕК-ЛИСТ (что закрыто/нет), заметки и требование: полный отчёт
+          // РП + явно назвать пробелы. Никаких инструментов.
+          let finChecklist = '';
+          try {
+            const rsFin = await researchSvc.loadState(db, conversationId);
+            if (rsFin && taskLevel === 'L3') {
+              finChecklist = '\n\nСостояние исследования:\n' + researchSvc.formatStatusText(rsFin);
+            }
+          } catch (_) {}
+          const finReason = Date.now() > turnDeadline
+            ? 'Бюджет времени хода исчерпан'
+            : 'Лимит шагов исчерпан';
           const finMessages = messages.concat([{
             role: 'user',
-            content: 'Лимит шагов исчерпан. Ответь по уже собранным данным, '
-              + 'без вызова инструментов. Если данных не хватило — прямо скажи, чего именно.'
+            content: finReason + '. Ответь по уже собранным данным, БЕЗ вызова инструментов. '
+              + (taskLevel === 'L3'
+                ? 'Напиши РП полный развёрнутый отчёт: документы и объёмы, сага заказчика, '
+                  + 'просчёты, техника/парк, риски, что не проверено, вердикт '
+                  + '(проходим / не проходим / нужна маржа X%). Явно перечисли, какие пункты '
+                  + 'чек-листа не закрыты и почему. Не отвечай одной строкой.'
+                : 'Если данных не хватило — прямо скажи, чего именно.')
+              + finChecklist
           }]);
           const fin = await aiProvider.stream(Object.assign({}, baseStreamOpts, {
             messages: finMessages
@@ -5159,10 +5487,59 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       const hadQuestion = Array.isArray(flowForHistory)
         && flowForHistory.some((f) => f && f.kind === 'question');
       await touchChatRun(db, request.log, runId, pendingConfirm
-        ? { step: TOOL_ITERATIONS }
+        ? { step: turnIterations }
         : (hadQuestion
-          ? { status: 'awaiting_user', step: TOOL_ITERATIONS }
+          ? { status: 'awaiting_user', step: turnIterations }
           : { status: 'done', finished: true }));
+
+      // Трасса + structured-лог L3
+      try {
+        let rsFinal = null;
+        try { rsFinal = await researchSvc.loadState(db, conversationId); } catch (_) {}
+        // ── L3: исследование закрываем сами, если модель не позвала finish ──
+        // Живой прогон 18.12.2026: отчёт РП полный, а состояние осталось
+        // `running` — следующие ходы считали разбор незавершённым.
+        if (taskLevel === 'L3' && rsFinal && rsFinal.status !== 'done' && full
+            && !pendingConfirm && !hadQuestion) {
+          try {
+            rsFinal = await researchSvc.finishResearch(db, conversationId, {
+              verdict: 'отчёт выдан РП (research_finish моделью не вызван)',
+              summary: String(full).replace(/\s+/g, ' ').slice(0, 2000),
+              at: new Date().toISOString(),
+            });
+          } catch (_) {}
+        }
+        // Если модель всё же вызвала research_finish — в findings уже её
+        // вердикт; не перетираем его.
+        void l3Finished;
+        const durationMs = Math.max(0, Date.now() - turnStartedAt);
+        const verdict = pendingConfirm ? 'partial'
+          : (hadQuestion ? 'partial' : (full ? 'ok' : 'error'));
+        await tracesSvc.finishTrace(db, traceId, {
+          status: pendingConfirm ? 'awaiting_confirm'
+            : (hadQuestion ? 'awaiting_user' : 'done'),
+          durationMs,
+          answerExcerpt: full,
+          checklist: rsFinal && rsFinal.checklist,
+          notes: rsFinal && rsFinal.notes,
+          findings: rsFinal && rsFinal.findings,
+          toolCalls: traceToolCalls,
+          iterations: traceToolCalls.length,
+        });
+        if (taskLevel === 'L3') {
+          request.log.info({
+            event: 'mimir.run.l3',
+            run_id: runId,
+            trace_id: traceId,
+            level: taskLevel,
+            iterations: traceToolCalls.length,
+            tools: traceToolCalls.map((t) => t.name).filter(Boolean).join(','),
+            notes: rsFinal && Array.isArray(rsFinal.notes) ? rsFinal.notes.length : 0,
+            duration_ms: durationMs,
+            verdict,
+          }, '[mimir-chat] L3 run summary');
+        }
+      } catch (_) { /* трасса не валит ход */ }
 
       // ── Резюме беседы (этап 23, 01.12.2026) ─────────────────────────────
       // ДЕФЕКТ по логам: `mimir_conversations.summary` был пуст у ВСЕХ 46
@@ -5359,6 +5736,29 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
         errorText: String(friendly.message || e && e.message || 'провайдер не ответил').slice(0, 500),
         finished: true
       });
+      try {
+        const durationMs = Math.max(0, Date.now() - turnStartedAt);
+        await tracesSvc.finishTrace(db, traceId, {
+          status: 'error',
+          durationMs,
+          answerExcerpt: full,
+          toolCalls: traceToolCalls,
+          iterations: traceToolCalls.length,
+          errorText: String(friendly.message || e && e.message || '').slice(0, 500),
+        });
+        if (taskLevel === 'L3') {
+          request.log.info({
+            event: 'mimir.run.l3',
+            run_id: runId,
+            trace_id: traceId,
+            level: taskLevel,
+            iterations: traceToolCalls.length,
+            tools: traceToolCalls.map((t) => t.name).filter(Boolean).join(','),
+            duration_ms: durationMs,
+            verdict: 'error',
+          }, '[mimir-chat] L3 run summary');
+        }
+      } catch (_) { /* трасса не валит ход */ }
     } finally {
       clearInterval(idleTimer);
       if (stepsSaveTimer) { clearTimeout(stepsSaveTimer); stepsSaveTimer = null; }

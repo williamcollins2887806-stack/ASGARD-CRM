@@ -833,6 +833,42 @@ const TOOLS = [
     since: '2026-12-07',
     note: 'Только экран: данные достаются обычными инструментами, здесь передаётся готовый блок.',
   },
+  // ─── Глубокий анализ L1/L2/L3 (18.12.2026) ──────────────────────────────
+  {
+    name: 'research_plan',
+    description: 'План глубокого анализа: цель и чек-лист в mimir_research_state.',
+    tables: ['mimir_research_state'],
+    since: '2026-12-18',
+    note: 'Не WRITE: внутренняя память агента, без подтверждения РП.',
+  },
+  {
+    name: 'research_note',
+    description: 'Заметка в конспект анализа + опционально закрытие пункта чек-листа.',
+    tables: ['mimir_research_state'],
+    since: '2026-12-18',
+    note: 'Не WRITE.',
+  },
+  {
+    name: 'research_status',
+    description: 'Статус чек-листа и заметок исследования.',
+    tables: ['mimir_research_state'],
+    since: '2026-12-18',
+    note: 'Только чтение.',
+  },
+  {
+    name: 'research_finish',
+    description: 'Закрыть исследование с вердиктом.',
+    tables: ['mimir_research_state'],
+    since: '2026-12-18',
+    note: 'Не WRITE CRM-данных.',
+  },
+  {
+    name: 'load_skill',
+    description: 'Загрузить скил из templates/mimir-skills или правило verify-gate.',
+    tables: [],
+    since: '2026-12-18',
+    note: 'Чтение файлов шаблонов, без записи.',
+  },
   // ─── Общая папка офиса (17.12.2026) ─────────────────────────────────────
   // \\192.168.22.10\WorkFolder, доступна всем рабочим ролям. Таблица
   // shared_drive_index (V569) используется поиском list_shared_drive(query).

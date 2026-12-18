@@ -547,8 +547,20 @@ class ScanOcrWorker {
     // tesseract читает картинку напрямую; psm 6 — единый блок текста (сканы).
     // Сначала OSD-ориентация: повёрнутые сканы (90/180/270) читаются мусором
     // без автоповорота (18.12.2026).
+    const runTess = (target) => new Promise((resolve, reject) => {
+      execFile(TESSERACT, [target, 'stdout', '-l', 'rus+eng', '--psm', '6'], {
+        timeout: 120000,
+        maxBuffer: 32 * 1024 * 1024,
+        env: { ...process.env, OMP_THREAD_LIMIT: isDayNow() ? '1' : '2' },
+      }, (err, stdout) => {
+        if (err) return reject(new Error('tesseract: ' + err.message));
+        resolve(stdout || '');
+      });
+    });
+
     let pathForOcr = absPath;
     let tmpRotated = null;
+    let tmpContrast = null;
     try {
       const deg = await this._detectRotate(absPath);
       if (deg) {
@@ -558,43 +570,80 @@ class ScanOcrWorker {
       }
     } catch (_) { /* OSD/convert не сработали — читаем как есть */ }
 
+    // Бледный скан (низкий контраст): tesseract по серому листу почти не видит
+    // текст. Нормализуем контраст через ImageMagick (-normalize) и пробуем ещё
+    // раз, если первый проход дал мало текста (18.12.2026).
+    let text = '';
     try {
-      return await new Promise((resolve, reject) => {
-        execFile(TESSERACT, [pathForOcr, 'stdout', '-l', 'rus+eng', '--psm', '6'], {
-          timeout: 120000,
-          maxBuffer: 32 * 1024 * 1024,
-          env: { ...process.env, OMP_THREAD_LIMIT: isDayNow() ? '1' : '2' },
-        }, (err, stdout) => {
-          if (err) return reject(new Error('tesseract: ' + err.message));
-          resolve(stdout || '');
+      text = await runTess(pathForOcr);
+    } catch (e) {
+      if (pathForOcr !== absPath) {
+        try { text = await runTess(absPath); } catch (_) { /* отдадим исходную ошибку */ }
+      } else {
+        throw e;
+      }
+    }
+    if (String(text).replace(/\s/g, '').length < 10) {
+      try {
+        tmpContrast = `${pathForOcr}.norm.png`;
+        await new Promise((resolve, reject) => {
+          execFile('/usr/bin/convert', [pathForOcr, '-normalize', '-contrast-stretch', '1%x1%', tmpContrast], {
+            timeout: 60000,
+            maxBuffer: 4 * 1024 * 1024,
+          }, (err) => { if (err) reject(err); else resolve(); });
         });
-      });
+        const t2 = await runTess(tmpContrast);
+        if (t2.replace(/\s/g, '').length > String(text).replace(/\s/g, '').length) text = t2;
+      } catch (_) { /* нормализация не помогла */ }
+    }
+    try {
+      return text;
     } finally {
       if (tmpRotated) await fsp.unlink(tmpRotated).catch(() => {});
+      if (tmpContrast) await fsp.unlink(tmpContrast).catch(() => {});
     }
   }
 
   async _ocrPdf(absPath, tmpDir, maxPages) {
-    // pdftoppm: только первые maxPages страниц, 150 dpi — компромисс качество/скорость
-    const prefix = path.join(tmpDir, 'page');
-    await new Promise((resolve, reject) => {
-      execFile(PDFTOPPM, ['-r', '150', '-png', '-f', '1', '-l', String(maxPages), absPath, prefix], {
-        timeout: 180000,
-        maxBuffer: 16 * 1024 * 1024,
-      }, (err) => {
-        if (err) return reject(new Error('pdftoppm: ' + err.message));
-        resolve();
+    // pdftoppm: только первые maxPages страниц, 150 dpi — компромисс качество/скорость.
+    // Если текста нет — пробуем 300 dpi: часть сканов при 150 dpi не читается
+    // (тонкий шрифт / бледная печать), а при 300 dpi текст распознаётся
+    // (18.12.2026: 9 skipped «нет текста» проверены — большинство пустые,
+    // но 1-2 читаются при повышении dpi).
+    const tryRender = async (dpi) => {
+      const prefix = path.join(tmpDir, `page${dpi}`);
+      await new Promise((resolve, reject) => {
+        execFile(PDFTOPPM, ['-r', String(dpi), '-png', '-f', '1', '-l', String(maxPages), absPath, prefix], {
+          timeout: 180000,
+          maxBuffer: 16 * 1024 * 1024,
+        }, (err) => {
+          if (err) return reject(new Error('pdftoppm: ' + err.message));
+          resolve();
+        });
       });
-    });
+      return (await fsp.readdir(tmpDir)).filter((f) => f.startsWith(`page${dpi}`) && f.endsWith('.png')).sort();
+    };
 
-    const files = (await fsp.readdir(tmpDir)).filter((f) => f.endsWith('.png')).sort();
-    let text = '';
-    for (const f of files) {
+    const runPages = async (files) => {
+      let t = '';
+      for (const f of files) {
+        try {
+          const x = await this._ocrImage(path.join(tmpDir, f));
+          t += (t ? '\n' : '') + x;
+          if (t.length >= MAX_TEXT_CHARS) break;
+        } catch (_) { /* пропускаем страницу */ }
+      }
+      return t;
+    };
+
+    let files = await tryRender(150);
+    let text = await runPages(files);
+    if (String(text).replace(/\s/g, '').length < 10) {
       try {
-        const t = await this._ocrImage(path.join(tmpDir, f));
-        text += (text ? '\n' : '') + t;
-        if (text.length >= MAX_TEXT_CHARS) break;
-      } catch (_) { /* пропускаем страницу */ }
+        files = await tryRender(300);
+        const text300 = await runPages(files);
+        if (text300.replace(/\s/g, '').length > String(text).replace(/\s/g, '').length) text = text300;
+      } catch (_) { /* 300 dpi не получился — оставляем 150 */ }
     }
     return text;
   }

@@ -15,7 +15,10 @@ const { stampExpiry } = require('../services/doc-approval-ttl');
 const { normalizeUploadUrl, uploadFsPath } = require('../utils/upload-url');
 const { enrichCatalogFromLines } = require('../services/catalog-from-invoice');
 const itemsCheck = require('../services/invoice-items-check');
-const { hasPaymentFacts } = require('../services/approvalService');
+const {
+  hasPaymentFacts,
+  isInvoicePaused,
+} = require('../services/approvalService');
 
 const DIR_ROLES = ['ADMIN', 'DIRECTOR_GEN', 'DIRECTOR_COMM', 'DIRECTOR_DEV'];
 // D-369 (23.10.2026): заказчик попросил «Мои заявки» на мобильном ДЛЯ ВСЕХ
@@ -63,7 +66,9 @@ function num(v) {
   return Number.isFinite(n) ? n : 0;
 }
 
-function statusLabel(status, paymentStatus, payTiming) {
+function statusLabel(status, paymentStatus, payTiming, pauseReason) {
+  // V573: пауза — флаг поверх статуса, подпись отдельная.
+  if (pauseReason && String(pauseReason).trim()) return 'На паузе';
   // D-316: черновик инициатора — ещё НЕ отправлен директору.
   if (status === 'draft') return 'Черновик';
   if (status === 'paid' || paymentStatus === 'paid') return 'Оплачен';
@@ -75,7 +80,38 @@ function statusLabel(status, paymentStatus, payTiming) {
     return payTiming === 'deferred' ? 'Одобрен, ждёт даты оплаты' : 'Ожидает оплаты';
   }
   if (status === 'awaiting_dir') return 'Ожидает директора';
+  if (status === 'archived') return 'В архиве';
   return status || '—';
+}
+
+/** Нормализация имени контрагента для сравнения при подмене. */
+function normSupplierName(name) {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/['"`«»]/g, '')
+    .replace(/\b(ооо|оао|ао|зао|пао|ип|общество с ограниченной ответственностью)\b/gi, '')
+    .replace(/[^a-zа-яё0-9]/gi, '')
+    .trim();
+}
+
+function sameCounterparty(oldPay, newFields) {
+  const oldSid = oldPay.supplier_id != null ? Number(oldPay.supplier_id) : null;
+  const newSid = newFields.supplier_id != null ? Number(newFields.supplier_id) : null;
+  if (oldSid && newSid && oldSid === newSid) return true;
+  const oldInn = String(oldPay.counterparty_inn || '').replace(/\D/g, '');
+  const newInn = String(newFields.counterparty_inn || newFields.inn || '').replace(/\D/g, '');
+  if (oldInn && newInn && oldInn.length >= 10 && oldInn === newInn) return true;
+  const a = normSupplierName(oldPay.supplier_name);
+  const b = normSupplierName(newFields.supplier_name || newFields.counterparty_name);
+  return !!(a && b && a === b);
+}
+
+function amountWithin15(oldAmount, newAmount) {
+  const oldA = Number(oldAmount) || 0;
+  const newA = Number(newAmount) || 0;
+  if (!(newA > 0)) return false;
+  if (!(oldA > 0)) return false;
+  return newA <= oldA * 1.15 + 0.01;
 }
 
 /** Метаданные строки реестра для PI (заявка vs счёт). */
@@ -691,17 +727,23 @@ function ppFileLabel(row) {
 function decoratePayment(row) {
   if (!row) return row;
   const file_path = normalizeUploadUrl(row.file_path);
+  const hasDDItems = Array.isArray(row.part_payments) ? row.part_payments : [];
   const has_file = !!(row.file_path || row.file_name);
   const items = itemsCheck.checkItemsVsAmount(row);
   return {
     ...row,
     file_path,
     has_file,
+    /* V573: следы денег для UI — частичные платежи (журнал) и статус оплаты
+       в реестре. По ним инициатор не видит кнопок, которые сервер отклонит. */
+    has_payment_parts: hasDDItems.length > 0,
+    paid_parts_count: hasDDItems.length,
+    registry_pay_status: row.registry_pay_status || row.pay_status || null,
     // D1 (21.09): `file_url` — ТОЛЬКО когда файл реально есть. Раньше URL проставлялся всегда,
     // и модалка счёта БЕЗ вложения строила /file, получала 404 (ошибка в консоли), а превью
     // показывало «не удалось загрузить» вместо честного «файл не приложен».
     file_url: has_file && row.id ? `/api/payment-invoices/${row.id}/file` : null,
-    status_label: statusLabel(row.status, row.payment_status, row.pay_timing),
+    status_label: statusLabel(row.status, row.payment_status, row.pay_timing, row.pause_reason),
     // 04.12.2026 (заказчик): «видно, кто согласовал счёт» — наклейка в карточке
     // «Моих заявок» и в очереди бухгалтерии. `dir_approved_by` писался давно,
     // но имени никто не отдавал. shortName — для тесных наклеек («Сторожев А.А.»),
@@ -837,7 +879,8 @@ function decoratePayment(row) {
             : null,
         };
       } catch (_) {
-        return { parts: [], total_parts: 0, paid_parts: 0, paid_amount: null,
+        return {
+          parts: [], total_parts: 0, paid_parts: 0, paid_amount: null,
           remain_amount: null, next_part: null, next_part_no: null, is_partial: false };
       }
     })(),
@@ -857,6 +900,19 @@ function decoratePayment(row) {
       const b = Date.UTC(y, m - 1, dd);
       return Math.round((b - a) / 86400000);
     })(),
+    /* V573: пауза и возврат инициатора + связь подмены. */
+    pause_reason: row.pause_reason || null,
+    paused_at: row.paused_at || null,
+    paused_by: row.paused_by || null,
+    paused_by_name: row.paused_by_name || null,
+    is_paused: !!(row.pause_reason && String(row.pause_reason).trim()),
+    pause_label: (row.pause_reason && String(row.pause_reason).trim())
+      ? ('На паузе: ' + String(row.pause_reason).trim())
+      : null,
+    initiator_return_reason: row.initiator_return_reason || null,
+    initiator_returned_at: row.initiator_returned_at || null,
+    replaced_by_invoice_id: row.replaced_by_invoice_id || null,
+    replaces_invoice_id: row.replaces_invoice_id || null,
   };
 }
 
@@ -914,6 +970,7 @@ async function routes(fastify) {
                          -- (doc_registry.payment_due_at), а pi.due_date остаётся NULL.
                          -- Колонка идёт ПОСЛЕ pi.*, поэтому перекрывает её в ответе.
                          COALESCE(pi.due_date, d.payment_due_at) AS due_date,
+                         d.pay_status AS registry_pay_status,
                          u.name AS initiator_name, s.inn AS supplier_inn,
                          d.initiator_obs_wanted,
                          d.payment_source AS registry_payment_source,
@@ -926,6 +983,7 @@ async function routes(fastify) {
                          pi.last_resubmit_at, pi.last_resubmit_by,
                          pav.name AS prev_dir_approved_name,
                          prv.name AS prev_return_by_name,
+                         pau.name AS paused_by_name,
                          d.comment_text AS registry_comment,
                          COALESCE(pi.spend_kind, d.spend_kind) AS spend_kind,
                          d.dept_code,
@@ -956,7 +1014,8 @@ async function routes(fastify) {
                     LEFT JOIN users buh ON buh.id = pi.buh_id
                     LEFT JOIN users nbu ON nbu.id = pi.initiator_buh_note_by
                     LEFT JOIN users pav ON pav.id = pi.prev_dir_approved_by
-                    LEFT JOIN users prv ON prv.id = pi.prev_return_by`;
+                    LEFT JOIN users prv ON prv.id = pi.prev_return_by
+                    LEFT JOIN users pau ON pau.id = pi.paused_by`;
     // 08.12.2026: согласованные (pending_payment) — сверху свежие по dir_approved_at,
     // лимит 100 (заказчик: остальное смотреть на десктопе). На согласовании
     // оставляем срочность как раньше.
@@ -1279,13 +1338,16 @@ async function routes(fastify) {
       const who = await db.query(
         `SELECT buh.name AS buh_name, nbu.name AS initiator_buh_note_by_name,
                 pav.name AS prev_dir_approved_name, prv.name AS prev_return_by_name,
+                pau.name AS paused_by_name,
                 d.initiator_obs_wanted, d.obs_letter_doc_id, d.obs_letter_status,
-                d.payment_source AS registry_payment_source
+                d.payment_source AS registry_payment_source,
+                d.pay_status AS registry_pay_status
            FROM payment_invoices pi
            LEFT JOIN users buh ON buh.id = pi.buh_id
            LEFT JOIN users nbu ON nbu.id = pi.initiator_buh_note_by
            LEFT JOIN users pav ON pav.id = pi.prev_dir_approved_by
            LEFT JOIN users prv ON prv.id = pi.prev_return_by
+           LEFT JOIN users pau ON pau.id = pi.paused_by
            LEFT JOIN doc_registry d ON d.id = pi.doc_registry_id AND d.deleted_at IS NULL
           WHERE pi.id=$1`, [id]);
       if (who.rows[0]) {
@@ -1293,9 +1355,11 @@ async function routes(fastify) {
         rows[0].initiator_buh_note_by_name = who.rows[0].initiator_buh_note_by_name;
         rows[0].prev_dir_approved_name = who.rows[0].prev_dir_approved_name;
         rows[0].prev_return_by_name = who.rows[0].prev_return_by_name;
+        rows[0].paused_by_name = who.rows[0].paused_by_name;
         rows[0].initiator_obs_wanted = who.rows[0].initiator_obs_wanted === true;
         rows[0].obs_letter_doc_id = who.rows[0].obs_letter_doc_id || null;
         rows[0].obs_letter_status = who.rows[0].obs_letter_status || null;
+        rows[0].registry_pay_status = who.rows[0].registry_pay_status || null;
         /* Признак ОБС: `payment_source` есть и в заявке, и в реестре — если у
            заявки пусто, берём из реестра, иначе карточка теряла баннер. */
         if (!rows[0].payment_source && who.rows[0].registry_payment_source) {
@@ -3379,7 +3443,22 @@ async function routes(fastify) {
     // V544: файл на диске тоже убираем — иначе uploads/payment-invoices копит
     // сканы «мёртвых» черновиков/возвратов. Удаление файла НЕ критично: если он
     // занят или его нет, запись всё равно должна исчезнуть из очереди.
-    const fileGone = await removeInvoiceFile(pay.file_path);
+    // V573: если на тот же файл ссылается ДРУГАЯ заявка (например, временный
+    // черновик мастера подмены после in_place) — файл не трогаем, иначе
+    // удаляется скан только что подменённого счёта.
+    let fileGone = false;
+    if (pay.file_path) {
+      const refs = await db.query(
+        `SELECT
+           (SELECT count(*) FROM payment_invoices WHERE id<>$1 AND file_path=$2) AS pi,
+           (SELECT count(*) FROM doc_registry WHERE deleted_at IS NULL
+              AND (original_path_url=$2 OR attachments::text LIKE '%' || $2 || '%')) AS dr`,
+        [id, pay.file_path]).catch(() => ({ rows: [{ pi: 0, dr: 0 }] }));
+      const r0 = refs.rows[0] || { pi: 0, dr: 0 };
+      if (Number(r0.pi) === 0 && Number(r0.dr) === 0) {
+        fileGone = await removeInvoiceFile(pay.file_path);
+      }
+    }
     try {
       if (pay.doc_registry_id) {
         await db.query(
@@ -3597,6 +3676,8 @@ async function routes(fastify) {
       if (!pay || pay.status !== 'awaiting_dir') { done.skipped.push(pid); continue; }
       /* D-560j: оплаченный счёт в партии не согласуем — иначе повторная оплата. */
       if (hasPaymentFacts(pay)) { done.skipped.push(pid); continue; }
+      /* V573: счёт на паузе — пропускаем в партии. */
+      if (isInvoicePaused(pay)) { done.skipped.push({ id: pid, reason: 'paused' }); continue; }
       try {
         // Применяем как обычное согласование директора — единая логика (расходы, реестр, бух).
         await db.query(`UPDATE payment_invoices SET pay_timing=$2 WHERE id=$1`, [pid, timing]);
@@ -3610,6 +3691,7 @@ async function routes(fastify) {
       /* D-560j: партия — тот же обход. Оплаченный счёт не отклоняем и НЕ
          пишем ему причину: иначе у оплаченного остаётся «возврат». */
       if (hasPaymentFacts(pay)) { done.skipped.push(pid); continue; }
+      if (isInvoicePaused(pay)) { done.skipped.push({ id: pid, reason: 'paused' }); continue; }
       try {
         // D-560: отклонение по партии тоже обязано оставить причину. Раньше
         // dir_comment оставался NULL, и инициатор получал «Возвращён» с пустой
@@ -3685,6 +3767,13 @@ async function routes(fastify) {
         error: 'Счёт уже оплачен — распознавание перезапишет сумму платежа',
         hint: 'Поля оплаченного счёта не меняются автоматически. Правьте вручную, если нужно.',
         code: 'recognize_paid_forbidden',
+      });
+    }
+    if (isInvoicePaused(row)) {
+      return reply.code(409).send({
+        error: 'Счёт на паузе инициатора: ' + String(row.pause_reason).trim(),
+        hint: 'Сначала снимите паузу.',
+        code: 'invoice_paused',
       });
     }
     try {
@@ -4021,7 +4110,8 @@ async function routes(fastify) {
                 ('paid','cash_issued','cash_received','expense_reported')
             AND COALESCE(status,'') <> 'paid'
             AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
-            AND payment_doc_id IS NULL`,
+            AND payment_doc_id IS NULL
+            AND COALESCE(pause_reason,'') = ''`,
         patchVals);
       if (!patch.rowCount) {
         return attachFail(409, {
@@ -4123,6 +4213,12 @@ async function routes(fastify) {
         error: 'Счёт уже оплачен — согласование не требуется',
         hint: 'Платёж проведён. Если нужно исправить, сторнируйте его в бухгалтерии.',
         code: 'approve_paid_forbidden',
+      });
+    }
+    if (isInvoicePaused(rows[0])) {
+      return reply.code(409).send({
+        error: 'Счёт на паузе инициатора: ' + String(rows[0].pause_reason).trim(),
+        code: 'invoice_paused',
       });
     }
 
@@ -4290,6 +4386,12 @@ async function routes(fastify) {
         code: 'reject_paid_forbidden',
       });
     }
+    if (isInvoicePaused(rows[0])) {
+      return reply.code(409).send({
+        error: 'Счёт на паузе инициатора: ' + String(rows[0].pause_reason).trim(),
+        code: 'invoice_paused',
+      });
+    }
     /* D-560j: комментарий пишет сам `applyDecision` внутри своей транзакции —
        и только если решение разрешено. Раньше `dir_comment` сохранялся ДО
        вызова, и запрещённый возврат оставлял у оплаченного счёта чужую
@@ -4299,120 +4401,102 @@ async function routes(fastify) {
   });
 
   /**
-   * D-545 (01.12.2026, заказчик): «Отозвать — это отозвать счёт в согласовании,
-   * а не привлечение РП».
-   *
-   * Инициатор (или привилегированная роль) возвращает СВОЙ счёт из очереди
-   * директора обратно в черновик: поправить и подать заново. Раньше такой
-   * возможности не было вовсе — отправленный счёт нельзя было ни удалить
-   * (DELETE разрешён только для draft), ни вернуть; оставалось ждать, пока
-   * директор отклонит.
-   *
-   * ПОЧЕМУ В ЧЕРНОВИК, а не «просто снять с согласования»: черновик — уже
-   * существующее состояние, где счёт не виден директору и его можно править.
-   * Новый статус заставил бы править гейты, фильтры и мобильные экраны ради
-   * того же поведения.
-   *
-   * ЧТО НЕЛЬЗЯ. Отозвать счёт, по которому уже есть решение: `pending_payment`
-   * (согласован, у бухгалтерии), `paid` (оплачен), `expired`/`archived`
-   * (закрыт по сроку). Для них — 409 с объяснением, иначе инициатор мог бы
-   * «отозвать» уже оплаченный счёт.
+   * V573: пауза / снятие паузы / возврат инициатором / отзыв / подмена.
+   * Логика — в payment-invoice-initiator.js.
+   */
+  const initiatorSvc = require('../services/payment-invoice-initiator');
+
+  async function loadPayOr404(id, reply) {
+    if (!Number.isFinite(id)) {
+      reply.code(400).send({ error: 'Неверный ID' });
+      return null;
+    }
+    const { rows } = await db.query('SELECT * FROM payment_invoices WHERE id=$1', [id]);
+    if (!rows[0]) {
+      reply.code(404).send({ error: 'Счёт не найден' });
+      return null;
+    }
+    return rows[0];
+  }
+
+  function sendInitiatorErr(reply, e) {
+    const code = e.statusCode || 500;
+    return reply.code(code).send({
+      error: e.message || 'Ошибка',
+      code: e.code || undefined,
+      field: e.field || undefined,
+      status: e.status || undefined,
+      hint: e.hint || undefined,
+    });
+  }
+
+  fastify.post('/:id/pause', { preHandler: [fastify.requireRoles(CREATE_ROLES)] }, async (req, reply) => {
+    const pay = await loadPayOr404(parseInt(req.params.id, 10), reply);
+    if (!pay) return;
+    try {
+      const fresh = await initiatorSvc.pauseInvoice(db, {
+        pay, user: req.user, reason: req.body && req.body.reason,
+      });
+      return { ok: true, payment: decoratePayment(fresh) };
+    } catch (e) { return sendInitiatorErr(reply, e); }
+  });
+
+  fastify.post('/:id/unpause', { preHandler: [fastify.requireRoles(CREATE_ROLES)] }, async (req, reply) => {
+    const pay = await loadPayOr404(parseInt(req.params.id, 10), reply);
+    if (!pay) return;
+    try {
+      const fresh = await initiatorSvc.unpauseInvoice(db, {
+        pay, user: req.user,
+        dueDate: req.body && (req.body.due_date || req.body.dueDate),
+      });
+      return { ok: true, payment: decoratePayment(fresh) };
+    } catch (e) { return sendInitiatorErr(reply, e); }
+  });
+
+  fastify.post('/:id/initiator-return', { preHandler: [fastify.requireRoles(CREATE_ROLES)] }, async (req, reply) => {
+    const pay = await loadPayOr404(parseInt(req.params.id, 10), reply);
+    if (!pay) return;
+    try {
+      const fresh = await initiatorSvc.initiatorReturn(db, {
+        pay, user: req.user, reason: req.body && req.body.reason,
+      });
+      return { ok: true, payment: decoratePayment(fresh) };
+    } catch (e) { return sendInitiatorErr(reply, e); }
+  });
+
+  /**
+   * V573 / D-545: отозвать в черновик из awaiting_dir ИЛИ pending_payment
+   * (если денег ещё не было).
    */
   fastify.post('/:id/withdraw', { preHandler: [fastify.requireRoles(CREATE_ROLES)] }, async (req, reply) => {
-    const id = parseInt(req.params.id, 10);
-    if (!Number.isFinite(id)) return reply.code(400).send({ error: 'Неверный ID' });
-
-    const { rows } = await db.query('SELECT * FROM payment_invoices WHERE id=$1', [id]);
-    const pay = rows[0];
-    if (!pay) return reply.code(404).send({ error: 'Счёт не найден' });
-
-    const role = String(req.user.role || '');
-    const isPriv = ['ADMIN', 'BUH', 'PROC', 'HEAD_PM', 'HEAD_TO'].includes(role) || /^DIRECTOR/.test(role);
-    if (!isPriv && Number(pay.created_by) !== Number(req.user.id)) {
-      return reply.code(403).send({
-        error: 'Можно отозвать только свой счёт',
-        hint: 'Чужой счёт отзывает его автор или директор.',
-      });
-    }
-
-    if (pay.status !== 'awaiting_dir') {
-      const why = {
-        draft: 'Счёт ещё не отправлялся — он уже черновик.',
-        pending_payment: 'Счёт согласован и ждёт оплаты — отозвать нельзя.',
-        paid: 'Счёт уже оплачен.',
-        expired: 'Счёт закрыт по сроку — подайте заново.',
-        archived: 'Счёт в архиве — подайте заново.',
-        rejected: 'Счёт уже возвращён на доработку.',
-      }[pay.status];
-      return reply.code(409).send({
-        error: why || 'Счёт нельзя отозвать в этом статусе',
-        code: 'withdraw_not_allowed',
-        status: pay.status,
-      });
-    }
-
-    /* D-560k (шестой L3-аудит 13.12.2026): отзыв возвращал оплаченный счёт в
-       ЧЕРНОВИК. Дальше `PATCH` в черновике разрешает поменять сумму и
-       контрагента, а `submit` при совпадении ИНН с правилом автосогласования
-       уводит счёт сразу в `pending_payment` — директор согласовал 250 ₽,
-       оплачено 50 000 ₽ другому контрагенту. Воспроизведено на клоне.
-       Счёт, по которому двигались деньги, не отзывается. */
-    if (hasPaymentFacts(pay)) {
-      return reply.code(409).send({
-        error: 'Счёт уже оплачен — отозвать нельзя',
-        hint: 'Если платёж ошибочный, оформите возврат средств в бухгалтерии.',
-        code: 'withdraw_paid_forbidden',
-      });
-    }
-    // Возвращаем в черновик. Срок «у директора» обнуляем: при повторной подаче
-    // он отсчитается заново, иначе счёт ушёл бы в архив почти сразу.
-    // D-560k: условие по оплате продублировано в самом UPDATE — между
-    // проверкой выше и записью платёж успевает пройти.
-    const wd = await db.query(
-      `UPDATE payment_invoices
-          SET status='draft', approval_expires_at=NULL, submitted_at=NULL,
-              dir_approved_by=NULL, dir_approved_at=NULL, updated_at=NOW()
-        WHERE id=$1 AND status='awaiting_dir'
-          AND COALESCE(payment_status,'') NOT IN
-              ('paid','cash_issued','cash_received','expense_reported')
-          AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
-          AND payment_doc_id IS NULL
-        RETURNING id`, [id]);
-    if (!wd.rowCount) {
-      return reply.code(409).send({
-        error: 'Счёт уже оплачен — отозвать нельзя',
-        code: 'withdraw_paid_forbidden',
-      });
-    }
-
-    // След в истории: видно, что счёт отозван, а не «пропал» из очереди.
+    const pay = await loadPayOr404(parseInt(req.params.id, 10), reply);
+    if (!pay) return;
     try {
-      await db.query(
-        `INSERT INTO doc_registry_audit(doc_id, user_id, action, payload)
-         VALUES ($1, $2, 'invoice_withdraw', $3::jsonb)`,
-        [pay.doc_registry_id, req.user.id, JSON.stringify({ invoice_id: id, from: 'awaiting_dir' })]
-      ).catch(() => {});
-    } catch (_) { /* аудит не должен ломать отзыв */ }
+      return await initiatorSvc.withdrawInvoice(db, { pay, user: req.user });
+    } catch (e) { return sendInitiatorErr(reply, e); }
+  });
 
-    // Уведомляем директора: счёт исчез из его очереди не сам по себе.
+  fastify.post('/:id/substitute', { preHandler: [fastify.requireRoles(CREATE_ROLES)] }, async (req, reply) => {
+    const pay = await loadPayOr404(parseInt(req.params.id, 10), reply);
+    if (!pay) return;
+    const b = req.body || {};
     try {
-      const dirs = await db.query(
-        `SELECT id FROM users WHERE is_active = true AND role IN ('DIRECTOR_GEN','DIRECTOR_COMM') LIMIT 10`);
-      const { createNotification } = require('../services/notify');
-      for (const d of dirs.rows) {
-        await createNotification(db, {
-          user_id: d.id,
-          title: 'Счёт отозван инициатором',
-          message: (pay.supplier_name || ('Счёт #' + id)) + ' · ' + pay.amount + ' ₽ — вернулся в черновик',
-          type: 'payment_withdraw',
-          link: '#/my-procurement',
-        });
-      }
-    } catch (e) {
-      if (fastify && fastify.log) fastify.log.warn('[withdraw] уведомление не отправлено: ' + e.message);
-    }
-
-    return { ok: true, id, status: 'draft' };
+      const result = await initiatorSvc.substituteInvoice(db, {
+        pay,
+        user: req.user,
+        filePath: normalizeUploadUrl(b.file_path),
+        fileName: b.file_name || null,
+        fields: b.fields || b,
+        confirmNewChain: b.confirm_new_chain === true || b.confirmNewChain === true,
+        removeInvoiceFile,
+      });
+      if (result.needs_confirm) return result;
+      return {
+        mode: result.mode,
+        old_invoice_id: result.old_invoice_id,
+        invoice: decoratePayment(result.invoice),
+      };
+    } catch (e) { return sendInitiatorErr(reply, e); }
   });
 
   /**
@@ -4512,6 +4596,12 @@ async function routes(fastify) {
         hint: 'Если платёж ошибочный, оформите возврат средств в бухгалтерии.',
         code: 'pay_bank_paid_forbidden',
         payment_status: pay.payment_status || null,
+      });
+    }
+    if (isInvoicePaused(pay)) {
+      return reply.code(409).send({
+        error: 'Счёт на паузе инициатора: ' + String(pay.pause_reason).trim(),
+        code: 'invoice_paused',
       });
     }
     /* D-560o (десятый L3-аудит 13.12.2026): «не оплачено» ≠ «в очереди оплаты».
@@ -4788,7 +4878,12 @@ async function routes(fastify) {
             paid. Пять признаков факта денег повторяются здесь полностью,
             как в hasPaymentFacts. */
          AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
-         AND payment_doc_id IS NULL`,
+         AND payment_doc_id IS NULL
+         AND COALESCE(pause_reason,'') = ''
+         AND NOT EXISTS (
+           SELECT 1 FROM payment_invoice_payments p
+            WHERE p.payment_invoice_id = payment_invoices.id
+         )`,
       [comment, documentId, req.user.id, id, ppNumber, ppDate, payeeRequisites ? JSON.stringify(payeeRequisites) : null, ppFilePath, ppFileName]
     );
     // S5: побочные эффекты (расход, карточка Doc Hub, уведомления) — ТОЛЬКО при

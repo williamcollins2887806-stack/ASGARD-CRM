@@ -209,6 +209,61 @@ function hasPaymentFacts(record) {
   return false;
 }
 
+/**
+ * V573: деньги по счёту — не только `hasPaymentFacts`, но и частичные платежи
+ * (V568 `payment_invoice_payments`) и `doc_registry.pay_status`.
+ * Без этого частично оплаченный счёт (status=pending_payment, pp_* пусты)
+ * можно было бы поставить на паузу / вернуть / отозвать / подменить.
+ */
+async function hasInvoiceMoney(db, pay) {
+  if (!pay) return false;
+  if (hasPaymentFacts(pay)) return true;
+  const id = Number(pay.id);
+  if (!Number.isFinite(id) || !db || typeof db.query !== 'function') return false;
+  try {
+    const parts = await db.query(
+      `SELECT 1 FROM payment_invoice_payments WHERE payment_invoice_id=$1 LIMIT 1`,
+      [id]
+    );
+    if (parts.rowCount) return true;
+  } catch (_) { /* таблица может отсутствовать до V568 */ }
+  try {
+    const reg = await db.query(
+      `SELECT pay_status FROM doc_registry
+        WHERE (id=$1 OR payment_invoice_id=$2)
+          AND deleted_at IS NULL
+          AND COALESCE(pay_status,'') IN ('partial','paid')
+        LIMIT 1`,
+      [pay.doc_registry_id || null, id]
+    );
+    if (reg.rowCount) return true;
+  } catch (_) { /* реестр не блокер */ }
+  return false;
+}
+
+function isInvoicePaused(record) {
+  return !!(record && String(record.pause_reason || '').trim());
+}
+
+/** SQL-фрагмент: нет следов денег (в т.ч. частичных платежей). */
+const SQL_NO_MONEY = `
+  AND COALESCE(payment_status,'') NOT IN
+      ('paid','cash_issued','cash_received','expense_reported')
+  AND COALESCE(status,'') <> 'paid'
+  AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
+  AND payment_doc_id IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM payment_invoice_payments p
+     WHERE p.payment_invoice_id = payment_invoices.id
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM doc_registry dr
+     WHERE (dr.id = payment_invoices.doc_registry_id
+            OR dr.payment_invoice_id = payment_invoices.id)
+       AND dr.deleted_at IS NULL
+       AND COALESCE(dr.pay_status,'') IN ('partial','paid')
+  )`;
+
 // Русские названия сущностей для уведомлений
 const ENTITY_LABELS = {
   cash_requests: 'Заявка на аванс',
@@ -609,8 +664,14 @@ async function requestRework(db, { entityType, entityId, actor, comment }) {
       { statusCode: 409, code: 'rework_paid_forbidden' }
     );
   }
+  /* V573: счёт на паузе инициатора — директор/бух не возвращают. */
+  if (entityType === 'payment_invoices' && isInvoicePaused(record)) {
+    throw Object.assign(
+      new Error('Счёт на паузе инициатора: ' + String(record.pause_reason).trim()),
+      { statusCode: 409, code: 'invoice_paused' }
+    );
+  }
   const label = `${getLabel(entityType)} #${entityId}`;
-
   /* D-560n (девятый L3-аудит 13.12.2026): два дефекта в одной ветке.
      1) `payment_comment = comment.trim()` ЗАМЕНЯЛ прежний текст: второй вопрос
         бухгалтерии стирал первый, возврат стирал вопрос. Теперь дописывается.
@@ -643,6 +704,7 @@ async function requestRework(db, { entityType, entityId, actor, comment }) {
           AND COALESCE(status,'') <> 'paid'
           AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
           AND payment_doc_id IS NULL
+          AND COALESCE(pause_reason,'') = ''
         RETURNING id`, params);
     if (!upd.rowCount) {
       throw Object.assign(
@@ -758,6 +820,12 @@ async function askQuestion(db, { entityType, entityId, actor, comment }) {
         { statusCode: 409, code: 'question_paid_forbidden' }
       );
     }
+    if (isInvoicePaused(record)) {
+      throw Object.assign(
+        new Error('Счёт на паузе инициатора: ' + String(record.pause_reason).trim()),
+        { statusCode: 409, code: 'invoice_paused' }
+      );
+    }
     /* D-560i: автора определяет РОЛЬ автора, а не статус записи. Привязка к
        `payment_status='pending_payment'` давала ложную подпись: если счёт уже
        был возвращён директором (`status='rework'`, оплата ещё не начата),
@@ -785,6 +853,7 @@ async function askQuestion(db, { entityType, entityId, actor, comment }) {
                 ('paid','cash_issued','cash_received','expense_reported')
             AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
             AND payment_doc_id IS NULL
+            AND COALESCE(pause_reason,'') = ''
           RETURNING id`, [entityId, comment.trim(), actor.id])
       : await db.query(
         `UPDATE payment_invoices
@@ -794,6 +863,7 @@ async function askQuestion(db, { entityType, entityId, actor, comment }) {
                 ('paid','cash_issued','cash_received','expense_reported')
             AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
             AND payment_doc_id IS NULL
+            AND COALESCE(pause_reason,'') = ''
           RETURNING id`, [entityId, comment.trim()]);
     if (!upd.rowCount) {
       throw Object.assign(
@@ -941,6 +1011,12 @@ async function directorReject(db, { entityType, entityId, actor, comment }) {
       { statusCode: 409, code: 'reject_paid_forbidden' }
     );
   }
+  if (entityType === 'payment_invoices' && isInvoicePaused(record)) {
+    throw Object.assign(
+      new Error('Счёт на паузе инициатора: ' + String(record.pause_reason).trim()),
+      { statusCode: 409, code: 'invoice_paused' }
+    );
+  }
   fields[statusField] = 'rejected';
   if (cols.comment_field) fields[cols.comment_field] = comment.trim();
 
@@ -958,6 +1034,7 @@ async function directorReject(db, { entityType, entityId, actor, comment }) {
               ('paid','cash_issued','cash_received','expense_reported')
           AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
           AND payment_doc_id IS NULL
+          AND COALESCE(pause_reason,'') = ''
         RETURNING id`,
       [entityId, comment.trim()]);
     if (!upd.rowCount) {
@@ -1067,6 +1144,12 @@ async function resubmit(db, { entityType, entityId, actor }) {
         { statusCode: 409, code: 'resubmit_paid_forbidden' }
       );
     }
+    if (isInvoicePaused(record)) {
+      throw Object.assign(
+        new Error('Счёт на паузе инициатора: ' + String(record.pause_reason).trim()),
+        { statusCode: 409, code: 'invoice_paused' }
+      );
+    }
     const isReturned = cur === 'rejected' || cur === 'rework' || curPay === 'rework';
     if (!isReturned) {
       throw Object.assign(
@@ -1091,8 +1174,7 @@ async function resubmit(db, { entityType, entityId, actor }) {
     }
 
     /* D-561 (14.12.2026, заказчик): переподача СТИРАЛА прошлое решение
-       директора (dir_approved_by/at/comment) и оставляла счёт без следов —
-       директор получал «новый» счёт и не мог понять, что его уже
+       директора (dir_approved_by/at/comment) и оставляла счёт без следов —       директор получал «новый» счёт и не мог понять, что его уже
        согласовывали и вернули. Теперь прежнее решение переносится в колонки
        prev_* ДО обнуления, в одном UPDATE: если счёт возвращён, а
        dir_approved_at пуст (бухгалтерия вернула до согласования), prev_*
@@ -1126,13 +1208,25 @@ async function resubmit(db, { entityType, entityId, actor }) {
               prev_dir_approved_by = COALESCE(dir_approved_by, prev_dir_approved_by),
               prev_dir_approved_at = COALESCE(dir_approved_at, prev_dir_approved_at),
               prev_dir_comment     = COALESCE(NULLIF(dir_comment, ''), prev_dir_comment),
-              prev_return_comment  = COALESCE(NULLIF(dir_comment, ''), NULLIF(payment_comment, ''), prev_return_comment),
-              prev_return_by       = COALESCE(buh_id, dir_approved_by, prev_return_by),
-              prev_return_at       = COALESCE(buh_acted_at, dir_decided_at, prev_return_at),
+              prev_return_comment  = COALESCE(
+                NULLIF(initiator_return_reason, ''),
+                NULLIF(dir_comment, ''),
+                NULLIF(payment_comment, ''),
+                prev_return_comment
+              ),
+              prev_return_by       = CASE
+                WHEN NULLIF(initiator_return_reason, '') IS NOT NULL THEN $2
+                ELSE COALESCE(prev_return_by, buh_id, dir_approved_by, $2)
+              END,
+              prev_return_at       = COALESCE(
+                initiator_returned_at, buh_acted_at, dir_decided_at, prev_return_at, NOW()
+              ),
               resubmit_count       = COALESCE(resubmit_count, 0) + 1,
               last_resubmit_at     = NOW(),
               last_resubmit_by     = $2,
               dir_comment=NULL, dir_decided_at=NULL, dir_approved_by=NULL, dir_approved_at=NULL,
+              initiator_return_reason=NULL, initiator_returned_at=NULL,
+              pause_reason=NULL, paused_at=NULL, paused_by=NULL,
               payment_comment = CASE WHEN payment_status = 'rework' THEN NULL ELSE payment_comment END,
               buh_acted_at = CASE WHEN payment_status = 'rework' THEN NULL ELSE buh_acted_at END,
               updated_at=NOW()
@@ -1140,8 +1234,8 @@ async function resubmit(db, { entityType, entityId, actor }) {
           AND COALESCE(payment_status,'') NOT IN ('paid','cash_issued','cash_received','expense_reported')
           AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
           AND payment_doc_id IS NULL
-        RETURNING resubmit_count, prev_dir_approved_at, approval_expires_at`,
-      [entityId, actor.id || null, ttlHours == null ? null : String(ttlHours)]
+          AND COALESCE(pause_reason,'') = ''
+        RETURNING resubmit_count, prev_dir_approved_at, approval_expires_at`,      [entityId, actor.id || null, ttlHours == null ? null : String(ttlHours)]
     );
     // Гонка: пока шли проверки, бухгалтерия оплатила счёт. UPDATE не тронул
     // строку — не рапортуем «подано заново» и не пишем комментарий об успехе.
@@ -1263,12 +1357,17 @@ async function payByBankTransfer(db, { entityType, entityId, actor, comment, doc
       { statusCode: 409, code: 'pay_bank_paid_forbidden' }
     );
   }
+  if (entityType === 'payment_invoices' && isInvoicePaused(record)) {
+    throw Object.assign(
+      new Error('Счёт на паузе инициатора: ' + String(record.pause_reason).trim()),
+      { statusCode: 409, code: 'invoice_paused' }
+    );
+  }
 
   const upd = await db.query(
     `UPDATE ${entityType} SET 
      payment_method = 'bank_transfer',
-     payment_status = 'paid',
-     /* D-560m (восьмой L3-аудит 13.12.2026): комментарий платежа ДОПИСЫВАЕТСЯ,
+     payment_status = 'paid',     /* D-560m (восьмой L3-аудит 13.12.2026): комментарий платежа ДОПИСЫВАЕТСЯ,
         а не затирает прежний. Раньше непустой текст («Оплачено ПП № 123»)
         заменял причину возврата бухгалтерии и вопрос по счёту — история
         пропадала. Пустой текст поле не меняет. */
@@ -1293,7 +1392,12 @@ async function payByBankTransfer(db, { entityType, entityId, actor, comment, doc
           AND COALESCE(payment_status,'') NOT IN
               ('paid','cash_issued','cash_received','expense_reported')
           AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
-          AND payment_doc_id IS NULL` : ''}`,
+          AND payment_doc_id IS NULL
+          AND COALESCE(pause_reason,'') = ''
+          AND NOT EXISTS (
+            SELECT 1 FROM payment_invoice_payments p
+             WHERE p.payment_invoice_id = payment_invoices.id
+          )` : ''}`,
     [comment || null, documentId || null, actor.id, entityId, PAYMENT_STATUSES.PENDING]
   );
   // N2: реальный ли это переход (иначе — идемпотентный повтор, не уведомляем).
@@ -1393,6 +1497,12 @@ async function issueCash(db, { entityType, entityId, actor, amount, comment }) {
       { statusCode: 409, code: 'cash_issued_forbidden' }
     );
   }
+  if (entityType === 'payment_invoices' && isInvoicePaused(record)) {
+    throw Object.assign(
+      new Error('Счёт на паузе инициатора: ' + String(record.pause_reason).trim()),
+      { statusCode: 409, code: 'invoice_paused' }
+    );
+  }
 
   /* D-560m (восьмой L3-аудит 13.12.2026): баланс кассы — журнал со снимками
      `amount`, и каждый писатель считал новый баланс из собственного чтения.
@@ -1478,6 +1588,11 @@ async function issueCash(db, { entityType, entityId, actor, amount, comment }) {
                 ('paid','cash_issued','cash_received','expense_reported')
             AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
             AND payment_doc_id IS NULL
+            AND COALESCE(pause_reason,'') = ''
+            AND NOT EXISTS (
+              SELECT 1 FROM payment_invoice_payments p
+               WHERE p.payment_invoice_id = payment_invoices.id
+            )
             /* D-560p: лимит суммы документа держится и в самом UPDATE —
                между JS-проверкой и записью сумму счёта могли уменьшить. */
             AND amount IS NOT NULL AND amount > 0 AND $5 <= amount + 0.005`
@@ -1906,7 +2021,10 @@ async function getPendingForBuh(db) {
                 updated_at — и счёт со сроком 28.01.2027 получал
                 «просрочено (сразу, >24ч)». На проде горели 12 счетов из 13.
                 Метка согласования — обязательный вход для расчёта срока. */
-             dir_approved_at, dir_approved_by, buh_acted_at, created_at, approval_expires_at`
+             dir_approved_at, dir_approved_by, buh_acted_at, created_at, approval_expires_at,
+             /* V573: пауза инициатора — бухгалтерия видит плашку и не платит. */
+             pause_reason, paused_at, paused_by,
+             is_urgent, approval_deadline, initiator_intent`
         : '';
       const result = await db.query(
         /* D-560q (двенадцатый L3-аудит 13.12.2026): для счёта мало
@@ -1919,6 +2037,7 @@ async function getPendingForBuh(db) {
           ? `SELECT id, payment_status, requires_payment, updated_at${extra} FROM ${table}
               WHERE requires_payment = true AND payment_status = $1
                 AND COALESCE(status,'') <> 'paid'
+                AND COALESCE(status,'') <> 'archived'
                 AND pp_number IS NULL AND pp_date IS NULL
                 AND pp_file_path IS NULL AND payment_doc_id IS NULL
               ORDER BY updated_at DESC`
@@ -1999,6 +2118,12 @@ async function getPendingForBuh(db) {
           obs_letter_doc_id: row.obs_letter_doc_id || null,
           has_obs_letter: !!row.obs_letter_doc_id,
           obs_letter_status: row.obs_letter_status || null,
+          pause_reason: table === 'payment_invoices' ? (row.pause_reason || null) : null,
+          paused_at: table === 'payment_invoices' ? (row.paused_at || null) : null,
+          is_paused: table === 'payment_invoices' && !!(row.pause_reason && String(row.pause_reason).trim()),
+          is_urgent: table === 'payment_invoices'
+            ? (row.is_urgent === true || row.initiator_intent === 'urgent') : false,
+          approval_deadline: table === 'payment_invoices' ? (row.approval_deadline || null) : null,
           title: table === 'payment_invoices'
             ? (`Счёт #${row.id}` + (row.supplier_name ? ' · ' + row.supplier_name : '') + (row.amount != null ? ' · ' + Number(row.amount).toLocaleString('ru-RU') + ' ₽' : ''))
             : undefined
@@ -2089,6 +2214,9 @@ module.exports = {
   HEAD_TO_APPROVER_ROLES,
   PAYMENT_STATUSES,
   hasPaymentFacts,
+  hasInvoiceMoney,
+  isInvoicePaused,
+  SQL_NO_MONEY,
   ENTITY_LABELS,
   ESTIMATE_TRANSITIONS,
   SAFE_TABLES

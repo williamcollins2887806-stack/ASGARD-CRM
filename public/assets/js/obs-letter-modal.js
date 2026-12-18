@@ -468,8 +468,8 @@ window.AsgardObsLetterModal = (function () {
     const lines = itemsFromTextarea();
     const hint = el('dhObsItemsHint');
     if (!hint) return;
-    if (lines.length > 28) {
-      hint.textContent = `Позиций ${lines.length}: в письмо попадёт 20 и строка «и ещё ${lines.length - 20} позиций» — полный перечень в счёте.`;
+    if (lines.length > 20) {
+      hint.textContent = `Позиций ${lines.length}: в письмо попадёт обобщение по категориям — полный перечень остаётся в счёте.`;
     } else {
       hint.textContent = lines.length ? `Позиций: ${lines.length}` : 'Позиций нет — в письме будет строка «по счёту № …».';
     }

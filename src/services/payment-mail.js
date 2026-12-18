@@ -593,6 +593,13 @@ async function applyDecision(db, payment, action, actor, opts = {}) {
       { statusCode: 409, code: act === 'approve' ? 'approve_paid_forbidden' : 'reject_paid_forbidden' }
     );
   }
+  /* V573: единый вход dir-approve / партия / письмо — пауза инициатора. */
+  if (payment.pause_reason && String(payment.pause_reason).trim()) {
+    throw Object.assign(
+      new Error('Счёт на паузе инициатора: ' + String(payment.pause_reason).trim()),
+      { statusCode: 409, code: 'invoice_paused' }
+    );
+  }
   // V498/V554: заявка (package_type=request) без связанного счёта — после
   // approve уходит в awaiting_invoice, НЕ в бухгалтерию.
   let regMeta = null;
@@ -634,12 +641,20 @@ async function applyDecision(db, payment, action, actor, opts = {}) {
     // атомарно применяется только если статус всё ещё awaiting_dir — проверка
     // статуса вне транзакции (выше) эту гонку не ловила.
     const lock = await client.query(
-      `UPDATE payment_invoices SET updated_at=NOW() WHERE id=$1 AND status='awaiting_dir' RETURNING id`,
+      `UPDATE payment_invoices SET updated_at=NOW()
+        WHERE id=$1 AND status='awaiting_dir' AND COALESCE(pause_reason,'') = ''
+        RETURNING id`,
       [payment.id]
     );
     if (!lock.rowCount) {
       await client.query('ROLLBACK');
-      const fresh = await db.query('SELECT status FROM payment_invoices WHERE id=$1', [payment.id]);
+      const fresh = await db.query('SELECT status, pause_reason FROM payment_invoices WHERE id=$1', [payment.id]);
+      if (fresh.rows[0] && String(fresh.rows[0].pause_reason || '').trim()) {
+        throw Object.assign(
+          new Error('Счёт на паузе инициатора: ' + String(fresh.rows[0].pause_reason).trim()),
+          { statusCode: 409, code: 'invoice_paused' }
+        );
+      }
       return { ok: true, already: true, status: fresh.rows[0] ? fresh.rows[0].status : payment.status };
     }
     if (act === 'approve') {
@@ -649,6 +664,7 @@ async function applyDecision(db, payment, action, actor, opts = {}) {
           `UPDATE payment_invoices SET status='awaiting_invoice', payment_status=NULL,
            dir_approved_by=$2, dir_approved_at=NOW(), updated_at=NOW()
            WHERE id=$1
+             AND COALESCE(pause_reason,'') = ''
              AND COALESCE(payment_status,'') NOT IN
                  ('paid','cash_issued','cash_received','expense_reported')
              AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
@@ -671,6 +687,7 @@ async function applyDecision(db, payment, action, actor, opts = {}) {
           `UPDATE payment_invoices SET status='pending_payment', payment_status='pending_payment',
            dir_approved_by=$2, dir_approved_at=NOW(), updated_at=NOW()
            WHERE id=$1
+             AND COALESCE(pause_reason,'') = ''
              AND COALESCE(payment_status,'') NOT IN
                  ('paid','cash_issued','cash_received','expense_reported')
              AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL
@@ -711,6 +728,7 @@ async function applyDecision(db, payment, action, actor, opts = {}) {
          dir_decided_at=COALESCE(dir_decided_at, NOW()),
          dir_approved_by=COALESCE($3, dir_approved_by), updated_at=NOW()
          WHERE id=$1
+           AND COALESCE(pause_reason,'') = ''
            AND COALESCE(payment_status,'') NOT IN
                ('paid','cash_issued','cash_received','expense_reported')
            AND pp_number IS NULL AND pp_date IS NULL AND pp_file_path IS NULL

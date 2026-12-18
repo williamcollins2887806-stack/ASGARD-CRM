@@ -9,6 +9,8 @@ import { PullToRefresh } from '@/components/shared/PullToRefresh';
 import { Receipt, Search, ChevronRight, X, ExternalLink, DollarSign } from 'lucide-react';
 import { formatDate, formatMoney } from '@/lib/utils';
 import { StatCard, StatRow } from '@/components/shared/StatCard';
+import { PrintButton } from '@/components/shared/PrintButton';
+import { fileDownloadUrl } from '@/lib/fileDownload';
 
 const STATUS_MAP = {
   unpaid: { label: 'Неоплачен', color: 'var(--danger-ink)' },
@@ -129,7 +131,12 @@ function InvoiceDetailSheet({ invoice, onClose }) {
           </div>
         )}
         {fields.map((f, i) => <FieldRow key={i} {...f} />)}
-        {inv.file_url && <a href={inv.file_url} target="_blank" rel="noopener noreferrer" className="btn-action spring-tap mt-1 bg-elevated c-blue"><ExternalLink size={16} /> Скачать счёт</a>}
+        {inv.id && (
+          <>
+            <a href={fileDownloadUrl(`/api/invoices/${inv.id}/pdf`)} target="_blank" rel="noopener noreferrer" className="btn-action spring-tap mt-1 bg-elevated c-blue"><ExternalLink size={16} /> Скачать счёт</a>
+            <PrintButton url={`/api/invoices/${inv.id}/pdf`} fileName={`Счёт_${inv.invoice_number || inv.number || inv.id}.pdf`} title={`Счёт №${inv.invoice_number || inv.number || inv.id}`} label="Распечатать счёт" />
+          </>
+        )}
       </div>
     </BottomSheet>
   );

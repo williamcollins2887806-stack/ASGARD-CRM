@@ -92,6 +92,9 @@ function sniffKind(buf) {
   if ((buf[0] === 0x49 && buf[1] === 0x49 && buf[2] === 0x2a) || (buf[0] === 0x4d && buf[1] === 0x4d && buf[2] === 0x00 && buf[3] === 0x2a)) return 'image';
   if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[6] === 0x57 && buf[7] === 0x45) return 'image'; // RIFF/WEBP
   if (buf[0] === 0x50 && buf[1] === 0x4b) return 'zip'; // PK — docx/xlsx/odt/архив
+  if (buf.length >= 6 && buf[0] === 0x37 && buf[1] === 0x7a && buf[2] === 0xbc && buf[3] === 0xaf
+    && buf[4] === 0x27 && buf[5] === 0x1c) return '7z'; // 7z-архив
+  if (buf.length >= 4 && buf[0] === 0x52 && buf[1] === 0x61 && buf[2] === 0x72 && buf[3] === 0x21) return 'rar';
   if (buf[0] === 0xd0 && buf[1] === 0xcf && buf[2] === 0x11 && buf[3] === 0xe0) return 'ole'; // doc/xls/ppt
   return null;
 }
@@ -390,9 +393,10 @@ async function textViaLibreOffice(buf, srcExt) {
 }
 
 /**
- * Архив: ищем внутри ОДИН документ и разбираем его.
+ * Архив: ищем внутри документы и разбираем их.
  * Без этого zip давал «тип файла не поддерживается», хотя человек просто
- * приложил выгрузку ЭДО.
+ * приложил выгрузку ЭДО. Расширено 18.12.2026: .7z/.rar (в проде есть 7z),
+ * до 3 документов вместо одного — в архиве ТЗ лежит несколько файлов.
  */
 async function textFromArchive(buf, fileName, depth) {
   if (depth > 0) return '';
@@ -409,11 +413,90 @@ async function textFromArchive(buf, fileName, depth) {
     .filter((e) => Number(e.header && e.header.size) > 0
       && Number(e.header && e.header.size) < 25 * 1024 * 1024)
     .sort((a, b) => Number(b.header.size) - Number(a.header.size))
-    .slice(0, 1);
+    .slice(0, 3);
   if (!entries.length) return '';
-  const data = entries[0].getData();
-  const inner = await extractFromBuffer(data, entries[0].entryName, 1);
-  return inner && inner.ok ? inner.text : '';
+  const parts = [];
+  for (const ent of entries) {
+    try {
+      const data = ent.getData();
+      const inner = await extractFromBuffer(data, ent.entryName, 1);
+      if (inner && inner.ok && inner.text && inner.text.trim()) {
+        parts.push('=== ' + ent.entryName + ' ===\n' + inner.text);
+      }
+      if (parts.join('\n').length > 120000) break;
+    } catch (_) { /* следующий файл */ }
+  }
+  return parts.join('\n\n');
+}
+
+/**
+ * .7z / .rar через системный 7z (на проде /usr/bin/7z, unrar тоже есть).
+ * Возвращает текст до 3 документов внутри. На Windows без 7z — честно пусто.
+ */
+async function textFrom7z(buf, fileName, depth) {
+  if (depth > 0) return '';
+  const { execFile } = require('child_process');
+  const bin = find7zBinary();
+  if (!bin) return '';
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'inv7z-'));
+  try {
+    const ext = extOf(fileName) || '.7z';
+    const src = path.join(tmpDir, 'in' + ext);
+    fs.writeFileSync(src, buf);
+    const outDir = path.join(tmpDir, 'out');
+    fs.mkdirSync(outDir, { recursive: true });
+    await new Promise((resolve) => {
+      execFile(bin, ['x', '-y', '-o' + outDir, src], {
+        timeout: 90000, maxBuffer: 4 * 1024 * 1024
+      }, () => resolve());
+    });
+    const files = [];
+    const walk = (dir) => {
+      let items = [];
+      try { items = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+      for (const it of items) {
+        const full = path.join(dir, it.name);
+        if (it.isDirectory()) { walk(full); continue; }
+        const e2 = extOf(it.name);
+        if (!(IMAGE_EXT.has(e2) || OFFICE_EXT.has(e2) || e2 === '.pdf')) continue;
+        let sz = 0;
+        try { sz = fs.statSync(full).size; } catch (_) { sz = 0; }
+        if (sz > 0 && sz < 25 * 1024 * 1024) files.push({ full, name: it.name, size: sz });
+      }
+    };
+    walk(outDir);
+    files.sort((a, b) => b.size - a.size);
+    const parts = [];
+    for (const f of files.slice(0, 3)) {
+      try {
+        const innerBuf = await fsp.readFile(f.full);
+        const inner = await extractFromBuffer(innerBuf, f.name, 1);
+        if (inner && inner.ok && inner.text && inner.text.trim()) {
+          parts.push('=== ' + f.name + ' ===\n' + inner.text);
+        }
+        if (parts.join('\n').length > 120000) break;
+      } catch (_) { /* следующий */ }
+    }
+    return parts.join('\n\n');
+  } catch (_) {
+    return '';
+  } finally {
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+  }
+}
+
+let _7zBin = undefined;
+function find7zBinary() {
+  if (_7zBin !== undefined) return _7zBin;
+  _7zBin = '';
+  const { spawnSync } = require('child_process');
+  for (const cand of ['7z', '7za', '7zz']) {
+    try {
+      const r = spawnSync(cand, ['i'], { stdio: 'ignore', timeout: 4000 });
+      if (r && r.status === 0) { _7zBin = cand; break; }
+    } catch (_) { /* пробуем следующий */ }
+  }
+  return _7zBin;
 }
 
 /** Ядро: буфер + имя → текст. Вынесено, чтобы архив мог рекурсивно позвать. */
@@ -525,6 +608,12 @@ async function extractFromBuffer(buf, fileName, depth = 0, onProgress) {
     const txt = await textFromArchive(buf, fileName, depth);
     if (txt) return { ok: true, text: txt, engine: 'archive', ...diag };
     return { ok: false, text: '', engine: 'archive', reason: 'archive_no_document', ...diag };
+  }
+
+  if (ext === '.7z' || sign === '7z' || ext === '.rar' || sign === 'rar') {
+    const txt = await textFrom7z(buf, fileName, depth);
+    if (txt) return { ok: true, text: txt, engine: '7z', ...diag };
+    return { ok: false, text: '', engine: '7z', reason: 'archive_no_document', ...diag };
   }
 
   // Неизвестное расширение: пробуем «как текст» и LibreOffice.

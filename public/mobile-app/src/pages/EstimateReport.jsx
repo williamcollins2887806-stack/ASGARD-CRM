@@ -10,6 +10,7 @@ import { PullToRefresh } from '@/components/shared/PullToRefresh';
 import { EditEstimateMetadataSheet } from '@/components/estimates/EditEstimateMetadataSheet';
 import { formatMoney, relativeTime, formatDate } from '@/lib/utils';
 import { fileDownloadUrl } from '@/lib/fileDownload';
+import { PrintButton } from '@/components/shared/PrintButton';
 import {
   ArrowLeft, ChevronRight, ChevronDown, ChevronUp,
   Check, RotateCcw, HelpCircle, X, Send, MessageCircle,
@@ -610,20 +611,29 @@ export default function EstimateReport() {
             ) : (
               <div className="flex flex-col gap-1.5">
                 {documents.map((doc) => (
-                  <a
-                    key={doc.id}
-                    href={fileDownloadUrl(doc)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="card-glass px-3 py-2.5 flex items-center gap-3 spring-tap"
-                    onClick={() => haptic.light()}
-                  >
-                    <FileText size={18} style={{ color: 'var(--blue)', flexShrink: 0 }} />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[13px] font-medium c-primary truncate">{doc.original_name || doc.filename}</p>
-                      <p className="text-[11px] c-tertiary">{formatFileSize(doc.size)}</p>
-                    </div>
-                  </a>
+                  <div key={doc.id} className="card-glass px-3 py-2.5 flex items-center gap-2">
+                    <a
+                      href={fileDownloadUrl(doc)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-3 flex-1 min-w-0 spring-tap"
+                      onClick={() => haptic.light()}
+                    >
+                      <FileText size={18} style={{ color: 'var(--blue)', flexShrink: 0 }} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[13px] font-medium c-primary truncate">{doc.original_name || doc.filename}</p>
+                        <p className="text-[11px] c-tertiary">{formatFileSize(doc.size)}</p>
+                      </div>
+                    </a>
+                    <PrintButton
+                      variant="icon"
+                      label="Распечатать документ"
+                      url={fileDownloadUrl(doc)}
+                      fileName={doc.original_name || doc.filename || 'Документ.pdf'}
+                      title={doc.original_name || doc.filename || 'Документ'}
+                      style={{ width: 32, height: 32, flexShrink: 0, color: 'var(--blue)' }}
+                    />
+                  </div>
                 ))}
               </div>
             )}

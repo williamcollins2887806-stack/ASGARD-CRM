@@ -126,6 +126,8 @@ async function findDue(db, now = new Date()) {
        LEFT JOIN doc_registry d ON d.id = pi.doc_registry_id
        LEFT JOIN users u ON u.id = pi.created_by
       WHERE pi.status IN ('awaiting_dir', 'pending_payment')
+        /* V573: на паузе напоминание не шлём — инициатор сам остановил очередь. */
+        AND COALESCE(pi.pause_reason, '') = ''
         AND (CASE WHEN pi.status = 'awaiting_dir'
                   THEN COALESCE(pi.approval_deadline, pi.due_date, d.payment_due_at)
                   ELSE COALESCE(pi.due_date, d.payment_due_at) END) IS NOT NULL

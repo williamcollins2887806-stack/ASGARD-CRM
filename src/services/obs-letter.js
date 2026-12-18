@@ -47,6 +47,7 @@ const path = require('path');
 const puppeteer = require('puppeteer');
 
 const _shared = require('./letter/_shared');
+const obsSummary = require('./obs-letter-summary');
 
 // ─── Singleton browser ────────────────────────────────────────────────────
 // Один экземпляр на процесс: запуск Chrome занимает ~1–2 с, а письма могут
@@ -378,6 +379,18 @@ async function loadLetterData(db, docId) {
   // завёл счёт: его имя и контакт и нужны получателю, если возникнет вопрос.
   const initiatorId = doc.created_by || (doc.pi_created_by || null);
   const initiator = initiatorId ? await _shared.loadUserById(initiatorId, db) : null;
+
+  // >20 позиций: письмо ОБС не перечисляет строки счёта, а даёт сводку
+  // (жалоба Д. Путкова 18.12.2026, эталон — Исх. № АС-2026-12-07 по ИП Купцов).
+  const items = buildItems(doc, lines);
+  let invoiceMeta = null;
+  let summary = null;
+  try {
+    invoiceMeta = await obsSummary.loadInvoiceMeta(doc);
+    summary = obsSummary.summarizeItems(items, { doc, work, invoiceMeta });
+  } catch (e) {
+    console.warn('[obs-letter] сводка позиций составилась не полностью: ' + (e && e.message));
+  }
   return {
     doc,
     work,
@@ -386,7 +399,9 @@ async function loadLetterData(db, docId) {
     contractDate: subcontract && subcontract.agreement_date
       ? _shared.formatRuDate(subcontract.agreement_date)
       : (doc.contract_date ? _shared.formatRuDate(doc.contract_date) : ''),
-    items: buildItems(doc, lines),
+    items,
+    invoiceMeta,
+    summary,
     company,
     gendir,
     initiator,
@@ -467,6 +482,18 @@ async function buildLetterDataFromPayload(db, docId, payload) {
     if (clean.length) items = clean;
   }
 
+  // Сводка по позициям (>20 → не перечисляем). Считаем после того, как
+  // перечень определён (из модалки или из счёта), чтобы период и число
+  // людей считались по актуальным строкам.
+  let invoiceMeta = base.invoiceMeta || null;
+  let summary = null;
+  try {
+    if (!invoiceMeta) invoiceMeta = await obsSummary.loadInvoiceMeta(doc);
+    summary = obsSummary.summarizeItems(items, { doc, work: base.work, invoiceMeta });
+  } catch (e) {
+    console.warn('[obs-letter] сводка позиций не собралась: ' + (e && e.message));
+  }
+
   // Договор: если человек выбрал другой — перечитываем остаток лимита.
   let subcontract = base.subcontract;
   let contractLabel = base.contractLabel;
@@ -538,11 +565,12 @@ async function buildLetterDataFromPayload(db, docId, payload) {
         const contractText = subcontract
           ? `№ ${subcontract.number}${contractDate ? ` от ${contractDate}` : ''}`
           : (contractLabel ? `№ ${contractLabel}` : '');
-        const cls = aiSvc.classify(items, doc.comment_text || base.doc.comment_text || '');
+        const itemsForText = summary && summary.enabled ? [summary.itemsPhrase] : items;
+        const cls = aiSvc.classify(itemsForText, doc.comment_text || base.doc.comment_text || '');
         const fb = aiSvc.buildFallback(cls, {
           company: (base.company && (base.company.name_short || base.company.name_full)) || 'ООО «Асгард-Сервис»',
           counterparty: aiSvc.shortenOrgName(doc.counterparty_name || '') || (doc.counterparty_name || ''),
-          items: aiSvc.itemsInline((items || []).map(aiSvc.shortenItemName)),
+          items: aiSvc.itemsInline((itemsForText || []).map(aiSvc.shortenItemName)),
           invoice_no: doc.invoice_number || 'б/н',
           invoice_date: doc.invoice_date ? _shared.formatRuDate(doc.invoice_date) : '',
           contract_label: contractText,
@@ -558,8 +586,9 @@ async function buildLetterDataFromPayload(db, docId, payload) {
       const contractText = subcontract
         ? `№ ${subcontract.number}${contractDate ? ` от ${contractDate}` : ''}`
         : (contractLabel ? `№ ${contractLabel}` : '');
+      const itemsForText = summary && summary.enabled ? [summary.itemsPhrase] : items;
       aiBody = await aiSvc.generate({
-        items,
+        items: itemsForText,
         comment: doc.comment_text || base.doc.comment_text || '',
         counterparty: aiSvc.shortenOrgName(doc.counterparty_name || '') || (doc.counterparty_name || ''),
         company: (base.company && (base.company.name_short || base.company.name_full)) || 'ООО «Асгард-Сервис»',
@@ -577,6 +606,8 @@ async function buildLetterDataFromPayload(db, docId, payload) {
   return Object.assign({}, base, {
     doc, subcontract, contractLabel, contractDate, items, obsAccount,
     aiBody,
+    invoiceMeta,
+    summary,
     work_context,
     subcontract_party,
     payment_pct,
@@ -679,7 +710,10 @@ function buildHtml(data, opts) {
   // D-385: длинный перечень. Д. Путков 28.10.2026: «всегда умещать на 1 листе
   // письмо или как-то делить его на части». Делить на части — плохо: письмо
   // читают как основание платежа, разорванный перечень сбивает.
-  const sel = selectLetterItems(data.items, doc.invoice_number);
+  // >20 позиций: перечень не печатаем вовсе — сводка в абзаце выше
+  // (жалоба Д. Путкова 18.12.2026, эталон Исх. № АС-2026-12-07).
+  const summary = data.summary && data.summary.enabled ? data.summary : null;
+  const sel = summary ? { shown: [], rest: 0, restLine: '' } : selectLetterItems(data.items, doc.invoice_number);
   const itemsHtml = sel.shown.map((t) => `<li>${esc(t)}</li>`).join('')
     + (sel.rest > 0 ? `<li class="more">${esc(sel.restLine)}</li>` : '');
 
@@ -707,6 +741,10 @@ function buildHtml(data, opts) {
   })();
   const itemsLine = sel.shown.length
     ? sel.shown.map((t) => _shortName(t) || t).join(', ') + (sel.rest > 0 ? `, а также ${sel.restLine}` : '')
+    : '';
+  const summaryIntroHtml = summary ? buildSummaryIntro(summary, data, doc, company, null, dateNum) : [];
+  const summaryHtml = summaryIntroHtml.length
+    ? summaryIntroHtml.map((t) => `<p>${esc(t)}</p>`).join('\n    ') + '\n    '
     : '';
 
   const vatLine = hasVat
@@ -737,16 +775,18 @@ function buildHtml(data, opts) {
     }).join('\n    ')
       + (obsPayLine ? `\n    ${obsPayLine}` : '')
     : `<p>${basisText}</p>
-    ${specialCtx ? `<p>${esc(specialCtx)}</p>` : ''}
+    ${specialCtx && !summary ? `<p>${esc(specialCtx)}</p>` : ''}
     ${scaffoldGate === 'dopusk' ? `<p>В рамках исполнения обязательств по указанному договору персонал ${esc(company.name_short)} обязан иметь действующие допуски и разрешительные документы, подтверждающие возможность выполнения работ на объекте Заказчика.</p>` : ''}
-    ${aiGist ? `<p>${esc(aiGist)}</p>` : `<p>Чтобы обеспечить допуск персонала к работам, ${esc(company.name_short)} привлекло ${esc(counterparty)}${contractText}.</p>`}
+    ${summaryHtml}${summary ? (summary.kind === 'accommodation' ? '' : `<p>${esc(buildSummaryGenericGist(summary, company, counterparty, doc, data, money(gross), dateNum))}</p>`) : (aiGist ? `<p>${esc(aiGist)}</p>` : `<p>Чтобы обеспечить допуск персонала к работам, ${esc(company.name_short)} привлекло ${esc(counterparty)}${contractText}.</p>`)}
     ${itemsLine ? `<p>${esc(itemsLine)}</p>` : ''}
     <p>В адрес ООО «Асгард-Сервис» выставлен счёт на оплату <strong>№ ${esc(invoiceNo)}</strong>${invoiceDate ? ` от ${esc(invoiceDate)}` : ''}
-       на сумму <strong>${money(gross)} руб.</strong>${esc(vatLine)}.</p>
+       ${summary && summary.kind === 'accommodation' ? `${esc(summary.hasLaundry ? 'на услуги проживания и прачечной' : 'на услуги проживания')}${esc(formatClosing(summary.closing) ? ' ' + formatClosing(summary.closing) + (/[.]$/.test(formatClosing(summary.closing)) ? '' : '.') : '.')}` : `на сумму <strong>${money(gross)} руб.</strong>${esc(vatLine)}.`}</p>
     ${limitNote}
-    <p>${aiWhy ? esc(aiWhy) : 'Расходы обязательные и напрямую связаны с исполнением обязательств по договору субподряда.'}</p>
+    <p>${summary && summary.kind === 'accommodation'
+      ? esc(accommodationWhy(summary))
+      : (aiWhy ? esc(aiWhy) : 'Расходы обязательные и напрямую связаны с исполнением обязательств по договору субподряда.')}</p>
     <p class="request">Просим осуществить оплату счёта${esc(pctNote)} в размере <strong>${money(payGross)} руб.</strong>
-       (${esc(amountInWords(payGross))})${esc(vatTail)}${esc(periodNote)}.</p>    ${obsPayLine}`;
+       (${esc(amountInWords(payGross))})${esc(vatTail)}${esc(periodNote)}${/[.]$/.test(vatTail) ? '' : '.'}</p>    ${obsPayLine}`;
 
   return `<!doctype html>
 <html lang="ru"><head>
@@ -1082,6 +1122,92 @@ function selectLetterItems(items, invoiceNo) {
   };
 }
 
+/** «Закрывающий документ — акт № 1046 от 15.12.2026 г.» по closing_json. */
+function formatClosing(closing) {
+  if (!closing || !closing.no) return '';
+  const kind = String(closing.kind || 'Акт').toLowerCase();
+  const date = closing.date ? toDdMm(closing.date) : '';
+  return `Закрывающий документ — ${kind} № ${closing.no}${date ? ` от ${date} г.` : ''}`;
+  function toDdMm(v) {
+    const s = String(v || '').trim();
+    if (/^\d{2}\.\d{2}\.\d{4}$/.test(s)) return s;
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[3]}.${m[2]}.${m[1]}`;
+    return s;
+  }
+}
+
+/**
+ * Вводные абзацы для сводки (>20 позиций).
+ *
+ * Для проживания/прачечной — эталон Исх. № АС-2026-12-07: период, число
+ * людей, корректировка, гостиница, договор и ИНН контрагента. Все данные
+ * берутся из счёта/карточки, ничего не придумывается.
+ * Для остальных счетов — одна строка-обобщение (возвращается в gist).
+ */
+function buildSummaryIntro(summary, data, doc, company, contractText, dateNum) {
+  if (!summary || !summary.enabled) return [];
+  if (summary.kind !== 'accommodation') return [];
+  const out = [];
+  const city = summary.hotelCity || '';
+  const people = Number(summary.people) || 0;
+  const period = summary.periodFrom && summary.periodTo
+    ? `в период с ${summary.periodFrom} по ${summary.periodTo}`
+    : '';
+  const corr = summary.corrections && summary.corrections.length
+    ? ` (с учётом корректировки по позиции ${summary.corrections.join(', ')})`
+    : '';
+  const parts = [];
+  parts.push(`размещение рабочего персонала ${company.name_short}`
+    + `${city ? ` в г. ${city}` : ''}`
+    + `${period ? ` ${period}` : ''} в количестве ${people} ${obsSummary.plural(people, 'человек', 'человека', 'человек')}${corr}`);
+  if (summary.hasLaundry) parts.push('оказание услуг прачечной (стирка) для персонала');
+  out.push('В целях обеспечения выполнения указанных работ и соблюдения производственного графика необходимо '
+    + parts.join(', а также ') + '.');
+
+  const hotel = summary.hotelName
+    ? `гостиница «${summary.hotelName}»${city ? ` (г. ${city})` : ''}`
+    : 'организация, оказывающая услуги размещения';
+  const contractNo = String((doc && doc.contract_label) || '').trim();
+  const contractDate = doc && doc.contract_date
+    ? dateNum(doc.contract_date)
+    : '';
+  const inn = String((doc && doc.counterparty_inn) || '').trim();
+  let second = `Для организации проживания и бытового обслуживания персонала привлечена ${hotel}.`;
+  if (contractNo) {
+    second += ` Основанием для размещения является договор № ${contractNo}`
+      + `${contractDate ? ` от ${contractDate}` : ''}, заключенный с ${doc.counterparty_name || 'поставщиком'}`
+      + `${inn ? ` (ИНН: ${inn})` : ''}.`;
+  } else if (inn) {
+    second += ` Поставщик — ${doc.counterparty_name || 'контрагент'} (ИНН: ${inn}).`;
+  }
+  out.push(second);
+  return out;
+}
+
+function accommodationWhy(summary) {
+  const city = (summary && summary.hotelCity) || '';
+  return 'Указанные расходы являются необходимыми и непосредственно связаны с исполнением '
+    + 'обязательств по договору субподряда, поскольку обеспечивают присутствие персонала '
+    + 'на объекте выполнения работ'
+    + (city ? `, расположенном в г. ${city}` : '') + '.';
+}
+
+function buildSummaryGenericGist(summary, company, counterparty, doc, data, moneyGross, dateNum) {
+  if (!summary || !summary.enabled) return '';
+  const action = String(summary.actionPhrase || '').trim() || 'поставки товаров и услуг по счёту';
+  const phrase = String(summary.itemsPhrase || '').trim();
+  const countTail = String(summary.countTail || '').trim();
+  const contract = String((data && data.contractLabel) || '').trim();
+  const base = `Для выполнения работ на объекте ${company.name_short} `;
+  const tail = `${countTail ? ` (${countTail})` : ''}`
+    + `${contract ? ` по договору № ${contract}` : ''}.`;
+  if (/^оказани/i.test(action)) {
+    return `${base}привлекло ${counterparty} для ${action}${tail}`;
+  }
+  return `${base}приобретает у ${counterparty} ${phrase || action}${tail}`;
+}
+
 /** Сколько страниц в готовом PDF. Встроенный счётчик, без внешних бинарей. */
 async function _pageCount(buf) {
   try {
@@ -1371,7 +1497,7 @@ function buildLetterParagraphs(data, opts = {}) {
   }
   out.push(`${basisIntro}.`.replace(/\s+/g, ' '));
 
-  if (specialCtx) out.push(specialCtx);
+  if (specialCtx && !(data.summary && data.summary.enabled)) out.push(specialCtx);
 
   // 2. Требование к допускам — ТОЛЬКО для КАРКАСА «допуск» И ТОЛЬКО ДЛЯ УСЛУГ.
   //
@@ -1396,7 +1522,17 @@ function buildLetterParagraphs(data, opts = {}) {
   // V486: это сердце письма. Раньше здесь был один универсальный абзац
   // («Чтобы обеспечить допуск персонала к работам… для оказания услуг»),
   // который не имел смысла для инструмента, питания и лицензий.
-  if (data.aiBody && data.aiBody.gist) {
+  const summary = data.summary && data.summary.enabled ? data.summary : null;
+  const summaryIntro = summary
+    ? buildSummaryIntro(summary, data, doc, company, null, dateNum)
+    : [];
+
+  if (summary) {
+    // >20 позиций: перечень не печатаем, вместо него одна обобщённая фраза
+    // или эталонные абзацы проживания/прачечной.
+    if (summaryIntro.length) out.push(...summaryIntro);
+    else out.push(buildSummaryGenericGist(summary, company, counterparty, doc, data, money(gross), dateNum));
+  } else if (data.aiBody && data.aiBody.gist) {
     out.push(data.aiBody.gist);
   } else {
     // Фолбэк без ИИ: та же логика, но по образцам Дмитрия.
@@ -1425,6 +1561,10 @@ function buildLetterParagraphs(data, opts = {}) {
   // оставляем с этим префиксом — в Word они попадут в свой блок и напечатаются
   // своим форматированием. В HTML-версии (buildHtml) перечень выводится
   // отдельной строкой через запятую, без маркеров.
+  //
+  // >20 позиций: перечень НЕ печатаем вовсе — сводка уже дана выше, а список
+  // из 80 строк в письме банку не нужен (жалоба Д. Путкова 18.12.2026).
+  if (!summary) {
   const sel = selectLetterItems(data.items, invoiceNo);
   // V488: перечень печатаем из своего блока ТОЛЬКО если ИИ не перечислил его
   // в основном абзаце — иначе позиции дублируются дважды подряд
@@ -1469,13 +1609,26 @@ function buildLetterParagraphs(data, opts = {}) {
     for (const t of sel.shown) out.push(`— ${cleanItem(t)}`);
     if (sel.rest > 0) out.push(`— ${sel.restLine}`);
   }
+  }
 
   // 5. Счёт и сумма.
   const vatLine = hasVat
     ? ` (включая НДС ${ratePct ? String(Math.round(ratePct)) + '%' : ''} — ${money(vat)} руб.)`
     : ' (без НДС)';
-  out.push(`В адрес ООО «Асгард-Сервис» выставлен счёт на оплату № ${invoiceNo}`
-    + `${invoiceDate ? ` от ${invoiceDate}` : ''} на сумму ${money(gross)} руб.${vatLine}.`);
+  if (summary && summary.kind === 'accommodation') {
+    // Эталон Исх. № АС-2026-12-07: «на услуги проживания и прачечной.
+    // Закрывающий документ — акт № 1046 от 15.12.2026 г.».
+    const subject = summary.hasLaundry
+      ? 'на услуги проживания и прачечной'
+      : 'на услуги проживания';
+    const closingText = formatClosing(summary.closing);
+    out.push(`В адрес ООО «Асгард-Сервис» выставлен счёт на оплату № ${invoiceNo}`
+      + `${invoiceDate ? ` от ${invoiceDate}` : ''} ${subject}.`
+      + `${closingText ? ` ${closingText}${/[.]$/.test(closingText) ? '' : '.'}` : ''}`);
+  } else {
+    out.push(`В адрес ООО «Асгард-Сервис» выставлен счёт на оплату № ${invoiceNo}`
+      + `${invoiceDate ? ` от ${invoiceDate}` : ''} на сумму ${money(gross)} руб.${vatLine}.`);
+  }
 
   // 6. Лимит существенности — НЕ печатаем.
   //
@@ -1486,7 +1639,10 @@ function buildLetterParagraphs(data, opts = {}) {
   // контроль остаётся, из текста уходит.
   //
   // 7. Обоснование необходимости — от ИИ, иначе фолбэк.
-  if (data.aiBody && data.aiBody.why) {
+  if (summary && summary.kind === 'accommodation') {
+    const city = summary.hotelCity || '';
+    out.push(accommodationWhy(summary));
+  } else if (data.aiBody && data.aiBody.why) {
     out.push(data.aiBody.why);
   } else {
     const aiSvc = require('./obs-letter-ai');

@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { api } from '@/api/client';
 import { BottomSheet } from '@/components/shared/BottomSheet';
+import { toast } from 'sonner';
 import {
   FileText, Download, ExternalLink, ZoomIn, ZoomOut, RotateCw,
-  AlertCircle, RefreshCw,
+  AlertCircle, RefreshCw, Printer,
 } from 'lucide-react';
+import { printFile } from '@/lib/printFile';
 
 /**
  * DocumentPreviewSheet — универсальный просмотрщик документов (PDF и изображения).
@@ -45,6 +47,7 @@ export function DocumentPreviewSheet({
   const [error, setError] = useState('');
   const [zoom, setZoom] = useState(1);
   const [rotate, setRotate] = useState(0);
+  const [printBusy, setPrintBusy] = useState(false);
   /** Последний тап для детекта двойного. */
   const lastTap = useRef(0);
   const pinchStart = useRef(null);
@@ -154,6 +157,19 @@ export function DocumentPreviewSheet({
     } catch (e) { setError(e.message || 'Не удалось скачать'); }
   };
 
+  /** Отправить оригинал на офисный принтер (Canon MF750C). */
+  const print = async () => {
+    if (!fileUrl || printBusy) return;
+    setPrintBusy(true);
+    try {
+      await printFile({ url: fileUrl, fileName, title });
+      toast.success('Отправлено на принтер');
+    } catch (e) {
+      toast.error(e?.message || 'Не удалось отправить на печать');
+    } finally {
+      setPrintBusy(false);
+    }
+  };
   return (
     <BottomSheet open={open} onClose={onClose} title={title} maxHeight="92vh">
       <div className="flex flex-col gap-3 pb-2">
@@ -177,6 +193,9 @@ export function DocumentPreviewSheet({
             <>
               <ToolBtn onClick={openExternal} label="Открыть в новой вкладке"><ExternalLink size={16} /></ToolBtn>
               <ToolBtn onClick={download} label="Скачать"><Download size={16} /></ToolBtn>
+              <ToolBtn onClick={print} disabled={printBusy} label="Распечатать">
+                {printBusy ? <RefreshCw size={16} className="animate-spin" /> : <Printer size={16} />}
+              </ToolBtn>
             </>
           )}
         </div>
@@ -255,6 +274,11 @@ export function DocumentPreviewSheet({
                   <button type="button" onClick={download} className="spring-tap"
                     style={{ padding: '10px 14px', borderRadius: 12, fontSize: 13, fontWeight: 600, background: 'var(--gold)', color: '#1a1a1a', border: 0 }}>
                     Скачать
+                  </button>
+                  <button type="button" onClick={print} disabled={printBusy} className="spring-tap"
+                    style={{ padding: '10px 14px', borderRadius: 12, fontSize: 13, fontWeight: 600, background: 'var(--bg-elevated)', border: '0.5px solid var(--border-norse)', color: 'var(--text-primary)', opacity: printBusy ? 0.6 : 1, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    {printBusy ? <RefreshCw size={14} className="animate-spin" /> : <Printer size={14} />}
+                    Распечатать
                   </button>
                 </div>
               </div>

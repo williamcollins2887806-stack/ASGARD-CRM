@@ -8,7 +8,7 @@ import { SkeletonList } from '@/components/shared/SkeletonKit';
 import { PullToRefresh } from '@/components/shared/PullToRefresh';
 import { Shield, ChevronRight, ExternalLink, Search, X } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
-import { fileDownloadUrl } from '@/lib/fileDownload';
+import { PrintButton } from '@/components/shared/PrintButton';
 
 function getPermitStatus(permit) {
   if (!permit.valid_to) return { label: 'Без срока', color: 'var(--text-tertiary)' };
@@ -147,7 +147,17 @@ function PermitDetailSheet({ permit, onClose, employees }) {
           </div>
         )}
         {fields.map((f, i) => <div key={i}><p className="text-[11px] font-semibold uppercase tracking-wider mb-0.5 c-tertiary">{f.label}</p>{f.color ? <span className="px-2.5 py-1 rounded-full text-[12px] font-semibold inline-block" style={{ background: `color-mix(in srgb, ${f.color} 15%, transparent)`, color: 'var(--text-primary)' }}>{f.value}</span> : <p className="text-[14px] c-primary">{f.value}</p>}</div>)}
-        {p.scan_file && <a href={fileDownloadUrl(p.scan_file)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 py-3 rounded-xl font-semibold text-[14px] spring-tap mt-1 c-blue bg-elevated"><ExternalLink size={16} /> Скачать скан</a>}
+        {p.scan_file && (
+          <>
+            <a href={`/uploads/${encodeURIComponent(p.scan_file)}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 py-3 rounded-xl font-semibold text-[14px] spring-tap mt-1 c-blue bg-elevated"><ExternalLink size={16} /> Скачать скан</a>
+            <PrintButton
+              url={`/uploads/${encodeURIComponent(p.scan_file)}`}
+              fileName={p.scan_original_name || String(p.scan_file).split('/').pop() || 'Допуск.pdf'}
+              title={p.permit_type || p.type_name || 'Допуск'}
+              label="Распечатать скан"
+            />
+          </>
+        )}
       </div>
     </BottomSheet>
   );

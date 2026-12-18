@@ -242,7 +242,17 @@ window.AsgardProcurementPage = (function() {
       || !!(pay.pp_number && String(pay.pp_number).trim())
       || !!pay.pp_date
       || !!(pay.pp_file_path && String(pay.pp_file_path).trim())
-      || !!pay.payment_doc_id;
+      || !!pay.payment_doc_id
+      /* V573: частичные платежи — тоже движение денег. */
+      || pay.is_partial === true
+      || Number(pay.paid_parts) > 0
+      || Number(pay.paid_parts_count) > 0
+      || pay.has_payment_parts === true
+      || Number(pay.paid_amount) > 0
+      || ['partial', 'paid'].includes(String(pay.registry_pay_status || pay.pay_status || '').toLowerCase());
+  }
+  function payIsPaused(pay) {
+    return !!(pay && (pay.is_paused || (pay.pause_reason && String(pay.pause_reason).trim())));
   }
 
   /* D-560 (найдено L3-верификатором 12.12.2026): единая точка правды о возврате.
@@ -1090,6 +1100,7 @@ window.AsgardProcurementPage = (function() {
               ${payApproverNote(pay)}
               ${payObsBanner(pay)}
               ${payReworkBanner(pay)}
+              ${payIsPaused(pay) ? `<div class="proc-pay-card__pause" title="${esc(pay.pause_reason || '')}" style="margin:8px 0 0;padding:7px 10px;border-radius:8px;background:color-mix(in srgb, var(--gold) 14%, transparent);border-left:3px solid var(--gold);font-size:12px;font-weight:700;color:var(--gold);word-break:break-word">⏸ На паузе инициатора${pay.pause_reason ? ': ' + esc(pay.pause_reason) : ''}<div style="font-weight:500;color:var(--t2);margin-top:2px">Согласовать и вернуть нельзя, пока инициатор не снимет паузу.</div></div>` : ''}
               <dl class="proc-pay-modal__meta" style="margin-top:12px">
                 <dt>Поставщик</dt><dd>${esc(pay.supplier_name||'—')}</dd>
                 <dt>Основание</dt><dd>${esc(pay.basis_text||pay.basis_type||'—')}</dd>
@@ -1111,8 +1122,8 @@ window.AsgardProcurementPage = (function() {
                 <button type="button" class="proc-pay-timing__opt ${timing==='deferred'?'proc-pay-timing__opt--on':''}" data-t="deferred"><strong>Отложенная</strong><span>Одобрено, ждёт даты</span></button>
               </div>
               <div class="proc-pay-modal__actions" style="flex-direction:row;flex-wrap:wrap">
-                <button class="btn primary" id="pi-ok">Согласовать</button>
-                <button class="btn ghost" id="pi-no">Отказать</button>
+                <button class="btn primary" id="pi-ok"${payIsPaused(pay) ? ' disabled title="Счёт на паузе инициатора"' : ''}>Согласовать</button>
+                <button class="btn ghost" id="pi-no"${payIsPaused(pay) ? ' disabled title="Счёт на паузе инициатора"' : ''}>Отказать</button>
               </div>
             </div>` : ''}
             ${(() => {
@@ -2581,11 +2592,15 @@ window.AsgardProcurementPage = (function() {
 
   /** Пользовательская подпись стадии (человеческим языком). */
   function payStageOf(it) {    const code = (it.stage && it.stage.code) || 'other';
+    // V573: пауза — флаг поверх статуса. Счёт остаётся в своей вкладке
+    // (директор/бухгалтерия), поэтому стадию берём по status.
+    let effCode = code;
+    if (code === 'paused') effCode = it.status === 'pending_payment' ? 'buh' : 'dir';
     // D-560: rework (возврат бухгалтерией) показываем тем же этапом, что и rejected.
-    const meta = PAY_STAGES.find((s) => s.key === code || (s.match || []).includes(code))
+    const meta = PAY_STAGES.find((s) => s.key === effCode || (s.match || []).includes(effCode))
       || { label: (it.stage && it.stage.label) || 'Прочее', cls: 'muted', hint: '' };
     // Ключ этапа для фильтра/плиток — общий (`rejected`), исходный код сохраняем.
-    const key = (PAY_STAGES.find((s) => (s.match || []).includes(code)) || {}).key || code;
+    const key = (PAY_STAGES.find((s) => (s.match || []).includes(effCode)) || {}).key || effCode;
     return { code: key, rawCode: code, ...meta, key };
   }
 
@@ -2848,9 +2863,24 @@ window.AsgardProcurementPage = (function() {
     /* D-560k (шестой L3-аудит 13.12.2026): у счёта с движением денег кнопка
        «Отозвать» вела в 409 — сервер такой отзыв уже запрещает. Убираем её
        из разметки, чтобы не обещать действие, которое не выполнится. */
-    const canWithdraw = it.status === 'awaiting_dir' && mine && !payHasMoney(it);
-    const withdrawBtn = canWithdraw
-      ? `<button type="button" class="proc-pay__btn proc-pay__btn--withdraw" data-withdraw="${it.id}" title="Отозвать с согласования — вернётся в черновик">Отозвать</button>`
+    /* V573: отзыв из awaiting_dir и pending_payment; пауза; возврат; подмена. */
+    const inInitQueue = (it.status === 'awaiting_dir' || it.status === 'pending_payment')
+      && mine && !payHasMoney(it);
+    const paused = !!(it.is_paused || (it.pause_reason && String(it.pause_reason).trim()));
+    const withdrawBtn = inInitQueue
+      ? `<button type="button" class="proc-pay__btn proc-pay__btn--withdraw" data-withdraw="${it.id}" title="Отозвать в черновик">Отозвать</button>`
+      : '';
+    const pauseBtn = inInitQueue
+      ? (paused
+        ? `<button type="button" class="proc-pay__btn" data-unpause="${it.id}" title="Снять паузу">Снять паузу</button>`
+        : `<button type="button" class="proc-pay__btn" data-pause="${it.id}" title="Поставить на паузу">Пауза</button>`)
+      : '';
+    const returnBtn = inInitQueue
+      ? `<button type="button" class="proc-pay__btn proc-pay__btn--danger" data-init-return="${it.id}" title="Вернуть счёт с причиной">Вернуть</button>`
+      : '';
+    // V573: подмена — только пока счёт у бухгалтерии, не на паузе, без денег/частичных платежей и с файлом.
+    const substituteBtn = (it.status === 'pending_payment' && mine && !payHasMoney(it) && !paused && it.has_file)
+      ? `<button type="button" class="proc-pay__btn" data-substitute="${it.id}" title="Подменить файл счёта">Подменить</button>`
       : '';
     // 08.12.2026: возвращённый директором/бухом счёт можно удалить (с confirm).
     const canDeleteReturned = mine && (it.status === 'rejected' || it.status === 'rework');
@@ -2868,11 +2898,14 @@ window.AsgardProcurementPage = (function() {
     const approverTag = (it.dir_approved_at && (it.dir_approved_short || it.dir_approved_name))
       ? `<span class="proc-pay-tag proc-pay-tag--ok" title="${esc(`Согласовал: ${it.dir_approved_name || it.dir_approved_short}${it.dir_approved_at ? ' · ' + dtFull(it.dir_approved_at) : ''}`)}">✓ ${esc(it.dir_approved_short || it.dir_approved_name)}</span>`
       : '';
+    const pauseBanner = paused
+      ? `<div class="proc-pay-card__pause" title="${esc(it.pause_reason || '')}" style="margin:6px 0 0;padding:6px 9px;border-radius:8px;background:color-mix(in srgb, var(--gold) 14%, transparent);border-left:3px solid var(--gold);font-size:11.5px;font-weight:700;color:var(--gold);word-break:break-word">⏸ На паузе${it.pause_reason ? ': ' + esc(String(it.pause_reason).slice(0, 80)) : ''}</div>`
+      : '';
     return `<article class="proc-pay-card proc-pay-card--${st.cls}" data-pay="${it.id}" tabindex="0" role="button" aria-label="Счёт ${esc(num)} на ${money(it.amount)}">
       <div class="proc-pay-card__bar"></div>
       <div class="proc-pay-card__top">
         <div class="proc-pay-card__sum">${money2(it.amount)}</div>
-        <span class="proc-pay__st proc-pay__st--${st.cls}">${esc(st.label)}</span>
+        <span class="proc-pay__st proc-pay__st--${st.cls}">${esc(paused ? 'На паузе' : st.label)}</span>
       </div>
       <div class="proc-pay-card__sup" title="${esc(it.supplier_name || '')}">${esc(it.supplier_name || 'Контрагент не распознан')}</div>
       <div class="proc-pay-card__meta">
@@ -2881,6 +2914,7 @@ window.AsgardProcurementPage = (function() {
         ${work}
       </div>
       ${approverTag ? `<div class="proc-pay-card__approver">${approverTag}</div>` : ''}
+      ${pauseBanner}
       ${obsBanner}
       ${reworkBanner}
       ${payReturnedChip(it)}
@@ -2891,7 +2925,10 @@ window.AsgardProcurementPage = (function() {
         ${due ? `<span class="proc-pay__due">${due}</span>` : ''}
         <span class="proc-pay__grow"></span>
         ${it.lines_count ? `<span class="proc-pay-card__lines" title="Позиции в номенклатуре">${it.lines_count} поз.</span>` : ''}
+        ${pauseBtn}
         ${withdrawBtn}
+        ${returnBtn}
+        ${substituteBtn}
         ${deleteBtn}
         ${attachBtn}
         ${obsFileBtns}
@@ -2998,9 +3035,13 @@ window.AsgardProcurementPage = (function() {
       const id = b.getAttribute('data-withdraw');
       const row = (_payRows || []).find((x) => String(x.id) === String(id)) || {};
       const name = row.supplier_name || ('Счёт #' + id);
+      const fromBuh = String(row.status) === 'pending_payment';
       const ok = window.confirm(
-        'Отозвать счёт с согласования?\n\n' + name + ' · ' + money2(row.amount) + ' ₽\n\n' +
-        'Счёт вернётся в черновик, из очереди директора исчезнет. Потом его можно поправить и подать заново.');
+        (fromBuh
+          ? 'Отозвать счёт в черновик?\n\n' + name + ' · ' + money2(row.amount) + ' ₽\n\n'
+            + 'Счёт уйдёт из очереди бухгалтерии; после правок отправьте директору заново.'
+          : 'Отозвать счёт с согласования?\n\n' + name + ' · ' + money2(row.amount) + ' ₽\n\n'
+            + 'Счёт вернётся в черновик, из очереди директора исчезнет. Потом его можно поправить и подать заново.'));
       if (!ok) return;
       b.disabled = true;
       try {
@@ -3012,6 +3053,157 @@ window.AsgardProcurementPage = (function() {
         b.disabled = false;
         toast('Не удалось', (err && err.message) || 'Не удалось отозвать счёт', 'err');
       }
+    }));
+    /* V573: пауза / снятие / возврат / подмена. */
+    const askInitReason = (title, placeholder) => new Promise((resolve) => {
+      const overlay = showModal({
+        title,
+        html: `<div style="display:flex;flex-direction:column;gap:12px">
+          <label class="help" style="font-size:12.5px">Причина обязательна</label>
+          <textarea class="input" id="pi_init_reason" rows="3" placeholder="${esc(placeholder || '')}"></textarea>
+          <div style="display:flex;justify-content:flex-end;gap:8px">
+            <button class="btn ghost" id="pi_init_cancel">Отмена</button>
+            <button class="btn primary" id="pi_init_ok">Сохранить</button>
+          </div></div>`,
+      });
+      const done = (v) => { try { (UI.hideModal || window.AsgardUI?.hideModal)?.(); } catch (_) {} resolve(v); };
+      overlay.querySelector('#pi_init_cancel').onclick = () => done(null);
+      overlay.querySelector('#pi_init_ok').onclick = () => {
+        const v = (overlay.querySelector('#pi_init_reason').value || '').trim();
+        if (!v) { toast('Нужна причина', 'Без причины действие запрещено', 'err'); return; }
+        done(v);
+      };
+    });
+    body.querySelectorAll('[data-pause]').forEach((b) => b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = b.getAttribute('data-pause');
+      const reason = await askInitReason('Поставить на паузу', 'Почему останавливаем согласование/оплату');
+      if (reason == null) return;
+      b.disabled = true;
+      try {
+        const r = await apiFetch('/api/payment-invoices/' + id + '/pause', {
+          method: 'POST', body: JSON.stringify({ reason }),
+        });
+        if (r === null) throw new Error('не удалось');
+        toast('На паузе', 'Директор и бухгалтерия увидят причину');
+        loadMyPayments();
+      } catch (err) {
+        b.disabled = false;
+        toast('Не удалось', (err && err.message) || 'Ошибка', 'err');
+      }
+    }));
+    body.querySelectorAll('[data-unpause]').forEach((b) => b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = b.getAttribute('data-unpause');
+      const row = (_payRows || []).find((x) => String(x.id) === String(id)) || {};
+      const bodyPayload = {};
+      const due = row.due_date ? String(row.due_date).slice(0, 10) : null;
+      const today = new Date().toISOString().slice(0, 10);
+      if (due && due < today) {
+        // V573: срок оплаты прошёл — новый срок спрашиваем модалкой, а не window.prompt.
+        const nd = await new Promise((resolve) => {
+          const overlay = showModal({
+            title: 'Новый срок оплаты',
+            html: `<div style="display:flex;flex-direction:column;gap:12px">
+              <label class="help" style="font-size:12.5px">Срок оплаты прошёл (${esc(due)}). Укажите новый срок</label>
+              <input class="input" id="pi_new_due" type="date" value="${esc(today)}">
+              <div style="display:flex;justify-content:flex-end;gap:8px">
+                <button class="btn ghost" id="pi_due_cancel">Отмена</button>
+                <button class="btn primary" id="pi_due_ok">Снять паузу</button>
+              </div></div>`,
+          });
+          const done = (v) => { try { (UI.hideModal || window.AsgardUI?.hideModal)?.(); } catch (_) {} resolve(v); };
+          overlay.querySelector('#pi_due_cancel').onclick = () => done(null);
+          overlay.querySelector('#pi_due_ok').onclick = () => {
+            const v = (overlay.querySelector('#pi_new_due').value || '').trim();
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { toast('Срок', 'Укажите дату в формате ГГГГ-ММ-ДД', 'err'); return; }
+            done(v);
+          };
+        });
+        if (!nd) return;
+        bodyPayload.due_date = nd;
+      }
+      b.disabled = true;
+      try {
+        const r = await apiFetch('/api/payment-invoices/' + id + '/unpause', {
+          method: 'POST', body: JSON.stringify(bodyPayload),
+        });
+        if (r === null) throw new Error('не удалось');
+        toast('Пауза снята', 'Счёт снова в очереди');
+        loadMyPayments();
+      } catch (err) {
+        b.disabled = false;
+        toast('Не удалось', (err && err.message) || 'Ошибка', 'err');
+      }
+    }));
+    body.querySelectorAll('[data-init-return]').forEach((b) => b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = b.getAttribute('data-init-return');
+      const reason = await askInitReason('Вернуть счёт', 'Почему убираете счёт из цепочки');
+      if (reason == null) return;
+      b.disabled = true;
+      try {
+        const r = await apiFetch('/api/payment-invoices/' + id + '/initiator-return', {
+          method: 'POST', body: JSON.stringify({ reason }),
+        });
+        if (r === null) throw new Error('не удалось');
+        toast('Возвращён', 'Счёт ушёл в «Возвращённые»');
+        loadMyPayments();
+      } catch (err) {
+        b.disabled = false;
+        toast('Не удалось', (err && err.message) || 'Ошибка', 'err');
+      }
+    }));
+    body.querySelectorAll('[data-substitute]').forEach((b) => b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = b.getAttribute('data-substitute');
+      if (window.AsgardPaymentBatch && typeof window.AsgardPaymentBatch.openSubstitute === 'function') {
+        window.AsgardPaymentBatch.openSubstitute(id, () => loadMyPayments());
+        return;
+      }
+      // Фолбэк: загрузка файла + вызов substitute без мастера.
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx';
+      inp.onchange = async () => {
+        const file = inp.files && inp.files[0];
+        if (!file) return;
+        b.disabled = true;
+        try {
+          const fd = new FormData();
+          fd.append('file', file);
+          const up = await fetch('/api/payment-invoices/upload', {
+            method: 'POST', headers: { Authorization: hdr().Authorization }, body: fd,
+          });
+          const uj = await up.json().catch(() => ({}));
+          if (!up.ok) throw new Error(uj.error || 'upload failed');
+          let res = await apiFetch('/api/payment-invoices/' + id + '/substitute', {
+            method: 'POST',
+            body: JSON.stringify({ file_path: uj.file_path, file_name: uj.file_name || file.name }),
+          });
+          if (res && res.needs_confirm) {
+            const ok = window.confirm((res.message || 'Нужна новая цепочка') + '\n\nПродолжить?');
+            if (!ok) { b.disabled = false; return; }
+            res = await apiFetch('/api/payment-invoices/' + id + '/substitute', {
+              method: 'POST',
+              body: JSON.stringify({
+                file_path: uj.file_path, file_name: uj.file_name || file.name,
+                confirm_new_chain: true,
+              }),
+            });
+          }
+          if (!res) throw new Error('не удалось');
+          toast(res.mode === 'new_chain' ? 'Новая цепочка' : 'Подменён',
+            res.mode === 'new_chain'
+              ? 'Новый счёт ушёл директору, старый помечен «Заменён»'
+              : 'Счёт обновлён без повторного согласования');
+          loadMyPayments();
+        } catch (err) {
+          b.disabled = false;
+          toast('Не удалось', (err && err.message) || 'Ошибка подмены', 'err');
+        }
+      };
+      inp.click();
     }));
     /* 08.12.2026: удаление возвращённого счёта — только после confirm. */
     body.querySelectorAll('[data-del-pay]').forEach((b) => b.addEventListener('click', async (e) => {

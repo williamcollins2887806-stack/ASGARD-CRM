@@ -9,6 +9,8 @@ import { PullToRefresh } from '@/components/shared/PullToRefresh';
 import {
   GraduationCap, ChevronRight, Upload, CheckCircle, Clock, AlertTriangle, ShieldAlert,
 } from 'lucide-react';
+import { PrintButton } from '@/components/shared/PrintButton';
+import { fileDownloadUrl } from '@/lib/fileDownload';
 
 const STATUS_CONFIG = {
   pending:     { label: 'Ожидает',    color: 'var(--warn-t)', icon: Clock },
@@ -184,8 +186,16 @@ export default function TrainingBoard() {
             {detail.certificate_file && (
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider mb-0.5 c-tertiary">Сертификат</p>
-                <a href={detail.certificate_file} target="_blank" rel="noopener noreferrer"
+                <a href={fileDownloadUrl(`/api/training/download/${detail.id}`)} target="_blank" rel="noopener noreferrer"
                   className="text-[14px] c-blue">📄 {detail.certificate_original_name || 'Скачать'}</a>
+                <PrintButton
+                  variant="icon"
+                  label="Распечатать сертификат"
+                  url={`/api/training/download/${detail.id}`}
+                  fileName={detail.certificate_original_name || 'Сертификат.pdf'}
+                  title={detail.certificate_original_name || 'Сертификат'}
+                  style={{ marginLeft: 6, width: 32, height: 32, color: 'var(--blue)' }}
+                />
               </div>
             )}
 
