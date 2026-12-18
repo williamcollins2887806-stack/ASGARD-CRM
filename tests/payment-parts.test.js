@@ -98,5 +98,35 @@ function eq(label, got, want) {
   eq('копейки 2469.12', stages.map((s) => s.amount), [1234.56, 1234.56]);
 }
 
+// 13. V576 follow-up (верификатор 18.12.2026): недоплата части.
+// Часть 10000 оплачена на 3000 → НЕ оплачена, остаток части 7000, next_part = №1.
+{
+  const plan = p.paymentPlan(
+    { amount: 20000, payment_kind: 'partial', payment_schedule: [{ pct: 50, amount: 10000 }, { pct: 50, amount: 10000 }] },
+    [{ part_no: 0, amount: 3000 }]);
+  eq('недоплата: часть 0 не оплачена', plan.parts[0].is_paid, false);
+  eq('недоплата: остаток части 0', plan.parts[0].remain, 7000);
+  eq('недоплата: общий остаток', plan.remain, 17000);
+  eq('недоплата: следующая часть №', plan.next_part && plan.next_part.no, 0);
+  eq('недоплата: is_partial=true', plan.is_partial, true);
+}
+
+// 14. Доплата части: 3000 + 7000 = 10000 → часть 0 оплачена, next_part = №1
+{
+  const plan = p.paymentPlan(
+    { amount: 20000, payment_kind: 'partial', payment_schedule: [{ pct: 50, amount: 10000 }, { pct: 50, amount: 10000 }] },
+    [{ part_no: 0, amount: 10000 }]);
+  eq('доплата: часть 0 оплачена', plan.parts[0].is_paid, true);
+  eq('доплата: следующая часть №', plan.next_part && plan.next_part.no, 1);
+}
+
+// 15. Допуск копейки: 9999.99 из 10000 — часть считается оплаченной
+{
+  const plan = p.paymentPlan(
+    { amount: 20000, payment_kind: 'partial', payment_schedule: [{ pct: 50, amount: 10000 }, { pct: 50, amount: 10000 }] },
+    [{ part_no: 0, amount: 9999.99 }]);
+  eq('копейка допуска: часть 0 оплачена', plan.parts[0].is_paid, true);
+}
+
 console.log(fail ? `\nИТОГ: ${fail} FAIL` : '\nИТОГ: все проверки PASS');
 process.exit(fail ? 1 : 0);

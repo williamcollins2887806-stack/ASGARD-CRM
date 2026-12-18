@@ -182,12 +182,20 @@ window.AsgardPaymentBatch = (function () {
     if (!oldPay || !f) return false;
     const osid = oldPay.supplier_id != null ? Number(oldPay.supplier_id) : null;
     const nsid = f.supplier_id != null && f.supplier_id !== '' ? Number(f.supplier_id) : null;
-    if (osid && nsid) return osid === nsid;
     const oinn = String(oldPay.counterparty_inn || oldPay.inn || '').replace(/\D/g, '');
     const ninn = String(f.inn || f.counterparty_inn || '').replace(/\D/g, '');
-    if (oinn.length >= 10 && ninn.length >= 10) return oinn === ninn;
     const a = normCp(oldPay.supplier_name);
     const b = normCp(f.supplier_name || f.counterparty_name);
+    // V576: конфликт ИНН сильнее совпадения supplier_id (мобилка копирует старый sid).
+    if (oinn.length >= 10 && ninn.length >= 10) {
+      if (oinn !== ninn) return false;
+      return true;
+    }
+    if (osid && nsid) {
+      if (osid !== nsid) return false;
+      if (a && b && a !== b) return false;
+      return true;
+    }
     return !!(a && b && a === b);
   }
   /** V573: вердикт по подмене: in_place (та же строка) / new_chain (новая заявка). */

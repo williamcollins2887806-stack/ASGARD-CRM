@@ -376,7 +376,10 @@ export function InvoiceUploadSheet({ onClose, onDone, draftId = null, substitute
         fields: {
           supplier_name: keep(f.supplier_name, oldF?.supplier_name),
           supplier_inn: keep(f.inn, oldF?.supplier_inn),
-          supplier_id: oldF?.supplier_id || null,
+          /* V576 (верификатор 18.12.2026): распознанный поставщик нового файла
+             важнее старого supplier_id — иначе другой контрагент всегда получал
+             старый id и вердикт подмены ложно становился in_place. */
+          supplier_id: keep(f.supplier_id, oldF?.supplier_id),
           invoice_number: keep(f.invoice_number, oldF?.invoice_number),
           invoice_date: keep(f.invoice_date, oldF?.invoice_date),
           amount: keep(f.amount, oldF?.amount),
@@ -582,9 +585,17 @@ export function InvoiceUploadSheet({ onClose, onDone, draftId = null, substitute
     const oldInn = digits(oldInvoice.counterparty_inn);
     const newInn = digits(f.supplier_inn || f.counterparty_inn);
     let sameCp;
-    if (oldSid && newSid) sameCp = oldSid === newSid;
-    else if (oldInn.length >= 10 && newInn.length >= 10) sameCp = oldInn === newInn;
-    else sameCp = norm(oldInvoice.supplier_name) === norm(f.supplier_name);
+    // V576 (верификатор 18.12.2026): ИНН приоритетнее supplier_id; конфликт
+    // ИНН = другой контрагент, даже если id совпал.
+    if (oldInn.length >= 10 && newInn.length >= 10) {
+      sameCp = oldInn === newInn;
+    } else if (oldSid && newSid) {
+      sameCp = oldSid === newSid
+        && !(norm(oldInvoice.supplier_name) && norm(f.supplier_name)
+          && norm(oldInvoice.supplier_name) !== norm(f.supplier_name));
+    } else {
+      sameCp = norm(oldInvoice.supplier_name) === norm(f.supplier_name);
+    }
     const oldA = Number(oldInvoice.amount) || 0;
     const newA = num(f.amount);
     const within = oldA > 0 && newA > 0 && newA <= oldA * 1.15 + 0.01;

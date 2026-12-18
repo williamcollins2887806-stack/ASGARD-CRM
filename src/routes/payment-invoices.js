@@ -97,12 +97,19 @@ function normSupplierName(name) {
 function sameCounterparty(oldPay, newFields) {
   const oldSid = oldPay.supplier_id != null ? Number(oldPay.supplier_id) : null;
   const newSid = newFields.supplier_id != null && newFields.supplier_id !== '' ? Number(newFields.supplier_id) : null;
-  if (oldSid && newSid) return oldSid === newSid;
   const oldInn = String(oldPay.counterparty_inn || '').replace(/\D/g, '');
   const newInn = String(newFields.counterparty_inn || newFields.inn || '').replace(/\D/g, '');
-  if (oldInn.length >= 10 && newInn.length >= 10) return oldInn === newInn;
   const a = normSupplierName(oldPay.supplier_name);
   const b = normSupplierName(newFields.supplier_name || newFields.counterparty_name);
+  if (oldInn.length >= 10 && newInn.length >= 10) {
+    if (oldInn !== newInn) return false;
+    return true;
+  }
+  if (oldSid && newSid) {
+    if (oldSid !== newSid) return false;
+    if (a && b && a !== b) return false;
+    return true;
+  }
   return !!(a && b && a === b);
 }
 
@@ -4784,15 +4791,17 @@ async function routes(fastify) {
           part_no: partNo,
         });
       }
-      // Сумма части — из графика. Разрешаем меньше (частичная оплата части),
-      // но не больше: переплата по одной части ломает остаток.
-      const want = req.body && req.body.amount != null ? Number(req.body.amount) : stage.amount;
+      // V576 follow-up: недоплаченную часть можно ДОПЛАТИТЬ. База — остаток
+      // по части (сумма части минус уже внесённое), а не вся сумма этапа.
+      const remainPartKop = Math.max(Math.round(stage.amount * 100) - Math.round((Number(stage.paid) || 0) * 100), 0);
+      const stageRemain = remainPartKop / 100;
+      const want = req.body && req.body.amount != null ? Number(req.body.amount) : stageRemain;
       if (!(want > 0)) {
         return reply.code(400).send({ error: 'У части не указана сумма', code: 'part_amount_invalid' });
       }
-      if (want > stage.amount + 0.01) {
+      if (want > stageRemain + 0.01) {
         return reply.code(400).send({
-          error: `Сумма платежа (${want}) больше суммы части № ${partNo + 1} (${stage.amount})`,
+          error: `Сумма платежа (${want}) больше остатка части № ${partNo + 1} (${stageRemain})`,
           code: 'part_amount_exceeds',
         });
       }
@@ -4807,10 +4816,17 @@ async function routes(fastify) {
         actorId: req.user.id, method: 'bank_transfer',
       });
       if (!rec.ok) {
-        return reply.code(rec.reason === 'part_already_paid' ? 409 : 500).send({
+        const statusFor = rec.reason === 'part_already_paid' ? 409
+          : (rec.reason === 'part_amount_exceeds' || rec.reason === 'amount_invalid' || rec.reason === 'part_not_found') ? 400
+            : 500;
+        return reply.code(statusFor).send({
           error: rec.reason === 'part_already_paid'
             ? `Часть № ${partNo + 1} уже оплачена — второй платёж по ней запрещён`
-            : 'Не удалось записать платёж по части счёта',
+            : rec.reason === 'part_amount_exceeds'
+              ? 'Сумма платежа больше остатка части счёта'
+              : rec.reason === 'amount_invalid'
+                ? 'Сумма платежа должна быть больше нуля'
+                : 'Не удалось записать платёж по части счёта',
           code: rec.reason,
           detail: rec.error || null,
         });

@@ -70,12 +70,23 @@ function normSupplierName(name) {
 function sameCounterparty(oldPay, newFields) {
   const oldSid = oldPay.supplier_id != null ? Number(oldPay.supplier_id) : null;
   const newSid = newFields.supplier_id != null && newFields.supplier_id !== '' ? Number(newFields.supplier_id) : null;
-  if (oldSid && newSid) return oldSid === newSid;
   const oldInn = String(oldPay.counterparty_inn || '').replace(/\D/g, '');
   const newInn = String(newFields.counterparty_inn || newFields.inn || '').replace(/\D/g, '');
-  if (oldInn.length >= 10 && newInn.length >= 10) return oldInn === newInn;
   const a = normSupplierName(oldPay.supplier_name);
   const b = normSupplierName(newFields.supplier_name || newFields.counterparty_name);
+  /* V576 (верификатор 18.12.2026): конфликт ИНН — сильнее совпадения
+     supplier_id. Мобилка копирует старый supplier_id, и раньше любой другой
+     контрагент с тем же sid уходил в in_place. */
+  if (oldInn.length >= 10 && newInn.length >= 10) {
+    if (oldInn !== newInn) return false;
+    return true;
+  }
+  if (oldSid && newSid) {
+    if (oldSid !== newSid) return false;
+    // sid совпал, ИНН нет — расхождение имени считаем конфликтом.
+    if (a && b && a !== b) return false;
+    return true;
+  }
   return !!(a && b && a === b);
 }
 
@@ -433,14 +444,16 @@ async function substituteInvoice(db, {
   const within = amountWithin15(pay.amount, merged.amount);
   const mode = (sameCp && within) ? 'in_place' : 'new_chain';
 
-  /* V576: график частей при подмене in_place. Если сумма счёта поменялась,
+  /* V576: график частей при подмене. Если сумма счёта поменялась,
      старый график перестаёт сходиться с итогом (checkParts вернёт
      parts_sum_mismatch на оплате). Пересобираем части пропорционально,
      сохраняя проценты и сроки; последняя часть забирает остаток до копейки.
      Если пересобрать не удалось (нестандартный график) — подмена суммы
-     запрещена: иначе счёт с дырявым графиком уйдёт бухгалтерии. */
+     запрещена: иначе счёт с дырявым графиком уйдёт бухгалтерии.
+     V576 follow-up (верификатор 18.12.2026): график нужен и для new_chain —
+     раньше новый счёт получал payment_schedule=[] и ломался на submit. */
   let nextSchedule = null;
-  if (mode === 'in_place' && String(pay.payment_kind || '') === 'partial') {
+  if (String(pay.payment_kind || '') === 'partial') {
     const partsSvc = require('./payment-parts');
     const oldStages = partsSvc.parseSchedule(pay.payment_schedule);
     const oldTotal = Number(pay.amount) || 0;
@@ -647,6 +660,13 @@ async function substituteInvoice(db, {
     : (pay.line_items_json
       ? (typeof pay.line_items_json === 'string' ? pay.line_items_json : JSON.stringify(pay.line_items_json))
       : '[]');
+  /* V576 follow-up: переносим график частей в новую заявку. Если сумма
+     изменилась — уже пересобранный nextSchedule; иначе старый график. */
+  const scheduleForNew = nextSchedule
+    ? JSON.stringify(nextSchedule)
+    : (pay.payment_schedule
+      ? (typeof pay.payment_schedule === 'string' ? pay.payment_schedule : JSON.stringify(pay.payment_schedule))
+      : null);
   /* V576: new_chain — одной транзакцией. Раньше INSERT новой заявки и
      архивация старой шли отдельно, а письмо директору уходило ДО архивации:
      при откате новой строки ссылка в письме вела на удалённую заявку. */
@@ -661,28 +681,28 @@ async function substituteInvoice(db, {
          supplier_name, supplier_id, amount, amount_net, vat_amount, vat_rate,
          due_date, file_path, file_name, invoice_number, invoice_date,
          counterparty_inn, line_items_json, contract_basis_number,
-         work_id, work_hint, spend_kind, dept_code, payment_kind,
-         comment_text, initiator_note, receive_channel,
-         basis_type, basis_text, contract_id, contract_missing,
-         pay_timing, requires_payment, created_by,
-         purpose_customer, purpose_asgard, purpose_consumables,
-         counterparty_email, counterparty_phone, initiator_obs_wanted,
-         approval_deadline, is_urgent, initiator_intent,
-         replaces_invoice_id
-       ) VALUES(
-         'awaiting_dir', NOW(), NULL, NULL,
-         $1, $2, $3, $4, $5, $6,
-         $7, $8, $9, $10, $11,
-         $12, $13::jsonb, $14,
-         $15, $16, $17, $18, $19,
-         $20, $21, $22,
-         $23, $24, $25, $26,
-         $27, true, $28,
-         $29, $30, $31,
-         $32, $33, $34,
-         $35, $36, $37,
-         $38
-       ) RETURNING *`,
+       work_id, work_hint, spend_kind, dept_code, payment_kind,
+       comment_text, initiator_note, receive_channel,
+       basis_type, basis_text, contract_id, contract_missing,
+       pay_timing, requires_payment, created_by,
+       purpose_customer, purpose_asgard, purpose_consumables,
+       counterparty_email, counterparty_phone, initiator_obs_wanted,
+       approval_deadline, is_urgent, initiator_intent,
+       replaces_invoice_id, payment_schedule
+     ) VALUES(
+       'awaiting_dir', NOW(), NULL, NULL,
+       $1, $2, $3, $4, $5, $6,
+       $7, $8, $9, $10, $11,
+       $12, $13::jsonb, $14,
+       $15, $16, $17, $18, $19,
+       $20, $21, $22,
+       $23, $24, $25, $26,
+       $27, true, $28,
+       $29, $30, $31,
+       $32, $33, $34,
+       $35, $36, $37,
+       $38, COALESCE($39::jsonb, '[]'::jsonb)
+     ) RETURNING *`,
       [
         merged.supplier_name || pay.supplier_name,
         merged.supplier_id || pay.supplier_id || null,
@@ -722,6 +742,7 @@ async function substituteInvoice(db, {
         merged.is_urgent === true || pay.is_urgent === true,
         (merged.is_urgent === true || pay.is_urgent === true) ? 'urgent' : (pay.initiator_intent || null),
         pay.id,
+        scheduleForNew,
       ]
     );
     neu = ins.rows[0];

@@ -196,11 +196,17 @@ function paymentPlan(pay, payments) {
 
   const parts = stages.map((s) => {
     const fromJournal = paidByPart.get(s.no);
-    const paid = fromJournal != null ? fromJournal : (s.paid_at ? s.amount : 0);
+    const paid = fromJournal != null ? fromJournal : (s.paid_at ? (Number(s.paid_amount) || s.amount) : 0);
+    /* V576 follow-up (верификатор 18.12.2026): часть считается оплаченной
+       только когда покрыта ПОЛНОСТЬЮ (допуск 1 копейка). Иначе недоплата
+       запирала счёт: обе части помечались оплаченными, а остаток оставался. */
+    const paidK = toKop(paid);
+    const amountK = toKop(s.amount);
     return {
       ...s,
       paid,
-      is_paid: paid > 0,
+      remain: fromKop(Math.max(amountK - paidK, 0)),
+      is_paid: paidK >= amountK - 1,
       payment: journal.find((p) => Number(p.part_no) === s.no) || null,
     };
   });
@@ -242,12 +248,21 @@ async function recordPartPayment(db, { pay, partNo, amount, ppNumber, ppDate, pp
   const idx = Number(partNo);
   if (!Number.isFinite(idx)) return { ok: false, reason: 'part_no_invalid' };
 
-  const plan = paymentPlan(pay, []);
+  /* V576 follow-up: учитываем УЖЕ внесённые платежи. Раньше журнал был пустым,
+     и недоплаченную часть нельзя было доплатить: второй платёж отбивался
+     ON CONFLICT, а остаток запирал счёт. Теперь доплата суммируется в ту же
+     строку журнала, пока часть не покрыта полностью. */
+  let journal = [];
+  try { journal = await listPartPayments(db, pay.id); } catch (_) { journal = []; }
+  const plan = paymentPlan(pay, journal);
   const stage = plan.parts.find((p) => p.no === idx);
   if (!stage) return { ok: false, reason: 'part_not_found' };
 
-  const sum = Number(amount) || stage.amount;
+  const remainKop = toKop(stage.amount) - toKop(stage.paid);
+  if (remainKop <= 1) return { ok: false, reason: 'part_already_paid' };
+  const sum = amount != null && amount !== '' ? Number(amount) : fromKop(remainKop);
   if (!(sum > 0)) return { ok: false, reason: 'amount_invalid' };
+  if (toKop(sum) > remainKop + 1) return { ok: false, reason: 'part_amount_exceeds' };
 
   try {
     const { rows } = await db.query(
@@ -255,23 +270,31 @@ async function recordPartPayment(db, { pay, partNo, amount, ppNumber, ppDate, pp
          (payment_invoice_id, part_no, amount, pp_number, pp_date, pp_file_path,
           pp_file_name, payment_doc_id, payment_method, comment, paid_by)
        VALUES ($1,$2,$3,$4,$5::date,$6,$7,$8,$9,$10,$11)
-       ON CONFLICT (payment_invoice_id, part_no) DO NOTHING
+       ON CONFLICT (payment_invoice_id, part_no) DO UPDATE SET
+         amount = payment_invoice_payments.amount + EXCLUDED.amount,
+         pp_number = COALESCE(EXCLUDED.pp_number, payment_invoice_payments.pp_number),
+         pp_date = COALESCE(EXCLUDED.pp_date, payment_invoice_payments.pp_date),
+         pp_file_path = COALESCE(EXCLUDED.pp_file_path, payment_invoice_payments.pp_file_path),
+         pp_file_name = COALESCE(EXCLUDED.pp_file_name, payment_invoice_payments.pp_file_name),
+         payment_doc_id = COALESCE(EXCLUDED.payment_doc_id, payment_invoice_payments.payment_doc_id),
+         comment = COALESCE(EXCLUDED.comment, payment_invoice_payments.comment),
+         paid_by = COALESCE(EXCLUDED.paid_by, payment_invoice_payments.paid_by),
+         paid_at = NOW()
        RETURNING *`,
       [pay.id, idx, sum, ppNumber || null, ppDate || null, ppFilePath || null,
         ppFileName || null, paymentDocId || null, method || 'bank_transfer',
         comment || null, actorId || null]);
 
     if (!rows[0]) {
-      // Этап уже оплачен — это не «успех». Второй платёж по той же части
-      // запрещён на уровне схемы; наверх отдаём причину, роут вернёт 409.
       return { ok: false, reason: 'part_already_paid' };
     }
 
     /* Помечаем этап в графике. `paid_at` нужен светофору (nextScheduleDue его
        пропускает) и ОБС-письму (берёт первый НЕоплаченный этап). */
     const stages = resolveAmounts(parseSchedule(pay.payment_schedule), Number(pay.amount) || 0);
+    const newPaid = fromKop(toKop(stage.paid) + toKop(sum));
     const patched = stages.map((s) => (s.no === idx
-      ? { ...s, paid_at: new Date().toISOString(), paid_amount: sum }
+      ? { ...s, paid_at: new Date().toISOString(), paid_amount: newPaid }
       : s));
     await db.query(
       `UPDATE payment_invoices SET payment_schedule=$2::jsonb, updated_at=NOW() WHERE id=$1`,

@@ -179,9 +179,9 @@ const uploadFile = async (user, file, name) => {
       { counterparty_inn: '7701234567', supplier_name: 'ООО Ромашка' },
       { counterparty_inn: '7707654321', supplier_name: 'ООО Ромашка' }),
     'inn conflict');
-  // рантайм: подмена с другим supplier_id при том же имени уходит в new_chain
+  // рантайм: подмена с другим supplier_id при том же имени (и без ИНН) уходит в new_chain
   const invC = await mkInvoice({
-    supplier_name: `ООО КОНФЛИКТ ${stamp}`, amount: 10000, counterparty_inn: '7701234567',
+    supplier_name: `ООО КОНФЛИКТ ${stamp}`, amount: 10000, counterparty_inn: '',
   });
   await db.query(`UPDATE payment_invoices SET supplier_id=10, status='pending_payment', payment_status='pending_payment', submitted_at=NOW() WHERE id=$1`, [invC.id]);
   const upC = await uploadFile(pm, pdf2, 'substitute-cp-conflict.pdf');
@@ -189,7 +189,7 @@ const uploadFile = async (user, file, name) => {
     file_path: upC.body.file_path, file_name: 'substitute-cp-conflict.pdf',
     fields: {
       supplier_name: `ООО КОНФЛИКТ ${stamp}`, supplier_id: 11,
-      counterparty_inn: '7701234567', amount: 10000,
+      counterparty_inn: '', amount: 10000,
     },
   });
   ok('подмена с другим supplier_id → needs_confirm new_chain (different_counterparty)',
@@ -231,6 +231,101 @@ const uploadFile = async (user, file, name) => {
   } catch (e) {
     ok('reminder-cron не шлёт doc_pay_soon/overdue по счёту на паузе', false, e.message);
   }
+
+  // ── 6. Конфликт ИНН при совпавшем supplier_id → new_chain ──
+  console.log('\n=== 6. sameCounterparty: тот же supplier_id, ДРУГОЙ ИНН → new_chain ===');
+  const anySup = (await db.query(`SELECT id FROM suppliers WHERE deleted_at IS NULL ORDER BY id LIMIT 1`)).rows[0]?.id || null;
+  ok('одинаковый supplier_id + разный ИНН → false',
+    !svc.sameCounterparty(
+      { supplier_id: anySup, counterparty_inn: '7701111111', supplier_name: 'ООО ВЕРИФ' },
+      { supplier_id: anySup, counterparty_inn: '7702222222', supplier_name: 'ООО ВЕРИФ' }),
+    'sid same + inn conflict');
+  const invI = await mkInvoice({
+    supplier_name: `ООО ИНН-КОНФЛИКТ ${stamp}`, amount: 10000, counterparty_inn: '7701111111',
+  });
+  if (anySup) await db.query(`UPDATE payment_invoices SET supplier_id=$2, status='pending_payment', payment_status='pending_payment', submitted_at=NOW() WHERE id=$1`, [invI.id, anySup]);
+  else await db.query(`UPDATE payment_invoices SET status='pending_payment', payment_status='pending_payment', submitted_at=NOW() WHERE id=$1`, [invI.id]);
+  const upI = await uploadFile(pm, pdf2, 'substitute-inn-conflict.pdf');
+  r = await call(pm, 'POST', `/payment-invoices/${invI.id}/substitute`, {
+    file_path: upI.body.file_path, file_name: 'substitute-inn-conflict.pdf',
+    fields: {
+      supplier_name: `ООО ИНН-КОНФЛИКТ ${stamp}`, supplier_id: anySup,
+      counterparty_inn: '7702222222', amount: 10500,
+    },
+  });
+  p = await getPay(invI.id);
+  ok('подмена с тем же supplier_id, но другим ИНН → new_chain (different_counterparty), не in_place',
+    r.st === 200 && r.d.needs_confirm === true && r.d.mode === 'new_chain'
+    && r.d.reason === 'different_counterparty' && Number(p.amount) === 10000,
+    `st=${r.st} mode=${r.d.mode} reason=${r.d.reason} amount=${p.amount}`);
+
+  // ── 7. new_chain сохраняет график частей ──
+  console.log('\n=== 7. ПОДМЕНА new_chain частичного счёта: график частей переносится ===');
+  const invNC = await mkInvoice({
+    supplier_name: `ООО ГРАФИК-NC ${stamp}`, amount: 10000, counterparty_inn: '7709988776',
+    extra: {
+      payment_kind: 'partial',
+      payment_schedule: [
+        { pct: 50, amount: 5000, due_at: '2026-12-18' },
+        { pct: 50, amount: 5000, due_at: '2027-01-15' },
+      ],
+    },
+  });
+  await db.query(`UPDATE payment_invoices SET status='pending_payment', payment_status='pending_payment', submitted_at=NOW() WHERE id=$1`, [invNC.id]);
+  const upNC = await uploadFile(pm, pdf2, 'substitute-newchain-partial.pdf');
+  r = await call(pm, 'POST', `/payment-invoices/${invNC.id}/substitute`, {
+    file_path: upNC.body.file_path, file_name: 'substitute-newchain-partial.pdf', confirm_new_chain: true,
+    fields: {
+      supplier_name: `ООО ГРАФИК-NC ${stamp}`, counterparty_inn: '7709988776',
+      amount: 20000, invoice_number: 'NC-PART-' + stamp,
+    },
+  });
+  const ncId = r.d.invoice && r.d.invoice.id;
+  const ncPay = ncId ? await getPay(ncId) : null;
+  const ncSched = ncPay && Array.isArray(ncPay.payment_schedule) ? ncPay.payment_schedule : [];
+  ok('new_chain partial: график частей перенесён и пересчитан под 20000 (2 части)',
+    r.st === 200 && r.d.mode === 'new_chain' && !!ncPay && String(ncPay.payment_kind) === 'partial'
+    && ncSched.length === 2
+    && ncSched.reduce((s, x) => s + Number(x.amount), 0) === 20000,
+    `st=${r.st} mode=${r.d.mode} kind=${ncPay && ncPay.payment_kind} sched=${JSON.stringify(ncSched)}`);
+
+  // ── 8. Недоплата части: счёт не запирается, доплата закрывает ──
+  console.log('\n=== 8. НЕДОПЛАТА ЧАСТИ: доплата той же части проходит, счёт закрывается ===');
+  const invUP = await mkInvoice({
+    supplier_name: `ООО НЕДОПЛАТА ${stamp}`, amount: 20000,
+    extra: {
+      payment_kind: 'partial',
+      payment_schedule: [
+        { pct: 50, amount: 10000, due_at: '2026-12-18' },
+        { pct: 50, amount: 10000, due_at: '2027-01-15' },
+      ],
+    },
+  });
+  await db.query(`UPDATE payment_invoices SET status='pending_payment', payment_status='pending_payment', submitted_at=NOW() WHERE id=$1`, [invUP.id]);
+  r = await call(buh, 'POST', `/payment-invoices/${invUP.id}/pay-bank`, {
+    part_no: 0, amount: 3000, pp_number: 'PP-UP1-' + stamp, pp_date: '2026-12-18', comment: 'недоплата части 0',
+  });
+  p = await getPay(invUP.id);
+  ok('недоплата 3000 из 10000 → 200 partial, счёт в очереди, остаток 17000',
+    r.st === 200 && r.d.partial === true && p.status === 'pending_payment' && Number(r.d.remain) === 17000,
+    `st=${r.st} partial=${r.d.partial} remain=${r.d.remain}`);
+  r = await call(buh, 'POST', `/payment-invoices/${invUP.id}/pay-bank`, {
+    part_no: 0, pp_number: 'PP-UP2-' + stamp, pp_date: '2026-12-19', comment: 'доплата части 0',
+  });
+  p = await getPay(invUP.id);
+  const upJournal = (await db.query(
+    `SELECT part_no, amount FROM payment_invoice_payments WHERE payment_invoice_id=$1 ORDER BY part_no`,
+    [invUP.id])).rows;
+  ok('доплата части 0 закрывает часть: в журнале 10000 по части 0',
+    r.st === 200 && upJournal.length === 1 && Number(upJournal[0].amount) === 10000,
+    `st=${r.st} journal=${JSON.stringify(upJournal)}`);
+  r = await call(buh, 'POST', `/payment-invoices/${invUP.id}/pay-bank`, {
+    part_no: 1, pp_number: 'PP-UP3-' + stamp, pp_date: '2027-01-15', comment: 'часть 1',
+  });
+  p = await getPay(invUP.id);
+  ok('часть 1 после доплаты → счёт закрыт (paid)',
+    r.st === 200 && p.status === 'paid' && p.payment_status === 'paid',
+    `st=${r.st} status=${p.status} pay=${p.payment_status}`);
 
   // ── Чистка ──
   try {

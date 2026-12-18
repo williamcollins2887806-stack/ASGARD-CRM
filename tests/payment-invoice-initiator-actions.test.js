@@ -43,6 +43,18 @@ check('sameCounterparty: пустой supplier_id не конфликт',
     { supplier_id: 5, supplier_name: 'ООО «Ромашка»' },
     { supplier_id: '', supplier_name: 'ООО «Ромашка»' }),
   'empty sid');
+/* V576 follow-up (верификатор 18.12.2026): конфликт ИНН сильнее совпавшего
+   supplier_id (мобилка копирует старый supplier_id). */
+check('sameCounterparty: одинаковый supplier_id + разный ИНН — false',
+  !svc.sameCounterparty(
+    { supplier_id: 5, counterparty_inn: '7701234567', supplier_name: 'ООО «Ромашка»' },
+    { supplier_id: 5, counterparty_inn: '7707654321', supplier_name: 'ООО «Ромашка»' }),
+  'sid same + inn conflict');
+check('sameCounterparty: одинаковый supplier_id + разное имя — false',
+  !svc.sameCounterparty(
+    { supplier_id: 5, supplier_name: 'ООО «Ромашка»' },
+    { supplier_id: 5, supplier_name: 'ООО «Лютик»' }),
+  'sid same + name conflict');
 
 check('amountWithin15: ровно +15% — in_place',
   svc.amountWithin15(1000, 1150), '1150 <= 1000*1.15');
