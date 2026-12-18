@@ -12,6 +12,12 @@ export function fileDownloadUrl(pathOrDoc) {
     }
   }
   if (!url) return '';
+  // Относительный `uploads/...` из старых полей (correspondence.file_path,
+  // контракты и т.п.) без ведущего `/` в <a href> разрешался бы от /m/ →
+  // 404. Приводим к корню сайта.
+  if (!url.startsWith('/') && !/^[a-z][a-z0-9+.-]*:/i.test(url)) {
+    url = '/' + url;
+  }
   // Токен в query нужен для обычных <a href>: браузер не отправит Bearer.
   // Добавляем для любых /api/ ссылок (fastify.authenticate читает ?token=),
   // а не только для /api/files/download — иначе счёт/акт/договор по прямой

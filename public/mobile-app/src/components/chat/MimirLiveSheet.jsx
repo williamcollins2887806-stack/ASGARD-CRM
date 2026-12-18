@@ -45,6 +45,12 @@ export default function MimirLiveSheet({ open, onClose }) {
   const silentGainRef = useRef(null);
   const mouthArmTimerRef = useRef(null);
   const stateRef = useRef('idle');
+  // 18.12.2026 (ошибка «Cannot access 'K' before initialization» на iPhone
+  // при открытии /m/mimir): `connect` — рекурсивный useCallback (при обрыве
+  // ws.onclose вызывает сам себя). Раньше `connect` стоял в своём же массиве
+  // зависимостей, и в продакшен-сборке это TDZ (const ещё не инициализирован)
+  // → падал весь экран Мимира (error boundary). Держим актуальный connect в ref.
+  const connectRef = useRef(null);
 
   const [state, setState] = useState('idle');
   const [transcripts, setTranscripts] = useState([]);
@@ -637,10 +643,13 @@ export default function MimirLiveSheet({ open, onClose }) {
       reconnectTimerRef.current = setTimeout(() => {
         reconnectTimerRef.current = null;
         if (wsRef.current) { try { wsRef.current.close(); } catch (_) {} }
-        connect();
+        if (connectRef.current) connectRef.current();
       }, delay);
     };
-  }, [enqueueAudio, startMic, stopMic, connect]);
+  }, [enqueueAudio, startMic, stopMic]);
+
+  // connect ссылается на себя при переподключении — актуализируем ref.
+  connectRef.current = connect;
 
   const teardown = useCallback(() => {
     playQueue.current = [];

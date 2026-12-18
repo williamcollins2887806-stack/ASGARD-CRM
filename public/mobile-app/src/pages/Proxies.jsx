@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useHaptic } from '@/hooks/useHaptic';
 import { api } from '@/api/client';
+import { useAuthStore } from '@/stores/authStore';
 import { PageShell } from '@/components/layout/PageShell';
 import { BottomSheet } from '@/components/shared/BottomSheet';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -10,6 +11,7 @@ import { Stamp, Plus, ChevronRight, ExternalLink } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
 import AsgardSelect from '@/components/ui/AsgardSelect';
 import { PrintButton } from '@/components/shared/PrintButton';
+import { fileDownloadUrl } from '@/lib/fileDownload';
 
 function getProxyStatus(proxy) {
   if (proxy.end_date && new Date(proxy.end_date) < new Date()) return { label: 'Истекла', color: 'var(--danger-ink)' };
@@ -17,6 +19,10 @@ function getProxyStatus(proxy) {
 }
 
 const TEMPLATE_MAP = { general: 'Генеральная', material: 'На материалы', representation: 'Представительство', custom: 'Особая' };
+// Рендер доверенности в PDF доступен только этим ролям (см. PROXY_ROLES в
+// src/services/proxy-types.js, проверяется на сервере в proxies.js). У остальных
+// кнопка «Распечатать» дала бы 403 — не показываем её.
+const PROXY_RENDER_ROLES = ['ADMIN', 'DIRECTOR_GEN', 'DIRECTOR_COMM', 'DIRECTOR_DEV', 'OFFICE_MANAGER'];
 const FILTERS = [
   { id: 'all', label: 'Все' }, { id: 'active', label: 'Действующие' }, { id: 'expired', label: 'Истёкшие' },
 ];
@@ -80,8 +86,10 @@ export default function Proxies() {
 }
 
 function ProxyDetailSheet({ proxy, onClose }) {
+  const role = useAuthStore((s) => s.user?.role);
   if (!proxy) return null;
   const p = proxy;
+  const canProxyRender = PROXY_RENDER_ROLES.includes(role);
   const st = getProxyStatus(p);
   const fields = [
     { label: 'Статус', value: st.label, color: st.color },
@@ -100,13 +108,15 @@ function ProxyDetailSheet({ proxy, onClose }) {
         {fields.map((f, i) => <div key={i}><p className="text-[11px] font-semibold uppercase tracking-wider mb-0.5 c-tertiary">{f.label}</p>{f.color ? <span className="px-2.5 py-1 rounded-full text-[12px] font-semibold inline-block" style={{ background: `color-mix(in srgb, ${f.color} 15%, transparent)`, color: 'var(--text-primary)' }}>{f.value}</span> : <p className={`text-[14px] c-primary ${f.full ? 'whitespace-pre-wrap' : ''}`}>{f.value}</p>}</div>)}
         {(p.signed_file_url || p.generated_file_url || p.external_file_url) && (
           <>
-            <a href={`/api/proxies/${p.id}/render/pdf`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 py-3 rounded-xl font-semibold text-[14px] spring-tap mt-1 c-blue bg-elevated"><ExternalLink size={16} /> Скачать</a>
-            <PrintButton
-              url={`/api/proxies/${p.id}/render/pdf`}
-              fileName={`Доверенность_${p.number || p.id}.pdf`}
-              title={p.title || p.number || 'Доверенность'}
-              label="Распечатать"
-            />
+            <a href={fileDownloadUrl(`/api/proxies/${p.id}/render/pdf`)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 py-3 rounded-xl font-semibold text-[14px] spring-tap mt-1 c-blue bg-elevated"><ExternalLink size={16} /> Скачать</a>
+            {canProxyRender && (
+              <PrintButton
+                url={`/api/proxies/${p.id}/render/pdf`}
+                fileName={`Доверенность_${p.number || p.id}.pdf`}
+                title={p.title || p.number || 'Доверенность'}
+                label="Распечатать"
+              />
+            )}
           </>
         )}
       </div>

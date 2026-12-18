@@ -113,17 +113,42 @@ function DetailSheet({ doc, onClose }) {
     <BottomSheet open={!!doc} onClose={onClose} title={doc.title || `Документ #${doc.id}`}>
       <div className="flex flex-col gap-3 pb-4">
         {fields.map((f, i) => (<FieldRow key={i} {...f} />))}
-        {doc.file_path && (
-          <>
-            <a href={fileDownloadUrl(doc.file_path)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 py-3 rounded-xl font-semibold text-[14px] spring-tap mt-1 c-blue bg-elevated"><ExternalLink size={16} /> Скачать документ</a>
-            <PrintButton
-              url={doc.file_path}
-              fileName={String(doc.file_path).split('/').pop() || doc.doc_title || doc.subject || 'Документ'}
-              title={doc.doc_title || doc.subject || 'Документ'}
-              label="Распечатать документ"
-            />
-          </>
-        )}
+        {(() => {
+          // Реальные file_path в correspondence бывают четырёх видов:
+          //   /uploads/...           → статика (если не obs-letters — он под ACL);
+          //   uploads/...            → относительный путь, приводим к корню;
+          //   /api/files/download/... → API (нужен ?token=, его добавит fileDownloadUrl);
+          //   /uploads/doc-hub/obs-letters/... или /var/www/... → напрямую нельзя:
+          //     письма ОБС отдаёт ACL-роут /api/doc-registry/:id/letter-file.
+          // Для печати тоже: сервер сам режет obs-letters (403), поэтому
+          // подставляем ACL-роут, если у записи есть obs_invoice_doc_id.
+          const fp = String(doc.file_path || '').trim();
+          if (!fp) return null;
+          let url = fp;
+          if (/obs-letters/i.test(fp)) {
+            url = doc.obs_invoice_doc_id ? `/api/doc-registry/${doc.obs_invoice_doc_id}/letter-file` : '';
+          } else if (/^\/var\/www\//i.test(fp)) {
+            url = '';
+          } else if (/^\/api\/files\/download\//i.test(fp) || /^\/uploads\//i.test(fp)) {
+            url = fp;
+          } else if (/^uploads\//i.test(fp)) {
+            url = '/' + fp;
+          } else {
+            url = '';
+          }
+          if (!url) return null;
+          return (
+            <>
+              <a href={fileDownloadUrl(url)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 py-3 rounded-xl font-semibold text-[14px] spring-tap mt-1 c-blue bg-elevated"><ExternalLink size={16} /> Скачать документ</a>
+              <PrintButton
+                url={url}
+                fileName={String(url).split('/').pop() || doc.doc_title || doc.subject || 'Документ'}
+                title={doc.doc_title || doc.subject || 'Документ'}
+                label="Распечатать документ"
+              />
+            </>
+          );
+        })()}
       </div>
     </BottomSheet>
   );
