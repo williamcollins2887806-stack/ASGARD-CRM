@@ -415,6 +415,84 @@ const uploadFile = async (user, file, name) => {
     r.st === 200 && p.status === 'paid' && !!p.pp_file_path,
     `st=${r.st} status=${p.status} ppFile=${p.pp_file_path}`);
 
+  // ── 10. PUT /parts clear и барьер частичных платежей, PATCH draft → реестр ──
+  console.log('\n=== 10. PUT /parts clear: реестр чистится, частично оплаченный — 409; PATCH draft → реестр ===');
+  // (а) частично оплаченный счёт: PUT /parts {clear:true} → 409 parts_locked_paid
+  const invJD = await mkInvoice({
+    supplier_name: `ООО ЖУРНАЛ-БАРЬЕР ${stamp}`, amount: 20000,
+    extra: {
+      payment_kind: 'partial',
+      payment_schedule: [
+        { pct: 50, amount: 10000, due_at: '2026-12-18' },
+        { pct: 50, amount: 10000, due_at: '2027-01-15' },
+      ],
+    },
+  });
+  await db.query(`UPDATE payment_invoices SET status='pending_payment', payment_status='pending_payment', submitted_at=NOW() WHERE id=$1`, [invJD.id]);
+  r = await call(buh, 'POST', `/payment-invoices/${invJD.id}/pay-bank`, {
+    part_no: 0, amount: 3000, pp_number: 'PP-JD-' + stamp, pp_date: '2026-12-18', comment: 'частичный платёж',
+  });
+  ok('подготовка: частичный платёж 3000 записан', r.st === 200 && r.d.partial === true, `st=${r.st} partial=${r.d.partial}`);
+  r = await call(pm, 'PUT', `/payment-invoices/${invJD.id}/parts`, { clear: true });
+  ok('PUT /parts clear на частично оплаченном → 409 parts_locked_paid (hasInvoiceMoney видит журнал)',
+    r.st === 409 && r.d.code === 'parts_locked_paid',
+    `st=${r.st} code=${r.d.code || '—'}`);
+
+  // (б) неоплаченный частичный счёт с карточкой реестра: clear → оба чистятся
+  const invCL = await mkInvoice({
+    supplier_name: `ООО ЧИСТКА-ГРАФИКА ${stamp}`, amount: 20000,
+    extra: {
+      payment_kind: 'partial',
+      payment_schedule: [
+        { pct: 50, amount: 10000, due_at: '2026-12-18' },
+        { pct: 50, amount: 10000, due_at: '2027-01-15' },
+      ],
+    },
+  });
+  const docCL = (await db.query(
+    `INSERT INTO doc_registry (dir, package_type, ops_status, pay_status, counterparty_name, amount_gross,
+       amount_net, vat_amount, vat_rate, has_vat, spend_kind, payment_invoice_id, payment_kind, payment_schedule,
+       doc_owner_id, created_by, updated_by)
+     VALUES ('in','invoice','wait_pay','wait',$1,20000,20000,0,0,false,'other',$2,'partial',$3::jsonb,$4,$4,$4) RETURNING id`,
+    [`ООО ЧИСТКА-ГРАФИКА ${stamp}`, invCL.id,
+      JSON.stringify([{ pct: 50, amount: 10000, due_at: '2026-12-18' }, { pct: 50, amount: 10000, due_at: '2027-01-15' }]),
+      pm.id])).rows[0];
+  docs.push(docCL.id);
+  await db.query(`UPDATE payment_invoices SET doc_registry_id=$2, submitted_at=NOW() WHERE id=$1`, [invCL.id, docCL.id]);
+  r = await call(pm, 'PUT', `/payment-invoices/${invCL.id}/parts`, { clear: true });
+  const piCL = await getPay(invCL.id);
+  const drCL = (await db.query('SELECT payment_kind, payment_schedule FROM doc_registry WHERE id=$1', [docCL.id])).rows[0];
+  const drCLs = Array.isArray(drCL?.payment_schedule) ? drCL.payment_schedule : [];
+  ok('PUT /parts clear: график снят и в заявке, и в doc_registry',
+    r.st === 200 && r.d.cleared === true && piCL.payment_kind == null
+    && (Array.isArray(piCL.payment_schedule) ? piCL.payment_schedule.length : 0) === 0
+    && drCL && drCL.payment_kind == null && drCLs.length === 0,
+    `st=${r.st} pi=${piCL.payment_kind}/${JSON.stringify(piCL.payment_schedule)} dr=${drCL && drCL.payment_kind}/${JSON.stringify(drCLs)}`);
+
+  // (в) PATCH черновика payment_kind/payment_schedule → синхронизируется в реестр
+  const invPD = await mkInvoice({ supplier_name: `ООО ПАТЧ-ГРАФИКА ${stamp}`, amount: 20000 });
+  const docPD = (await db.query(
+    `INSERT INTO doc_registry (dir, package_type, ops_status, pay_status, counterparty_name, amount_gross,
+       amount_net, vat_amount, vat_rate, has_vat, spend_kind, payment_invoice_id,
+       doc_owner_id, created_by, updated_by)
+     VALUES ('in','invoice','wait_pay','wait',$1,20000,20000,0,0,false,'other',$2,$3,$3,$3) RETURNING id`,
+    [`ООО ПАТЧ-ГРАФИКА ${stamp}`, invPD.id, pm.id])).rows[0];
+  docs.push(docPD.id);
+  await db.query(`UPDATE payment_invoices SET doc_registry_id=$2 WHERE id=$1`, [invPD.id, docPD.id]);
+  r = await call(pm, 'PATCH', `/payment-invoices/${invPD.id}`, {
+    payment_kind: 'partial',
+    payment_schedule: [
+      { pct: 50, amount: 10000, due_at: '2026-12-18' },
+      { pct: 50, amount: 10000, due_at: '2027-01-15' },
+    ],
+  });
+  const drPD = (await db.query('SELECT payment_kind, payment_schedule FROM doc_registry WHERE id=$1', [docPD.id])).rows[0];
+  const drPDs = Array.isArray(drPD?.payment_schedule) ? drPD.payment_schedule : [];
+  ok('PATCH draft payment_kind/payment_schedule синхронизирует doc_registry',
+    r.st === 200 && drPD && drPD.payment_kind === 'partial' && drPDs.length === 2
+    && drPDs.reduce((s, x) => s + Number(x.amount), 0) === 20000,
+    `st=${r.st} dr=${drPD && drPD.payment_kind}/${JSON.stringify(drPDs)}`);
+
   // ── Чистка ──
   try {
     for (const id of created) {

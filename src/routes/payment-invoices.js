@@ -17,6 +17,7 @@ const { enrichCatalogFromLines } = require('../services/catalog-from-invoice');
 const itemsCheck = require('../services/invoice-items-check');
 const {
   hasPaymentFacts,
+  hasInvoiceMoney,
   isInvoicePaused,
 } = require('../services/approvalService');
 
@@ -3048,7 +3049,10 @@ async function routes(fastify) {
     }
     // Деньги уже двигались — график не переписываем, иначе остаток разойдётся
     // с фактическими платежами (класс D-560l: след денег стёрт правкой карточки).
-    if (hasPaymentFacts(pay)) {
+    // V576 follow-up (верификатор 18.12.2026): hasPaymentFacts смотрит только
+    // поля payment_invoices, а частичный платёж живёт в журнале
+    // payment_invoice_payments — используем hasInvoiceMoney (видит журнал и реестр).
+    if (await hasInvoiceMoney(db, pay)) {
       return reply.code(409).send({
         error: 'По счёту уже двигались деньги — график частей менять нельзя',
         hint: 'Если части были другими, оформите корректировку в бухгалтерии.',
@@ -3062,6 +3066,14 @@ async function routes(fastify) {
       await db.query(
         `UPDATE payment_invoices SET payment_kind=NULL, payment_schedule='[]'::jsonb, updated_at=NOW()
           WHERE id=$1`, [id]);
+      // V576 follow-up: карточка реестра держит копию графика — чистим и её,
+      // иначе светофор/ОБС-письмо продолжают видеть снятый график.
+      try {
+        await db.query(
+          `UPDATE doc_registry SET payment_kind=NULL, payment_schedule='[]'::jsonb, updated_at=NOW()
+            WHERE deleted_at IS NULL AND (id=$1 OR payment_invoice_id=$2)`,
+          [pay.doc_registry_id || null, pay.id]);
+      } catch (_) { /* реестр может отсутствовать у черновика */ }
       return { ok: true, cleared: true, parts: [] };
     }
 
@@ -3373,6 +3385,26 @@ async function routes(fastify) {
       return reply.code(409).send({ error: 'Не удалось сохранить — статус счёта изменился' });
     }
     const fresh = upd.rows[0];
+    /* V576 follow-up (верификатор 18.12.2026): PATCH черновика с
+       payment_kind/payment_schedule должен синхронизировать карточку реестра,
+       если она уже привязана (payment_invoice_id), — иначе реестр остаётся
+       со старым/пустым графиком. */
+    if (typeof b.payment_kind !== 'undefined' || typeof b.payment_schedule !== 'undefined') {
+      const kindProvided = typeof b.payment_kind !== 'undefined';
+      const schedProvided = typeof b.payment_schedule !== 'undefined';
+      const schedVal = schedProvided && Array.isArray(fresh.payment_schedule)
+        ? JSON.stringify(fresh.payment_schedule) : null;
+      try {
+        await db.query(
+          `UPDATE doc_registry SET
+             payment_kind = CASE WHEN $2::boolean THEN $3 ELSE payment_kind END,
+             payment_schedule = CASE WHEN $4::boolean THEN COALESCE($5::jsonb, '[]'::jsonb) ELSE payment_schedule END,
+             updated_at = NOW()
+           WHERE deleted_at IS NULL AND (id = $1 OR payment_invoice_id = $6)`,
+          [fresh.doc_registry_id || null, kindProvided, kindProvided ? (fresh.payment_kind || null) : null,
+            schedProvided, schedVal, fresh.id]);
+      } catch (_) { /* реестр может отсутствовать у черновика */ }
+    }
     const gate = itemsCheck.checkItemsVsAmount(fresh);
     if (gate.ok) await itemsCheck.clearItemsMismatch(db, fresh);
     else await itemsCheck.markItemsMismatch(db, fresh);
