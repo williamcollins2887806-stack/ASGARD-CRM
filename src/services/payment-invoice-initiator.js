@@ -436,24 +436,29 @@ async function substituteInvoice(db, {
   /* V576: график частей при подмене in_place. Если сумма счёта поменялась,
      старый график перестаёт сходиться с итогом (checkParts вернёт
      parts_sum_mismatch на оплате). Пересобираем части пропорционально,
-     сохраняя проценты и сроки; последняя часть забирает остаток до копейки. */
+     сохраняя проценты и сроки; последняя часть забирает остаток до копейки.
+     Если пересобрать не удалось (нестандартный график) — подмена суммы
+     запрещена: иначе счёт с дырявым графиком уйдёт бухгалтерии. */
   let nextSchedule = null;
   if (mode === 'in_place' && String(pay.payment_kind || '') === 'partial') {
     const partsSvc = require('./payment-parts');
     const oldStages = partsSvc.parseSchedule(pay.payment_schedule);
-    if (oldStages.length) {
-      const oldTotal = Number(pay.amount) || 0;
-      const newTotal = Number(merged.amount) || 0;
-      if (Math.abs(oldTotal - newTotal) > 0.009) {
-        const byPct = oldStages.map((s) => {
-          const pct = s.pct != null ? s.pct
-            : (oldTotal > 0 ? Math.round((Number(s.amount) / oldTotal) * 10000) / 100 : null);
-          return { ...s, pct, amount: null };
-        });
-        const scaled = partsSvc.resolveAmounts(byPct, newTotal);
-        const probe = partsSvc.checkParts({ amount: newTotal, payment_kind: 'partial', payment_schedule: scaled });
-        if (probe.ok) nextSchedule = scaled;
+    const oldTotal = Number(pay.amount) || 0;
+    const newTotal = Number(merged.amount) || 0;
+    if (oldStages.length && Math.abs(oldTotal - newTotal) > 0.009) {
+      const byPct = oldStages.map((s) => {
+        const pct = s.pct != null ? s.pct
+          : (oldTotal > 0 ? Math.round((Number(s.amount) / oldTotal) * 10000) / 100 : null);
+        return { ...s, pct, amount: null };
+      });
+      const scaled = partsSvc.resolveAmounts(byPct, newTotal);
+      const probe = partsSvc.checkParts({ amount: newTotal, payment_kind: 'partial', payment_schedule: scaled });
+      if (!probe.ok) {
+        const e = new Error('Не удалось пересобрать график частей под новую сумму — подмена недоступна, '
+          + 'оформите новый счёт');
+        e.statusCode = 409; e.code = 'substitute_schedule_conflict'; throw e;
       }
+      nextSchedule = scaled;
     }
   }
 
