@@ -179,6 +179,9 @@ for (const [line, label] of ignores) {
     ['Dec 19 10:00:00 host node[1]: {"level":50,"time":1,"reqId":"r1","req":{"url":"/api/mimir-live/session"},"msg":"[MimirLive] ошибка шлюза"}', 'medium', 'MimirLive ошибка шлюза L50 с req — medium'],
     ['Dec 19 10:00:00 host node[1]: {"level":40,"time":1,"msg":"[FolderSorter] Error:"}', 'ignore', 'pino пустой FolderSorter Error: — ignore (D-442)'],
     ['Dec 19 10:00:00 host node[1]: {"level":50,"time":1,"reqId":"r1","msg":"[estimates] pdf report error: ENOENT"}', 'medium', 'L50 [tag] error с req — medium, не urgent'],
+    // 5-й раунд: MimirLive L50 с err TypeError и estimates L50 с URL
+    ['Dec 19 10:00:00 host node[1]: {"level":50,"time":1,"reqId":"r1","err":{"type":"TypeError","message":"Cannot read properties of undefined (reading \'answer\')","stack":"TypeError: Cannot read properties of undefined (reading \'answer\')\\n at brainTurn (src/routes/mimir_live.js:345:12)"},"msg":"[MimirLive] мозг упал"}', 'medium', 'MimirLive L50 err TypeError — medium, не urgent'],
+    ['Dec 19 10:00:00 host node[1]: {"level":50,"time":1,"req":{"url":"/api/estimates/5/pdf"},"msg":"[estimates] pdf report error: ENOENT"}', 'medium', 'estimates L50 с req.url — medium, не urgent'],
   ];
   const wrong = [];
   for (const [line, want, label] of cases) {

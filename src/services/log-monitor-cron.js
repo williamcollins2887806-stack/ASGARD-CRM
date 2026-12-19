@@ -211,6 +211,8 @@ const MEDIUM_RE = new RegExp([
   // («сеанс открыт», «мозг ответил», «barge-in», «старт») — normal (в сводке).
   '\\[MimirLive\\][^\\n]*(?:ошибка шлюза|отказ шлюза|сбой сокета|поставщик отклонил|rejected|мозг упал|беседа не создана|close failed|session\\.closed не пришёл|журнал сеанса не создан|аппенд отклонён)',
   '\\[Telephony\\][^\\n]*(?:shoulder insert|error|failed)',
+  // [estimates] pdf report error и т.п. — заметно (medium), не срочно даже при L50.
+  '\\[estimates\\][^\\n]*(?:error|failed|ошибк)',
   'Data API GET \\[',
   '\\[Data API\\][^\\n]*(?:GET|error|failed)',
   'Get conversations error',
@@ -305,13 +307,24 @@ function classifySeverity(line, ctx = {}) {
   //     имеет level 30, а console.log FolderSorter — без уровня.
   if (NORMAL_INFO_RE.test(line) && !/error|failed|failure/i.test(line)) return 'normal';
 
+  // 3b) MimirLive (голосовой чат) НИКОГДА не срочный — даже L50 с reqId и
+  //     `err` типа TypeError («Cannot read properties…»): это деградация чата,
+  //     а не блокировка работы. Проверяем ДО URGENT_TEXT_RE, иначе err.message
+  //     с runtime-багом уводил строку в urgent (найдено верификатором 19.12).
+  const m = LEVEL_RE.exec(line);
+  const lvl = m ? Number(m[1]) : null;
+  if (/\[MimirLive\]/i.test(line)) {
+    // Реальные сбои чата (MEDIUM_RE: ошибка/отказ шлюза, сбой сокета, мозг упал…)
+    // — medium; операционные warn и info — normal. L50 всегда medium.
+    if (MEDIUM_RE.test(line)) return 'medium';
+    return lvl !== null && lvl >= 50 ? 'medium' : 'normal';
+  }
+
   // 4) срочные признаки: падение процесса, двойной ответ, runtime-баг,
   //    UnhandledRejection — проверяем ДО отсева строк без pino-уровня,
   //    иначе systemd-строка `signal=SIGKILL` отсекалась как «не ошибка».
   //    Для pino-строк — только уровень 50/60: warn-строка с текстом
   //    «non-fatal» (field-academy/field-checkin) не должна быть срочной.
-  const m = LEVEL_RE.exec(line);
-  const lvl = m ? Number(m[1]) : null;
   if (obj && Number(obj.level) === 60) return 'urgent';
   if ((lvl === null || lvl >= 50) && !/non[- ]?fatal/i.test(line) && URGENT_TEXT_RE.test(line)) return 'urgent';
   // systemd: `Killing process … (python3) with signal SIGKILL` — плановое
@@ -335,12 +348,8 @@ function classifySeverity(line, ctx = {}) {
   //    Исключение: warn/error с пометкой `non-fatal` (field-academy/field-checkin)
   //    — не срочная, а заметная (medium). А для pino-warn (L40) с `[tag] error`
   //    в тексте (estimates pdf report error) не делаем urgent: идёт в ветку 8.
-  //    MimirLive (голосовой чат) НИКОГДА не срочный: даже L50 с reqId — это
-  //    деградация чата, а не блокировка работы; ошибки → medium, остальное normal.
+  //    MimirLive (голосовой чат) уже отсеян выше (3b) и сюда не попадает.
   const hasReq = !!(obj && (obj.reqId || obj.url || obj.req));
-  if (/\[MimirLive\]/i.test(line)) {
-    return lvl >= 50 ? 'medium' : 'normal';
-  }
   if (lvl >= 50 || (lvl === null && ERROR_RE.test(line))) {
     if (hasReq && isApiUrl && !/non[- ]?fatal/i.test(line)) return 'urgent';
     if (lvl >= 50) return 'medium';
