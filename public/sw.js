@@ -588,7 +588,9 @@ self.addEventListener('push', function(event) {
     vibrate: payload.silent === true
       ? []
       : (payload.tag === 'telephony-incoming' ? [300, 120, 300, 120, 300] : [200, 100, 200]),
-    requireInteraction: payload.requireInteraction || payload.tag === 'telephony-incoming' || !!(payload.actions && payload.actions.length),
+    requireInteraction: payload.requireInteraction === true
+      || payload.tag === 'telephony-incoming'
+      || !!(payload.actions && payload.actions.length),
     actions: (payload.actions || []).slice(0, 2)
   };
 

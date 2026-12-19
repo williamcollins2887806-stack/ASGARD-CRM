@@ -67,7 +67,7 @@ const expect = [
   [lines.attendance, 'medium', 'attendance_mark_failed'],
   [lines.unknownL50, 'medium', 'неизвестная L50'],
   [lines.scanOcr, 'normal', 'ScanOCR фон'],
-  [lines.recording, 'ignore', 'RecordingFetcher — NOISE'],
+  [lines.recording, 'normal', 'RecordingFetcher — фон (в сводке)'],
   [lines.jobQueue, 'normal', 'JobQueue фон'],
   [lines.dbTimeout, 'normal', 'таймаут БД'],
   [lines.badJson, 'normal', 'битый JSON клиента'],
@@ -124,11 +124,51 @@ for (const [line, label] of ignores) {
   for (let i = 0; i < 10; i++) spam.push(lines.badJson);
   for (let i = 0; i < 10; i++) spam.push(lines.dbTimeout);
   const a = mod.analyzeLines(spam);
-  if (a.counts.urgent === 0 && a.counts.medium === 0 && a.counts.normal === 70) {
+  if (a.counts.urgent === 0 && a.counts.medium === 0 && a.counts.normal === 90) {
     ok('типичный шумной фон: 0 urgent / 0 medium (пуша не будет)');
   } else {
     bad('типичный шумной фон: 0 urgent / 0 medium (пуша не будет)', JSON.stringify(a.counts));
   }
+})();
+
+// ── Регрессии по L3-верификатору 19.12.2026 ─────────────────────────────────
+(function verifierRegressions() {
+  const cases = [
+    ['Dec 19 10:00:00 host node[1]: {"level":30,"time":1,"res":{"statusCode":500},"req":{"method":"GET","url":"/assets/img/a.jpg"},"msg":"request completed"}', 'normal', '5xx на .jpg — статика, обычный'],
+    ['Dec 19 10:00:00 host node[1]: {"level":30,"time":1,"res":{"statusCode":500},"req":{"method":"GET","url":"/api/health"},"msg":"request completed"}', 'urgent', '5xx на /api/health — срочный'],
+    ['Dec 19 10:00:00 host node[1]: {"level":30,"time":1,"res":{"statusCode":503},"req":{"method":"GET","url":"/manifest.json"},"msg":"request completed"}', 'normal', '5xx на manifest — обычный'],
+    // 5. SIGKILL и UnhandledRejection без слова Promise
+    ['Dec 18 22:10:21 host systemd[1]: asgard-crm.service: Main process exited, code=killed, signal=SIGKILL', 'urgent', 'systemd signal=SIGKILL — срочный'],
+    ['Dec 18 22:10:21 host node[1]: SIGKILL received', 'urgent', 'текстовый SIGKILL — срочный'],
+    ['Dec 19 10:00:00 host node[1]: {"level":50,"time":1,"msg":"UnhandledRejection: boom"}', 'urgent', 'UnhandledRejection без Promise — срочный'],
+    // 3. реальные ошибки IMAP аутентификации → medium (сеть отсеяна шумом)
+    ['Dec 19 10:00:00 host node[1]: [IMAP] Authentication failed for account #112. Check IMAP_USER/IMAP_PASS or email_accounts credentials.', 'medium', 'IMAP Authentication failed — средний'],
+    ['Dec 19 10:00:00 host node[1]: [IMAP] Async client error account=112 (handled): Authentication failed', 'medium', 'IMAP Async client Authentication failed — средний'],
+    ['Dec 19 10:00:00 host node[1]: [IMAP] Async client error account=112 (handled): ECONNRESET', 'ignore', 'IMAP Async client сетевой ECONNRESET — шум'],
+    // 6. medium-категории не должны перехватываться фоновыми сетевыми формулировками
+    ['Dec 19 10:00:00 host node[1]: {"level":50,"time":1,"err":"Connection terminated due to connection timeout","msg":"Data API GET [users]:"}', 'medium', 'Data API + Connection terminated — средний, не normal'],
+    ['Dec 19 10:00:00 host node[1]: {"level":40,"time":1,"err":"ECONNRESET","msg":"[shared-drive/render] FAIL ObshayaAsgard/x.xls"}', 'medium', 'рендер общей папки + ECONNRESET — средний'],
+    // 2. RecordingFetcher — фон (normal, в сводке), а не ignore; fatal → срочный через URGENT_TEXT_RE
+    ['Dec 19 10:00:00 host node[1]: {"level":50,"time":1,"msg":"[RecordingFetcher] Fatal fetch error"}', 'urgent', 'RecordingFetcher fatal — срочный'],
+    // info-строки сервисов не должны попадать в medium/urgent только из-за префикса
+    ['Dec 19 10:00:00 host node[1]: [IMAP] Sync account #112: 0 new, 0 updated, 0 attachments', 'ignore', 'IMAP Sync account (info) — ignore'],
+    ['Dec 19 10:00:00 host node[1]: [Telephony] Call event: state=Connected location=abonent', 'ignore', 'Telephony Call event (info) — ignore'],
+    ['Dec 19 10:00:00 host node[1]: [Telephony] shoulder insert: inconsistent types deduced for parameter $6', 'medium', 'Telephony реальная ошибка — medium'],
+    ['Dec 19 10:00:00 host node[1]: {"level":40,"time":1,"msg":"[MimirLive] контекст доставлен"}', 'normal', 'MimirLive info — normal'],
+    ['Dec 19 10:00:00 host node[1]: asgard-crm.service: Killing process 866960 (python3) with signal SIGKILL.', 'normal', 'systemd Killing child python3 — normal'],
+    ['Dec 19 10:00:00 host node[1]: [IMAP] Async client Already logged out account=112 (handled)', 'ignore', 'IMAP Already logged out (info) — ignore'],
+  ];
+  const wrong = [];
+  for (const [line, want, label] of cases) {
+    const got = mod.classifySeverity(line);
+    if (got !== want) wrong.push(`${label}: ждали ${want}, получили ${got}`);
+  }
+  if (wrong.length) bad('регрессии верификатора (классификатор)', wrong.join('; '));
+  else ok('регрессии верификатора (классификатор)', `${cases.length} кейсов`);
+  // legacy classify() (D-312) не изменился: RecordingFetcher остаётся ignore
+  const legacy = mod.classify('{"level":40,"time":1,"msg":"[RecordingFetcher] Total matched: 0"}');
+  if (legacy === 'ignore') ok('legacy classify: RecordingFetcher по-прежнему ignore (D-312)');
+  else bad('legacy classify: RecordingFetcher по-прежнему ignore (D-312)', legacy);
 })();
 
 console.log(`\nитог: ${pass}/${pass + fail}`);

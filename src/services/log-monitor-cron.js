@@ -62,7 +62,21 @@ const LEVEL_RE = /"level":(40|50|60)\b/;
  * `console.error(...)` из сервисов (IMAP, Telephony) — такие строки идут
  * без `"level"` и раньше были невидимы (37 за 3 часа, нашёл верификатор).
  */
-const ERROR_RE = /\b(fatal|crash|uncaught|unhandled rejection|ECONNREFUSED|ETIMEDOUT|Cannot find module|module not found|SIGTERM|out of memory|OOM|Failed with result|status=9\/KILL)\b|\[[A-Za-z][\w-]*\]\s*(?:[A-Za-z ]{0,20})?error\b|:\s*Unexpected close\b|Reply was already sent|ERR_HTTP_HEADERS_SENT/i;
+const ERROR_RE = /\b(fatal|crash|uncaught|unhandled rejection|ECONNREFUSED|ETIMEDOUT|Cannot find module|module not found|SIGTERM|SIGKILL|out of memory|OOM|Failed with result|status=9\/KILL)\b|\[[A-Za-z][\w-]*\]\s*(?:[A-Za-z ]{0,20})?error\b|:\s*Unexpected close\b|Reply was already sent|ERR_HTTP_HEADERS_SENT/i;
+
+/**
+ * Признаки срочной строки (проверяются ДО отсева «строк без pino-уровня»):
+ * падение процесса, двойной ответ, runtime-баг, UnhandledRejection.
+ */
+const URGENT_TEXT_RE = /\b(fatal|uncaught|out of memory|OOM|Failed with result|status=9\/KILL|SIGKILL received)\b|signal=SIGKILL|code=killed|Reply was already sent|ERR_HTTP_HEADERS_SENT|is not defined|is not a function|Cannot read propert|Cannot access .* before initialization|Unhandled\s*(?:Promise\s*)?Rejection/i;
+
+/**
+ * Признак реальной ошибки в строке БЕЗ pino-уровня (console.error из сервисов):
+ * слово error/failed/failure/exception либо характерные SQL/лог-маркеры.
+ * Нужен, чтобы info-строки `[Telephony] Call event…` и `[IMAP] Sync account…`
+ * не попадали в medium только из-за префикса сервиса.
+ */
+const CONSOLE_ERROR_RE = /\b(?:error|failed|failure|exception|inconsistent types|violates|SQLSTATE|ENOENT|EACCES)\b/i;
 
 /**
  * Известный шум. Каждая запись — обоснование, а не «чтобы не мешало»:
@@ -78,8 +92,7 @@ const ERROR_RE = /\b(fatal|crash|uncaught|unhandled rejection|ECONNREFUSED|ETIME
  *    его поймает деплой-гейт, а не ночное уведомление;
  *  - [LogMonitor]: сам себя не уведомляем.
  */
-const NOISE_RE = new RegExp([
-  'RecordingFetcher',
+const NOISE_BASE_PATTERNS = [
   'TournamentCron', 'MimirCron', 'AcademyCron', 'PerDiem',
   'ShiftAutocomplete', 'ReportScheduler',
   'request completed',
@@ -102,8 +115,8 @@ const NOISE_RE = new RegExp([
   '\\[IMAP\\] Sync error[^\\n]*: (?:read )?(?:ECONNRESET|ETIMEDOUT|EPIPE|Unexpected close|Connection not available|Command failed|NoConnection|ECONNREFUSED|Failed to establish connection)',
   '\\[IMAP\\] Sync error[^\\n]*\\(code=(?:ECONNREFUSED|CONNECT_TIMEOUT|ETIMEDOUT|ECONNRESET|EPIPE)\\)',
   '\\[IMAP\\] Sync error[^\\n]*:\\s*$',
-  'Async client error account=[^\\n]*(?:ECONNRESET|NoConnection|Already logged out|ETIMEOUT|ETIMEDOUT)',
-  'Async client error account=',
+  '\\[IMAP\\] Peer dropped connection',
+  '\\[IMAP\\] Connection failed for account',
   // Сетевой DNS-глюк Яндекс.Почты (EAI_AGAIN) — тот же класс, что ECONNRESET.
   '\\[IMAP\\] Sync error[^\\n]*\\(code=EAI_AGAIN\\)',
   'getaddrinfo EAI_AGAIN',
@@ -122,6 +135,8 @@ const NOISE_RE = new RegExp([
   // D-578: shared-drive — права кэша и краткий обрыв SMB-моста не будят админа.
   '\\[shared-drive/render\\][^\\n]*(?:EACCES|нет прав на кэш|CACHE_EACCES)',
   '\\[shared-drive/list\\] SMB-мост не ответил',
+  // systemd-предупреждение при остановке (control group) — не ошибка приложения.
+  'Failed to kill control group',
   // IMAP Already logged out уже глушим выше; дубль без JSON-обёртки:
   'IMAP Already logged out \\(handled\\)',
   // ВАЖНО: `Reply was already sent` и `ERR_HTTP_HEADERS_SENT` НЕ глушим.
@@ -129,7 +144,25 @@ const NOISE_RE = new RegExp([
   // реально ловит их причину — значит ночное уведомление не будет вечным шумом,
   // а станет страховкой. Раньше здесь стоял только Reply-фильтр с обоснованием
   // «поймает деплой-гейт», хотя гейт этого класса не видел (нашёл верификатор).
-].join('|'), 'i');
+];
+
+/**
+ * D-322 legacy-контракт classify(): плюс RecordingFetcher и общий
+ * `Async client error account=` — оба проверяются тестом log-monitor-sight.
+ * Для уровней важности (classifySeverity) они НЕ шум: RecordingFetcher —
+ * фоновая кухня (normal, видна в сводке), а auth-ошибки IMAP — medium.
+ */
+const NOISE_RE = new RegExp(NOISE_BASE_PATTERNS.concat([
+  'RecordingFetcher',
+  'Async client error account=',
+]).join('|'), 'i');
+
+/** Шум для классификатора уровней: без RecordingFetcher и общего Async-фильтра. */
+const SEVERITY_NOISE_RE = new RegExp(NOISE_BASE_PATTERNS.concat([
+  'Async client error account=[^\\n]*(?:ECONNRESET|NoConnection|Already logged out|ETIMEOUT|ETIMEDOUT)',
+  'Async client Already logged out account=',
+  'Already logged out account=',
+]).join('|'), 'i');
 
 /**
  * Фоновая кухня (normal): пользователь этих строк не видит. Сюда НЕ попадают
@@ -171,10 +204,10 @@ const BACKGROUND_RE = new RegExp([
  */
 const MEDIUM_RE = new RegExp([
   '\\[shared-drive/render\\]',
-  '\\[IMAP\\]',
+  '\\[IMAP\\][^\\n]*(?:Authentication failed|auth failed|credentials|Sync error|Connection failed)',
   '\\[FolderSorter\\]',
-  '\\[MimirLive\\]',
-  '\\[Telephony\\]',
+  '\\[MimirLive\\][^\\n]*(?:ошибка шлюза|поставщик отклонил|rejected)',
+  '\\[Telephony\\][^\\n]*(?:shoulder insert|error|failed)',
   'Data API GET \\[',
   'Get conversations error',
   'attendance_mark_failed',
@@ -214,6 +247,15 @@ function reqUrlOf(line, obj, ctx) {
   return m ? m[1] : '';
 }
 
+/** Статика/служебные файлы: 5xx на них не мешает работе (manifest, картинки, sw). */
+const STATIC_URL_RE = /\.(?:js|css|png|jpe?g|gif|webp|ico|svg|woff2?|ttf|otf|map)(?:\?|$)/i;
+const STATIC_PATH_RE = /^\/(?:manifest\.json|sw\.js|favicon[^/]*|offline\.html)/i;
+
+function isStaticUrl(url) {
+  const u = String(url || '').split('?')[0];
+  return STATIC_URL_RE.test(u) || STATIC_PATH_RE.test(u);
+}
+
 /**
  * Трёхуровневая классификация строки журнала.
  * Возвращает 'urgent' | 'medium' | 'normal' | 'ignore'.
@@ -223,20 +265,15 @@ function classifySeverity(line, ctx = {}) {
   const obj = parsePino(line);
   const statusCode = obj && obj.res ? Number(obj.res.statusCode) : null;
   const url = reqUrlOf(line, obj, ctx);
-  const isApiUrl = /^\/api\//.test(url) && !/^\/api\/(?:health|version|metrics)\b/.test(url);
+  const isApiUrl = /^\/api\//.test(url);
 
   // 1) HTTP 5xx — срочно, ДО NOISE_RE и ДО проверки level: access-лог
   //    Fastify пишет `request completed` с level 30, поэтому старый classify
   //    его игнорировал и 500-е не попадали в уведомления вообще.
+  //    Любой /api/** (включая /api/health|version) и корень — срочный;
+  //    неизвестный URL тоже срочный; статика (manifest, картинки, sw) — обычная.
   if (statusCode >= 500) {
-    // URL бывает неизвестен (в `request completed` его нет, смотрим карту
-    // reqId→url). Неизвестный 500 и 500 на API/корневой странице — срочные:
-    // это пользовательский контур. Статика (manifest, .js/.css/.png) — обычный,
-    // служебные /api/health|version|metrics — заметный, но не блокирующий.
-    if (!url || url === '/') return 'urgent';
-    if (/^\/api\/(?:health|version|metrics)\b/.test(url)) return 'medium';
-    if (/^\/api\//.test(url)) return 'urgent';
-    if (/\.(?:js|css|png|ico|svg|woff2?|map)(?:\?|$)/i.test(url) || /^\/(?:manifest\.json|sw\.js|favicon)/.test(url)) return 'normal';
+    if (url && url !== '/' && isStaticUrl(url)) return 'normal';
     return 'urgent';
   }
 
@@ -245,29 +282,32 @@ function classifySeverity(line, ctx = {}) {
   //    before init»). Проверяем ДО NOISE_RE, т.к. legacy-фильтр шума его глушит.
   if (CLIENT_ERROR_RE.test(line)) return 'urgent';
 
-  // 3) известный шум
-  if (NOISE_RE.test(line)) return 'ignore';
+  // 3) известный шум (сеть IMAP, access-лог, FolderSorter-сеть и т.п.)
+  if (SEVERITY_NOISE_RE.test(line)) return 'ignore';
+
+  // 4) срочные признаки: падение процесса, двойной ответ, runtime-баг,
+  //    UnhandledRejection — проверяем ДО отсева строк без pino-уровня,
+  //    иначе systemd-строка `signal=SIGKILL` отсекалась как «не ошибка».
+  if (obj && Number(obj.level) === 60) return 'urgent';
+  if (URGENT_TEXT_RE.test(line)) return 'urgent';
+  // systemd-systemd: `Killing process … (python3) with signal SIGKILL` — это
+  // плановое убийство дочернего конвертера при остановке/таймауте, не падение
+  // самого сервиса. Считаем обычным (в сводке), чтобы не будить админа.
+  if (/Killing process .* with signal SIGKILL/i.test(line)) return 'normal';
 
   const m = LEVEL_RE.exec(line);
   const lvl = m ? Number(m[1]) : null;
   if (lvl !== null && lvl < 40) return 'ignore';
-  if (lvl === null && !ERROR_RE.test(line)) return 'ignore';
+  if (lvl === null && !ERROR_RE.test(line) && !CONSOLE_ERROR_RE.test(line)) return 'ignore';
 
-  // 4) срочные признаки: падение процесса, двойной ответ, runtime-баг
-  if (lvl === 60) return 'urgent';
-  if (/\b(fatal|uncaught|out of memory|OOM|Failed with result|status=9\/KILL|SIGKILL)\b/i.test(line)) return 'urgent';
-  if (/Reply was already sent|ERR_HTTP_HEADERS_SENT/i.test(line)) return 'urgent';
-  if (/is not defined|is not a function|Cannot read propert|Cannot access .* before initialization/i.test(line)) return 'urgent';
-  if (/Unhandled Promise Rejection/i.test(line)) {
-    if (/Already logged out/i.test(line)) return 'ignore';
-    return 'urgent';
-  }
-
-  // 5) фоновая кухня — только в панель
-  if (BACKGROUND_RE.test(line)) return 'normal';
-
-  // 6) заметно пользователю — но не блокирует
+  // 5) заметно пользователю — проверяем РАНЬШЕ фоновых сетевых формулировок
+  //    и ДО отсева строк без pino-уровня: `console.error('[IMAP] Authentication
+  //    failed...')` не содержит слова error, а рендер общей папки с ECONNRESET
+  //    не должен уходить в normal (найдено верификатором 19.12).
   if (MEDIUM_RE.test(line)) return 'medium';
+
+  // 6) фоновая кухня — только в панель
+  if (BACKGROUND_RE.test(line)) return 'normal';
 
   // 7) запрос пользователя с ошибкой (level 50 / ERROR_RE) → срочно
   const hasReq = !!(obj && (obj.reqId || obj.url || obj.req));
@@ -456,11 +496,26 @@ async function checkAndNotify(db, log) {
 
     let state = await readSettingJson(db, STATE_KEY);
     if (!state || typeof state !== 'object') {
-      // Миграция со старого fingerprint: считаем его базой для всех уровней,
-      // чтобы после выкатки не прислать разовый пуш по старому набору.
+      /* D-579 (верификатор 19.12.2026): миграция со старого fingerprint.
+         Раньше state.urgent/medium = legacy целиком, но новые отпечатки по
+         уровням с ним не совпадали → разовый шумный пуш после выкатки.
+         Теперь: если старый отпечаток уже был, считаем текущий набор УЖЕ
+         показанным (база = текущие fingerprint'и) и в этом прогоне не пушим —
+         дальше срабатывают только НОВЫЕ виды ошибок. */
       const legacy = await readSettingJson(db, LEGACY_FP_KEY);
-      const base = typeof legacy === 'string' ? legacy : '';
-      state = { urgent: base, medium: base, normal: base, last_medium_push_at: null, legacy_migrated: true };
+      const hasLegacy = typeof legacy === 'string' && legacy.length > 0;
+      state = {
+        urgent: hasLegacy ? fpU : '',
+        medium: hasLegacy ? fpM : '',
+        normal: hasLegacy ? fpN : '',
+        last_medium_push_at: null,
+        legacy_migrated: hasLegacy,
+      };
+      await writeSettingJson(db, STATE_KEY, state);
+      if (hasLegacy) {
+        log.info(`[LogMonitor] миграция legacy fingerprint — база взята из текущих видов, пуш в этот прогон не шлём (u=${analysis.counts.urgent}, m=${analysis.counts.medium}, n=${analysis.counts.normal})`);
+        return;
+      }
     }
 
     const now = Date.now();
@@ -535,9 +590,21 @@ async function checkAndNotify(db, log) {
  * последний digest из settings; `{ fresh: true }` пересобирает по журналу.
  */
 async function getSummary(db, log, opts = {}) {
-  if (!opts.fresh) {
+  const hasJournal = Array.isArray(_testLines) || process.platform === 'linux';
+  if (!opts.fresh || !hasJournal) {
     const cached = await readSettingJson(db, DIGEST_KEY);
     if (cached && cached.at) return { ...cached, cached: true };
+    // Нет журнала и нет кэша (dev/Windows): не затираем сохранённую сводку
+    // нулями — просто отдаём пустую структуру, ничего не записывая.
+    if (!hasJournal) {
+      return {
+        at: new Date().toISOString(), window: '3h', lines: 0,
+        counts: { urgent: 0, medium: 0, normal: 0 },
+        kinds: { urgent: 0, medium: 0, normal: 0 },
+        urgent: [], medium: [], normal: [],
+        note: 'журнал journalctl доступен только на Linux', cached: false,
+      };
+    }
   }
   try {
     const lines = await scanJournal();
@@ -573,7 +640,7 @@ function stop() {
 module.exports = {
   start, stop, checkAndNotify, getSummary,
   classify, classifySeverity, analyzeLines, prettify,
-  LEVEL_RE, ERROR_RE, NOISE_RE, BACKGROUND_RE, MEDIUM_RE, CLIENT_ERROR_RE,
+  LEVEL_RE, ERROR_RE, NOISE_RE, SEVERITY_NOISE_RE, BACKGROUND_RE, MEDIUM_RE, CLIENT_ERROR_RE, URGENT_TEXT_RE, CONSOLE_ERROR_RE,
   STATE_KEY, DIGEST_KEY,
   _setTestLines,
 };

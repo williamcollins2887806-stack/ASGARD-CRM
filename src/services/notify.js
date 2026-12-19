@@ -124,6 +124,13 @@ async function createNotification(db, { user_id, title, message, type, link, pri
               silent: true,
               requireInteraction: false,
             } : {}),
+            // D-579 (верификатор): срочная ошибка должна висеть на экране,
+            // пока админ её не увидит — requireInteraction:true в самом payload
+            // (sw.js читает payload.requireInteraction).
+            ...(prio === 'urgent' && String(type || '') === 'error' ? {
+              requireInteraction: true,
+              vibrate: [120, 60, 120],
+            } : {}),
             // D-558: акцент для денежных уведомлений — видно, что это счёт.
             ...(isMoney && !isMediumPriority ? {
               vibrate: [120, 60, 120],

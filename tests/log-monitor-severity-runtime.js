@@ -105,6 +105,41 @@ const L = {
     await mod.checkAndNotify(db, noopLog);
     const n4 = (await db.query('SELECT id FROM notifications WHERE id > $1', [afterUrg])).rows;
     ok('возврат к фону после срочных: пушей нет', n4.length === 0, `notifications=${n4.length}`);
+
+    // ── 6. Миграция legacy fingerprint: разового шумного пуша НЕТ ──────────
+    await db.query('DELETE FROM settings WHERE key = ANY($1::text[])', [keys]);
+    await db.query(
+      "INSERT INTO settings (key, value_json) VALUES ('log_monitor_fingerprint', $1)",
+      [JSON.stringify('[error] something old|[warn] [ScanOCR] ошибка файла')]
+    );
+    mod._setTestLines([L.http500, L.http500done, L.scan]);
+    const afterMig = (await db.query('SELECT COALESCE(MAX(id),0)::int AS m FROM notifications')).rows[0].m;
+    await mod.checkAndNotify(db, noopLog);
+    const nMig = (await db.query('SELECT id FROM notifications WHERE id > $1', [afterMig])).rows;
+    ok('миграция legacy fingerprint: разового пуша нет', nMig.length === 0, `notifications=${nMig.length}`);
+    const st = (await db.query("SELECT value_json FROM settings WHERE key = 'log_monitor_state' LIMIT 1")).rows[0];
+    ok('миграция: state создан с базой из текущих видов', !!st && /legacy_migrated":true/.test(String(st.value_json)));
+
+    // ── 7. getSummary(fresh) вне Linux не затирает сохранённый digest ─────
+    mod._setTestLines(null);
+    const digestBefore = {
+      at: new Date().toISOString(), window: '3h', lines: 42,
+      counts: { urgent: 5, medium: 3, normal: 7 }, kinds: { urgent: 2, medium: 1, normal: 2 },
+      urgent: [{ text: 'u', n: 5 }], medium: [{ text: 'm', n: 3 }], normal: [{ text: 'n', n: 7 }],
+    };
+    await db.query('DELETE FROM settings WHERE key = $1', [mod.DIGEST_KEY]);
+    await db.query('INSERT INTO settings (key, value_json) VALUES ($1, $2)', [mod.DIGEST_KEY, JSON.stringify(digestBefore)]);
+    if (process.platform !== 'linux') {
+      const res = await mod.getSummary(db, noopLog, { fresh: true });
+      const kept = (await db.query('SELECT value_json FROM settings WHERE key = $1 LIMIT 1', [mod.DIGEST_KEY])).rows[0];
+      let parsed = kept ? JSON.parse(kept.value_json) : null;
+      if (typeof parsed === 'string') parsed = JSON.parse(parsed);
+      ok('getSummary(fresh) вне Linux не затирает digest',
+        !!parsed && parsed.counts && parsed.counts.urgent === 5 && res && res.cached === true,
+        JSON.stringify(parsed && parsed.counts));
+    } else {
+      ok('getSummary(fresh) вне Linux не затирает digest', true, 'платформа linux — кейс не применим');
+    }
   } finally {
     // Откат: удаляем тестовые уведомления и восстанавливаем settings.
     await db.query('DELETE FROM notifications WHERE id > $1', [maxNotif]);
