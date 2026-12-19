@@ -132,7 +132,7 @@ const NOISE_BASE_PATTERNS = [
   '\\[FolderSorter\\][^\\n]*(?:ETIMEDOUT|ENETUNREACH|ECONNRESET|ECONNREFUSED|Connection not available|Unexpected close|Already logged out|NoConnection|ClosedAfterConnectTLS|Command failed|CONNECT_TIMEOUT|Failed to establish connection)',
   // D-442: пустой хвост `[FolderSorter] Error:` (ImapFlow без message) —
   // fingerprint LogMonitor 22.11. AI classification error НЕ глушим.
-  '\\[FolderSorter\\]\\s*Error:\\s*$',
+  '\\[FolderSorter\\]\\s*Error:\\s*(?:"|$)',
   // D-578: shared-drive — права кэша и краткий обрыв SMB-моста не будят админа.
   '\\[shared-drive/render\\][^\\n]*(?:EACCES|нет прав на кэш|CACHE_EACCES)',
   '\\[shared-drive/list\\] SMB-мост не ответил',
@@ -207,7 +207,9 @@ const MEDIUM_RE = new RegExp([
   '\\[shared-drive/render\\]',
   '\\[IMAP\\][^\\n]*(?:Authentication failed|auth failed|credentials|Sync error|Connection failed)',
   '\\[FolderSorter\\][^\\n]*(?:error|failed|Error:)',
-  '\\[MimirLive\\][^\\n]*(?:ошибка шлюза|отказ шлюза|сбой сокета|поставщик отклонил|rejected)',
+  // MimirLive: в medium только реальные сбои чата; операционные warn
+  // («сеанс открыт», «мозг ответил», «barge-in», «старт») — normal (в сводке).
+  '\\[MimirLive\\][^\\n]*(?:ошибка шлюза|отказ шлюза|сбой сокета|поставщик отклонил|rejected|мозг упал|беседа не создана|close failed|session\\.closed не пришёл|журнал сеанса не создан|аппенд отклонён)',
   '\\[Telephony\\][^\\n]*(?:shoulder insert|error|failed)',
   'Data API GET \\[',
   '\\[Data API\\][^\\n]*(?:GET|error|failed)',
@@ -295,7 +297,6 @@ function classifySeverity(line, ctx = {}) {
   const lvlNumPre = lvlPre ? Number(lvlPre) : null;
   if (CLIENT_ERROR_RE.test(line) && !/ingest failed/i.test(line)
       && (lvlNumPre === null || lvlNumPre >= 50)) return 'urgent';
-
   // 3) известный шум (сеть IMAP, access-лог, FolderSorter-сеть и т.п.)
   if (SEVERITY_NOISE_RE.test(line)) return 'ignore';
 
@@ -312,7 +313,7 @@ function classifySeverity(line, ctx = {}) {
   const m = LEVEL_RE.exec(line);
   const lvl = m ? Number(m[1]) : null;
   if (obj && Number(obj.level) === 60) return 'urgent';
-  if ((lvl === null || lvl >= 50) && URGENT_TEXT_RE.test(line)) return 'urgent';
+  if ((lvl === null || lvl >= 50) && !/non[- ]?fatal/i.test(line) && URGENT_TEXT_RE.test(line)) return 'urgent';
   // systemd: `Killing process … (python3) with signal SIGKILL` — плановое
   // убийство дочернего конвертера при остановке/таймауте, не падение сервиса.
   if (/Killing process .* with signal SIGKILL/i.test(line)) return 'normal';
@@ -330,12 +331,18 @@ function classifySeverity(line, ctx = {}) {
   // 6) фоновая кухня — только в панель
   if (BACKGROUND_RE.test(line)) return 'normal';
 
-  // 7) запрос пользователя с ошибкой (level 50 / ERROR_RE) → срочно.
+  // 7) запрос пользователя с ошибкой (level 50 / ERROR_RE без уровня) → срочно.
   //    Исключение: warn/error с пометкой `non-fatal` (field-academy/field-checkin)
-  //    — не срочная, а заметная (medium) даже если пришла с req/URL /api/**.
+  //    — не срочная, а заметная (medium). А для pino-warn (L40) с `[tag] error`
+  //    в тексте (estimates pdf report error) не делаем urgent: идёт в ветку 8.
+  //    MimirLive (голосовой чат) НИКОГДА не срочный: даже L50 с reqId — это
+  //    деградация чата, а не блокировка работы; ошибки → medium, остальное normal.
   const hasReq = !!(obj && (obj.reqId || obj.url || obj.req));
-  if (lvl >= 50 || ERROR_RE.test(line)) {
-    if (hasReq && isApiUrl && !/non[- ]fatal/i.test(line)) return 'urgent';
+  if (/\[MimirLive\]/i.test(line)) {
+    return lvl >= 50 ? 'medium' : 'normal';
+  }
+  if (lvl >= 50 || (lvl === null && ERROR_RE.test(line))) {
+    if (hasReq && isApiUrl && !/non[- ]?fatal/i.test(line)) return 'urgent';
     if (lvl >= 50) return 'medium';
     return 'normal';
   }
@@ -343,7 +350,7 @@ function classifySeverity(line, ctx = {}) {
   // 8) level 40 с URL пользовательского запроса → заметно (medium),
   //    например 40x/логическая ошибка в обработчике /api/**. Без URL и без
   //    признаков — обычное предупреждение (только панель). `non-fatal` — normal.
-  if (lvl === 40 && hasReq && isApiUrl && !/non[- ]fatal/i.test(line)) return 'medium';
+  if (lvl === 40 && hasReq && isApiUrl && !/non[- ]?fatal/i.test(line)) return 'medium';
   return 'normal';
 }
 

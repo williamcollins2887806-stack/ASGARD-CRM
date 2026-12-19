@@ -171,6 +171,14 @@ for (const [line, label] of ignores) {
     ['Dec 19 10:00:00 host node[1]: {"level":30,"time":1,"msg":"[MimirLive] контекст доставлен"}', 'normal', 'MimirLive info L30 — normal (в сводке)'],
     ['Dec 19 10:00:00 host node[1]: [FolderSorter] CRM folder structure initialized', 'normal', 'FolderSorter init — normal (в сводке)'],
     ['Dec 19 10:00:00 host node[1]: {"level":40,"time":1,"err":"x","msg":"[client-error] ingest failed"}', 'ignore', 'client-error ingest failed warn — не urgent'],
+    // 4-й раунд верификатора
+    ['Dec 19 10:00:00 host node[1]: {"level":50,"time":1,"reqId":"r1","msg":"[MimirLive] мозг упал"}', 'medium', 'MimirLive L50 с reqId — medium, не urgent'],
+    ['Dec 19 10:00:00 host node[1]: {"level":40,"time":1,"reqId":"r1","req":{"url":"/api/x"},"msg":"[estimates] pdf report error: ENOENT"}', 'medium', 'warn L40 [tag] error с URL — medium, не urgent'],
+    ['Dec 19 10:00:00 host node[1]: {"level":40,"time":1,"reqId":"r1","msg":"[MimirLive] сеанс открыт"}', 'normal', 'MimirLive операционный warn — normal'],
+    ['Dec 19 10:00:00 host node[1]: {"level":40,"time":1,"msg":"[MimirLive] barge-in"}', 'normal', 'MimirLive barge-in — normal'],
+    ['Dec 19 10:00:00 host node[1]: {"level":50,"time":1,"reqId":"r1","req":{"url":"/api/mimir-live/session"},"msg":"[MimirLive] ошибка шлюза"}', 'medium', 'MimirLive ошибка шлюза L50 с req — medium'],
+    ['Dec 19 10:00:00 host node[1]: {"level":40,"time":1,"msg":"[FolderSorter] Error:"}', 'ignore', 'pino пустой FolderSorter Error: — ignore (D-442)'],
+    ['Dec 19 10:00:00 host node[1]: {"level":50,"time":1,"reqId":"r1","msg":"[estimates] pdf report error: ENOENT"}', 'medium', 'L50 [tag] error с req — medium, не urgent'],
   ];
   const wrong = [];
   for (const [line, want, label] of cases) {
