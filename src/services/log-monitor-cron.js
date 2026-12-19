@@ -62,7 +62,7 @@ const LEVEL_RE = /"level":(40|50|60)\b/;
  * `console.error(...)` из сервисов (IMAP, Telephony) — такие строки идут
  * без `"level"` и раньше были невидимы (37 за 3 часа, нашёл верификатор).
  */
-const ERROR_RE = /\b(fatal|crash|uncaught|unhandled rejection|ECONNREFUSED|ETIMEDOUT|Cannot find module|module not found|SIGTERM|out of memory|OOM|Failed with result|status=9\/KILL)\b|\[[A-Za-z][\w-]*\]\s*(?:[A-Za-z ]{0,20})?error\b|:\s*Unexpected close\b|Reply was already sent|ERR_HTTP_HEADERS_SENT/i;
+const ERROR_RE = /\b(?<!non[- ])(fatal|crash|uncaught|unhandled rejection|ECONNREFUSED|ETIMEDOUT|Cannot find module|module not found|SIGTERM|out of memory|OOM|Failed with result|status=9\/KILL)\b|\[[A-Za-z][\w-]*\]\s*(?:[A-Za-z ]{0,20})?error\b|:\s*Unexpected close\b|Reply was already sent|ERR_HTTP_HEADERS_SENT/i;
 
 /**
  * Признаки срочной строки (проверяются ДО отсева «строк без pino-уровня»):
@@ -255,8 +255,14 @@ const STATIC_PATH_RE = /^\/(?:manifest\.json|sw\.js|favicon[^/]*|offline\.html)/
 
 function isStaticUrl(url) {
   const u = String(url || '').split('?')[0];
+  // ВАЖНО (верификатор 19.12.2026): `/api/files/download/uuid.png` — это API,
+  // а не статика. Проверяем префикс /api/ ДО расширения: 5xx на API всегда срочный.
+  if (/^\/api\//.test(u)) return false;
   return STATIC_URL_RE.test(u) || STATIC_PATH_RE.test(u);
 }
+
+/** Фоновые info-строки сервисов, которые полезно видеть в сводке панели (normal). */
+const NORMAL_INFO_RE = /\[MimirLive\]\s+(?:контекст доставлен|шлюз доступен)|\[FolderSorter\]\s+(?:CRM folder structure initialized|Moved UID|Processed)/i;
 
 /**
  * Трёхуровневая классификация строки журнала.
@@ -282,10 +288,21 @@ function classifySeverity(line, ctx = {}) {
   // 2) ошибка БРАУЗЕРА пользователя (падение UI): по новому правилу это ровно
   //    то, что мешает пользователю работать (белый экран, «Cannot access K
   //    before init»). Проверяем ДО NOISE_RE, т.к. legacy-фильтр шума его глушит.
-  if (CLIENT_ERROR_RE.test(line)) return 'urgent';
+  //    НО warn `[client-error] ingest failed` (сбой приёма телеметрии) — не
+  //    падение UI, его не будим: только настоящий client-error (level>=50 или
+  //    строка без pino-уровня).
+  const lvlPre = (LEVEL_RE.exec(line) || [])[1];
+  const lvlNumPre = lvlPre ? Number(lvlPre) : null;
+  if (CLIENT_ERROR_RE.test(line) && !/ingest failed/i.test(line)
+      && (lvlNumPre === null || lvlNumPre >= 50)) return 'urgent';
 
   // 3) известный шум (сеть IMAP, access-лог, FolderSorter-сеть и т.п.)
   if (SEVERITY_NOISE_RE.test(line)) return 'ignore';
+
+  // 3a) фоновые info-строки сервисов — в сводку (normal), не в шум и не в пуш.
+  //     Проверяем ДО отсева level<40: `req.log.info('[MimirLive] контекст доставлен')`
+  //     имеет level 30, а console.log FolderSorter — без уровня.
+  if (NORMAL_INFO_RE.test(line) && !/error|failed|failure/i.test(line)) return 'normal';
 
   // 4) срочные признаки: падение процесса, двойной ответ, runtime-баг,
   //    UnhandledRejection — проверяем ДО отсева строк без pino-уровня,
@@ -313,18 +330,20 @@ function classifySeverity(line, ctx = {}) {
   // 6) фоновая кухня — только в панель
   if (BACKGROUND_RE.test(line)) return 'normal';
 
-  // 7) запрос пользователя с ошибкой (level 50 / ERROR_RE) → срочно
+  // 7) запрос пользователя с ошибкой (level 50 / ERROR_RE) → срочно.
+  //    Исключение: warn/error с пометкой `non-fatal` (field-academy/field-checkin)
+  //    — не срочная, а заметная (medium) даже если пришла с req/URL /api/**.
   const hasReq = !!(obj && (obj.reqId || obj.url || obj.req));
   if (lvl >= 50 || ERROR_RE.test(line)) {
-    if (hasReq && isApiUrl) return 'urgent';
+    if (hasReq && isApiUrl && !/non[- ]fatal/i.test(line)) return 'urgent';
     if (lvl >= 50) return 'medium';
     return 'normal';
   }
 
   // 8) level 40 с URL пользовательского запроса → заметно (medium),
   //    например 40x/логическая ошибка в обработчике /api/**. Без URL и без
-  //    признаков — обычное предупреждение (только панель).
-  if (lvl === 40 && hasReq && isApiUrl) return 'medium';
+  //    признаков — обычное предупреждение (только панель). `non-fatal` — normal.
+  if (lvl === 40 && hasReq && isApiUrl && !/non[- ]fatal/i.test(line)) return 'medium';
   return 'normal';
 }
 
@@ -659,7 +678,7 @@ function stop() {
 module.exports = {
   start, stop, checkAndNotify, getSummary,
   classify, classifySeverity, analyzeLines, prettify,
-  LEVEL_RE, ERROR_RE, NOISE_RE, SEVERITY_NOISE_RE, BACKGROUND_RE, MEDIUM_RE, CLIENT_ERROR_RE, URGENT_TEXT_RE, CONSOLE_ERROR_RE,
+  LEVEL_RE, ERROR_RE, NOISE_RE, SEVERITY_NOISE_RE, BACKGROUND_RE, MEDIUM_RE, CLIENT_ERROR_RE, URGENT_TEXT_RE, CONSOLE_ERROR_RE, NORMAL_INFO_RE,
   STATE_KEY, DIGEST_KEY,
   _setTestLines,
 };

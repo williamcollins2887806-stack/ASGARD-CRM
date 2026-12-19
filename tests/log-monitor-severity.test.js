@@ -164,6 +164,13 @@ for (const [line, label] of ignores) {
     ['Dec 19 10:00:00 host node[1]: {"level":50,"time":1,"msg":"[MimirLive] сбой сокета шлюза"}', 'medium', 'MimirLive сбой сокета — medium'],
     ['Dec 19 10:00:00 host node[1]: [IMAP] Connection failed for account #112. Check IMAP_HOST and network access.', 'medium', 'IMAP Connection failed — medium (не шум)'],
     ['Dec 19 10:00:00 host node[1]: [Data API] GET [users]: boom', 'medium', 'Data API console.error — medium'],
+    // 3-й раунд верификатора
+    ['Dec 19 10:00:00 host node[1]: {"level":30,"time":1,"res":{"statusCode":500},"req":{"method":"GET","url":"/api/files/download/uuid.png"},"msg":"request completed"}', 'urgent', '5xx /api/files/*.png — API, срочный'],
+    ['Dec 19 10:00:00 host node[1]: {"level":40,"time":1,"reqId":"r1","req":{"url":"/api/field/checkin"},"msg":"[field-checkin] Academy check failed (non-fatal):"}', 'normal', 'non-fatal L40 с req — normal'],
+    ['Dec 19 10:00:00 host node[1]: {"level":50,"time":1,"url":"/api/field/checkin","msg":"[academy] PM notification failed (non-fatal):"}', 'medium', 'non-fatal L50 с URL — medium, не urgent'],
+    ['Dec 19 10:00:00 host node[1]: {"level":30,"time":1,"msg":"[MimirLive] контекст доставлен"}', 'normal', 'MimirLive info L30 — normal (в сводке)'],
+    ['Dec 19 10:00:00 host node[1]: [FolderSorter] CRM folder structure initialized', 'normal', 'FolderSorter init — normal (в сводке)'],
+    ['Dec 19 10:00:00 host node[1]: {"level":40,"time":1,"err":"x","msg":"[client-error] ingest failed"}', 'ignore', 'client-error ingest failed warn — не urgent'],
   ];
   const wrong = [];
   for (const [line, want, label] of cases) {
