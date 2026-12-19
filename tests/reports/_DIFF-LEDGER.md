@@ -16625,4 +16625,4 @@ tar БЕЗ `--delete` именно по этой причине — повтор
 - классификатор на реальных логах прода: за 24 ч — 1 срочный вид (UI `Cannot access 'K'`, уже закрыт выкаткой), 1 средний (MimirLive), 3 обычных вида; за 7 дней — 280 срочных видов (реальные 500/баги, которые раньше тонули в шуме), 26 средних, 73 обычных вида;
 - `verify_index_tags.js` — OK (0 MISSING/BROKEN); `verify_vendor_bundles.js` — OK; `bump_shell_version --check` — OK (20.28.1127).
 
-**Статус:** REVIEW — ждёт L3-верификатора и выкатки на прод.
+**Повторный L3-верификатор (19.12.2026):** первый прогон дал 8 FAIL (requireInteraction, RecordingFetcher, IMAP auth, 5xx статики/health, SIGKILL/UnhandledRejection, порядок BACKGROUND/MEDIUM, миграция legacy fingerprint, getSummary(fresh) вне Linux). Все закрыты в коммите 690181ba; тесты: severity 27/27, sight 5/5, runtime 15/15, urgent-push 7/7; shell 20.28.1128. Статус: REVIEW — на повторной проверке верификатора.
