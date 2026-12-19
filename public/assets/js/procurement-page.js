@@ -882,7 +882,8 @@ window.AsgardProcurementPage = (function() {
 
   /** Кто может привязать объект к заявке (зеркало бэка: инициатор или закупки/дирекция). */
   function canEditWork(pay) {
-    if (!pay || pay.status !== 'awaiting_dir') return false;
+    // D-579: черновик тоже можно — до решения директора (awaiting_dir).
+    if (!pay || (pay.status !== 'awaiting_dir' && pay.status !== 'draft')) return false;
     const r = (_user && _user.role) || '';
     if (!r) return false;
     if (['ADMIN', 'BUH', 'PROC', 'HEAD_PM', 'HEAD_TO'].includes(r) || /^DIRECTOR/.test(r)) return true;

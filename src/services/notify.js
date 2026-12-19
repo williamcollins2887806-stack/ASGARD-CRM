@@ -30,12 +30,19 @@ function toPushUrl(link) {
   return s;
 }
 
-async function createNotification(db, { user_id, title, message, type, link }) {
+async function createNotification(db, { user_id, title, message, type, link, priority }) {
   try {
     await db.query(`
       INSERT INTO notifications (user_id, title, message, type, link, is_read, created_at)
       VALUES ($1, $2, $3, $4, $5, false, NOW())
     `, [user_id, title, message, type || 'info', link || null]);
+
+    // D-579: уровни важности пуша. 'normal' — только колокольчик/SSE, без
+    // системного уведомления; 'medium' — тихий пуш; 'urgent' (по умолчанию
+    // для остальных типов) — как раньше, со звуком.
+    const prio = String(priority || '').toLowerCase();
+    const isNormalPriority = prio === 'normal';
+    const isMediumPriority = prio === 'medium';
 
     // SSE real-time notification event
     try {
@@ -47,6 +54,7 @@ async function createNotification(db, { user_id, title, message, type, link }) {
       const unreadCount = parseInt(countRes.rows[0].count, 10);
       sendToUser(user_id, 'notification', {
         title, message, type: type || 'info', link: link || null,
+        priority: prio || null,
         unread_count: unreadCount
       });
     } catch (e) { /* SSE may not be available */ }
@@ -70,7 +78,7 @@ async function createNotification(db, { user_id, title, message, type, link }) {
     // регресс шире задачи, найден верификатором 09.11.2026.
     const isTenderDigestEvent = /^tender[_:]/i.test(String(type || ''))
       || type === 'tender_analysis' || type === 'tender_calc' || type === 'tender_deadline';
-    if (!isTenderDigestEvent) {
+    if (!isTenderDigestEvent && !isNormalPriority) {
     try {
       // Get unread count for badge
       const countRes = await db.query(
@@ -110,8 +118,14 @@ async function createNotification(db, { user_id, title, message, type, link }) {
             tag: (type || 'asgard') + '-' + Date.now(),
             badge_count: badgeCount,
             icon: './assets/img/icon-192.png',
+            // D-579: «средние» пуши — тихие, без вибрации и requireInteraction,
+            // чтобы не дёргать админа на фоновые предупреждения.
+            ...(isMediumPriority ? {
+              silent: true,
+              requireInteraction: false,
+            } : {}),
             // D-558: акцент для денежных уведомлений — видно, что это счёт.
-            ...(isMoney ? {
+            ...(isMoney && !isMediumPriority ? {
               vibrate: [120, 60, 120],
               requireInteraction: true,
               renotify: true,
@@ -124,7 +138,10 @@ async function createNotification(db, { user_id, title, message, type, link }) {
               await webpush.sendNotification({
                 endpoint: sub.endpoint,
                 keys: { p256dh: sub.p256dh, auth: sub.auth }
-              }, payload, { urgency: 'high', TTL: 60 * 60 });
+              }, payload, {
+                urgency: isMediumPriority ? 'normal' : 'high',
+                TTL: isMediumPriority ? 12 * 60 * 60 : 60 * 60,
+              });
               pushSent++;
             } catch (pushErr) {
               if (pushErr.statusCode === 410 || pushErr.statusCode === 404) {

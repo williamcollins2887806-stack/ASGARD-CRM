@@ -64,6 +64,14 @@ const H = (t) => ({ Authorization: 'Bearer ' + t });
   });
   ok(r.status === 200, 'привязку можно снять (' + r.status + ')');
 
+  // D-579: черновик (status='draft') — привязывать объект можно (63×409 Тапенова).
+  await db.query(`UPDATE payment_invoices SET status='draft' WHERE id=$1`, [pay.id]);
+  r = await fetch(BASE + `/api/payment-invoices/${pay.id}/work`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...H(tok) }, body: JSON.stringify({ work_id: w.id })
+  });
+  j = await r.json().catch(() => ({}));
+  ok(r.status === 200 && Number(j.work_id) === Number(w.id), 'черновик: работа привязана (' + r.status + ')');
+
   await db.query(`UPDATE payment_invoices SET status='pending_payment' WHERE id=$1`, [pay.id]);
   r = await fetch(BASE + `/api/payment-invoices/${pay.id}/work`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...H(tok) }, body: JSON.stringify({ work_id: w.id })

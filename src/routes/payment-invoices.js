@@ -1743,7 +1743,13 @@ async function routes(fastify) {
     const isOwner = Number(pay.created_by) === Number(req.user.id);
     const isPriv = ['ADMIN', 'BUH', 'PROC', 'HEAD_PM', 'HEAD_TO'].includes(r) || /^DIRECTOR/.test(r);
     if (!isOwner && !isPriv) return reply.code(403).send({ error: 'Привязать объект может инициатор счёта или закупки' });
-    if (pay.status !== 'awaiting_dir') {
+    /* D-579 (19.12.2026, заказчик): черновик (status='draft') — это счёт,
+       который ещё НЕ отправлялся директору. Пользователь (Тапенов, 63×409 по
+       счёту 665) пытался привязать объект в модалке черновика — сервер отвечал
+       «Счёт уже рассмотрен директором», хотя решения не было. Разрешаем
+       привязку на draft и awaiting_dir: до решения директора объект — обычное
+       поле заявки. После решения (pending_payment и далее) — по-прежнему 409. */
+    if (pay.status !== 'awaiting_dir' && pay.status !== 'draft') {
       return reply.code(409).send({ error: 'Счёт уже рассмотрен директором — объект не меняем', status: pay.status });
     }
     const workId = b.work_id == null || b.work_id === '' ? null : parseInt(b.work_id, 10);

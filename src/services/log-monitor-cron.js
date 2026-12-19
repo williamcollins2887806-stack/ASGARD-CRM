@@ -10,8 +10,25 @@
  * за 7 дней — 4 строки (все systemd про SIGKILL). 1 362 ошибки приложения
  * за неделю монитор не видел вообще.
  *
- * Теперь читаем без `-p` и фильтруем по `"level":40|50` в теле pino-строки.
+ * Теперь читаем без `-p` и фильтруем по `"level":40|50|60` в теле pino-строки.
  * Плюс отдельно берём systemd-строки (они идут без JSON и без level).
+ *
+ * D-579 (19.12.2026, заказчик): «переделай пуши от Мимира по логам на обычные,
+ * средние, срочные; чтобы шум не шёл, а только то, что реально нужно видеть».
+ *
+ *   urgent — мешает пользователям работать: HTTP 5xx на /api/**, падение
+ *            процесса (SIGKILL/OOM/Failed with result), двойной ответ,
+ *            ReferenceError/TypeError/UnhandledRejection, ошибка БД в запросе
+ *            пользователя. Пуш СРАЗУ, urgency high, не исчезает сам.
+ *   medium — заметно пользователю/деградирует опыт: ошибка API данных, чат
+ *            Мимира, отметка табеля, рендер файла общей папки, реальная
+ *            ошибка почты, неизвестный level 50. Пуш не чаще раза в 12 часов,
+ *            без звука/вибрации (silent), чтобы не дёргать.
+ *   normal — фоновая кухня, пользователю не видна: ScanOCR, RecordingFetcher,
+ *            JobQueue retry, MimirLive, cron-обслуживание, сетевые таймауты,
+ *            битый JSON от клиента. ТОЛЬКО сводка в панели сервера, БЕЗ пуша
+ *            и БЕЗ записи в колокольчик.
+ *   ignore — известный шум (NOISE_RE) и обычные info/warn без признаков.
  */
 
 const cron = require('node-cron');
@@ -21,11 +38,21 @@ const execAsync = promisify(exec);
 
 let _task = null;
 
+/** Тестовый инжект строк журнала (рантайм-тест без journalctl). */
+let _testLines = null;
+function _setTestLines(lines) { _testLines = Array.isArray(lines) ? lines : null; }
+
 /**
  * D-322: отпечаток видов ошибок прошлого уведомления. Живёт в памяти процесса:
  * после рестарта пуш придёт один раз, дальше — только при НОВОМ виде ошибки.
+ * Оставлен для обратной совместимости; основной state теперь в settings.
  */
 let lastFingerprint = '';
+
+const STATE_KEY = 'log_monitor_state';
+const DIGEST_KEY = 'log_monitor_digest';
+const LEGACY_FP_KEY = 'log_monitor_fingerprint';
+const MEDIUM_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 
 /** Уровни pino, которые считаются дефектом: 40=warn, 50=error, 60=fatal. */
 const LEVEL_RE = /"level":(40|50|60)\b/;
@@ -42,7 +69,8 @@ const ERROR_RE = /\b(fatal|crash|uncaught|unhandled rejection|ECONNREFUSED|ETIME
  *  - RecordingFetcher: webhook — основной путь записей, фетчер страховка;
  *  - *Cron / ReportScheduler / ShiftAutocomplete: фоновые задачи, пишут warn при
  *    штатных «нет данных»;
- *  - request completed: access-лог Fastify;
+ *  - request completed: access-лог Fastify (НО: 5xx ловим ДО этого фильтра —
+ *    см. classifySeverity, иначе HTTP 500 оставался невидимым);
  *  - [client-error]: ошибки БРАУЗЕРА, не сервера. Их разбирают по source/dev-хосту,
  *    админу в 3 часа ночи они не нужны;
  *  - Reply was already sent / ERR_HTTP_HEADERS_SENT: до D-307 это был массовый
@@ -76,6 +104,9 @@ const NOISE_RE = new RegExp([
   '\\[IMAP\\] Sync error[^\\n]*:\\s*$',
   'Async client error account=[^\\n]*(?:ECONNRESET|NoConnection|Already logged out|ETIMEOUT|ETIMEDOUT)',
   'Async client error account=',
+  // Сетевой DNS-глюк Яндекс.Почты (EAI_AGAIN) — тот же класс, что ECONNRESET.
+  '\\[IMAP\\] Sync error[^\\n]*\\(code=EAI_AGAIN\\)',
+  'getaddrinfo EAI_AGAIN',
   // ImapFlow: гонка logout/reauth → Unhandled Rejection «Already logged out».
   // Синк после этого обычно проходит; будить админа незачем.
   '"message":"Already logged out"[^\\n]*"msg":"Unhandled Promise Rejection"',
@@ -100,7 +131,160 @@ const NOISE_RE = new RegExp([
   // «поймает деплой-гейт», хотя гейт этого класса не видел (нашёл верификатор).
 ].join('|'), 'i');
 
-/** Разбор одной строки журнала. Возвращает 'error' | 'ignore'. */
+/**
+ * Фоновая кухня (normal): пользователь этих строк не видит. Сюда НЕ попадают
+ * реальные ошибки пользовательских API — они ниже.
+ */
+const BACKGROUND_RE = new RegExp([
+  '\\[ScanOCR\\]',
+  '\\[JobQueue\\]',
+  '\\[RecordingFetcher\\]',
+  '\\[shared-drive/distributor\\]',
+  '\\[OverdueCron\\]',
+  '\\[PromisedInbound\\]',
+  '\\[personal-kanban-reminders-cron\\]',
+  '\\[EscalationChecker\\]',
+  '\\[thing-pipeline\\]',
+  '\\[Mimir Suggestions\\]',
+  '\\[TenderOCR\\]',
+  '\\[SSE\\] Dispatcher cleanup error',
+  '\\[IMAP-AI\\][^\\n]*(?:Connection terminated|timeout exceeded|ECONNRESET|ETIMEDOUT)',
+  '\\[mimir-chat\\] (?:помечено interrupted|заполнено пустых|sweepStaleRuns|заголовок чата)',
+  'pbx operator maintenance',
+  // Клиент прислал битый JSON / rate limit / сетевой таймаут — не наш дефект.
+  'Expected property name or .* in JSON',
+  'Unexpected token .* in JSON',
+  'Rate limit exceeded',
+  'Connection terminated due to connection timeout',
+  'Connection terminated unexpectedly',
+  'timeout exceeded when trying to connect',
+  '\\bECONNRESET\\b', '\\bETIMEDOUT\\b', '\\bEPIPE\\b',
+  'Client has encountered a connection error',
+  'terminating connection',
+].join('|'), 'i');
+
+/**
+ * Заметные пользователю (medium): не блокируют работу целиком, но человек
+ * видит отказ/деградацию. Сюда — рендер файла общей папки, реальные ошибки
+ * почты (сеть уже отсеяна NOISE_RE), ошибки Data API, отметки табеля, голос
+ * Мимира и телеметрия звонков.
+ */
+const MEDIUM_RE = new RegExp([
+  '\\[shared-drive/render\\]',
+  '\\[IMAP\\]',
+  '\\[FolderSorter\\]',
+  '\\[MimirLive\\]',
+  '\\[Telephony\\]',
+  'Data API GET \\[',
+  'Get conversations error',
+  'attendance_mark_failed',
+].join('|'), 'i');
+
+/** Префикс ошибки, которую присылает браузер пользователя (реальное падение UI). */
+const CLIENT_ERROR_RE = /\[client-error\]/i;
+
+/** Разбор pino-строки (журнал journald добавляет префикс до `{`). */
+function parsePino(line) {
+  if (!line) return null;
+  const i = line.indexOf('{');
+  if (i < 0) return null;
+  try { return JSON.parse(line.slice(i)); } catch (_) { return null; }
+}
+
+/** Карта reqId → url по строкам `incoming request` (для 5xx без url). */
+function buildReqUrlMap(lines) {
+  const map = new Map();
+  for (const line of lines) {
+    if (!line || !line.includes('"reqId"')) continue;
+    const o = parsePino(line);
+    if (!o || !o.reqId) continue;
+    const url = (o.req && o.req.url) || o.url;
+    if (url) map.set(String(o.reqId), String(url));
+  }
+  return map;
+}
+
+function reqUrlOf(line, obj, ctx) {
+  if (obj) {
+    if (obj.req && obj.req.url) return String(obj.req.url);
+    if (obj.url) return String(obj.url);
+    if (obj.reqId && ctx && ctx.reqUrlById) return ctx.reqUrlById.get(String(obj.reqId)) || '';
+  }
+  const m = /"url":"([^"]+)"/.exec(String(line || ''));
+  return m ? m[1] : '';
+}
+
+/**
+ * Трёхуровневая классификация строки журнала.
+ * Возвращает 'urgent' | 'medium' | 'normal' | 'ignore'.
+ */
+function classifySeverity(line, ctx = {}) {
+  if (!line) return 'ignore';
+  const obj = parsePino(line);
+  const statusCode = obj && obj.res ? Number(obj.res.statusCode) : null;
+  const url = reqUrlOf(line, obj, ctx);
+  const isApiUrl = /^\/api\//.test(url) && !/^\/api\/(?:health|version|metrics)\b/.test(url);
+
+  // 1) HTTP 5xx — срочно, ДО NOISE_RE и ДО проверки level: access-лог
+  //    Fastify пишет `request completed` с level 30, поэтому старый classify
+  //    его игнорировал и 500-е не попадали в уведомления вообще.
+  if (statusCode >= 500) {
+    // URL бывает неизвестен (в `request completed` его нет, смотрим карту
+    // reqId→url). Неизвестный 500 и 500 на API/корневой странице — срочные:
+    // это пользовательский контур. Статика (manifest, .js/.css/.png) — обычный,
+    // служебные /api/health|version|metrics — заметный, но не блокирующий.
+    if (!url || url === '/') return 'urgent';
+    if (/^\/api\/(?:health|version|metrics)\b/.test(url)) return 'medium';
+    if (/^\/api\//.test(url)) return 'urgent';
+    if (/\.(?:js|css|png|ico|svg|woff2?|map)(?:\?|$)/i.test(url) || /^\/(?:manifest\.json|sw\.js|favicon)/.test(url)) return 'normal';
+    return 'urgent';
+  }
+
+  // 2) ошибка БРАУЗЕРА пользователя (падение UI): по новому правилу это ровно
+  //    то, что мешает пользователю работать (белый экран, «Cannot access K
+  //    before init»). Проверяем ДО NOISE_RE, т.к. legacy-фильтр шума его глушит.
+  if (CLIENT_ERROR_RE.test(line)) return 'urgent';
+
+  // 3) известный шум
+  if (NOISE_RE.test(line)) return 'ignore';
+
+  const m = LEVEL_RE.exec(line);
+  const lvl = m ? Number(m[1]) : null;
+  if (lvl !== null && lvl < 40) return 'ignore';
+  if (lvl === null && !ERROR_RE.test(line)) return 'ignore';
+
+  // 4) срочные признаки: падение процесса, двойной ответ, runtime-баг
+  if (lvl === 60) return 'urgent';
+  if (/\b(fatal|uncaught|out of memory|OOM|Failed with result|status=9\/KILL|SIGKILL)\b/i.test(line)) return 'urgent';
+  if (/Reply was already sent|ERR_HTTP_HEADERS_SENT/i.test(line)) return 'urgent';
+  if (/is not defined|is not a function|Cannot read propert|Cannot access .* before initialization/i.test(line)) return 'urgent';
+  if (/Unhandled Promise Rejection/i.test(line)) {
+    if (/Already logged out/i.test(line)) return 'ignore';
+    return 'urgent';
+  }
+
+  // 5) фоновая кухня — только в панель
+  if (BACKGROUND_RE.test(line)) return 'normal';
+
+  // 6) заметно пользователю — но не блокирует
+  if (MEDIUM_RE.test(line)) return 'medium';
+
+  // 7) запрос пользователя с ошибкой (level 50 / ERROR_RE) → срочно
+  const hasReq = !!(obj && (obj.reqId || obj.url || obj.req));
+  if (lvl >= 50 || ERROR_RE.test(line)) {
+    if (hasReq && isApiUrl) return 'urgent';
+    if (lvl >= 50) return 'medium';
+    return 'normal';
+  }
+
+  // 8) level 40 с URL пользовательского запроса → заметно (medium),
+  //    например 40x/логическая ошибка в обработчике /api/**. Без URL и без
+  //    признаков — обычное предупреждение (только панель).
+  if (lvl === 40 && hasReq && isApiUrl) return 'medium';
+  return 'normal';
+}
+
+/** Разбор одной строки журнала (legacy-контракт D-312). */
 function classify(line) {
   if (!line) return 'ignore';
   if (NOISE_RE.test(line)) return 'ignore';
@@ -111,7 +295,7 @@ function classify(line) {
 }
 
 /** Чистим строку для превью: убираем системный префикс journald и JSON-мусор. */
-function prettify(line) {
+function prettify(line, ctx) {
   let s = line;
   const nodeIdx = s.indexOf(']: ');
   if (nodeIdx > -1) s = s.slice(nodeIdx + 3);
@@ -120,26 +304,119 @@ function prettify(line) {
     const i = s.indexOf('{');
     if (i > -1) {
       const o = JSON.parse(s.slice(i));
-      if (o.msg) s = (o.level >= 50 ? '[error] ' : '[warn] ') + o.msg;
+      if (o.res && Number(o.res.statusCode) >= 500 && o.msg === 'request completed') {
+        let url = (o.req && o.req.url)
+          || (o.reqId && ctx && ctx.reqUrlById && ctx.reqUrlById.get(String(o.reqId)))
+          || '';
+        // Нормализуем query: `?since=385` и `?since=390` — один вид ошибки,
+        // иначе fingerprint раздувается на каждый счётчик.
+        url = String(url).split('?')[0].replace(/\?token=[^&]*/g, '');
+        if (url.length > 70) url = url.slice(0, 70) + '…';
+        s = `[error] HTTP ${o.res.statusCode}${url ? ' ' + url : ''}`;
+      } else if (CLIENT_ERROR_RE.test(String(o.msg || '')) && o.message) {
+        // [client-error] без текста исключения бесполезен в пуше.
+        const url = o.url ? String(o.url).replace(/^https?:\/\/[^/]+/, '') : '';
+        s = `[error] UI: ${String(o.message).slice(0, 100)}${url ? ' @ ' + url.slice(0, 50) : ''}`;
+      } else if (o.msg) {
+        s = (o.level >= 50 ? '[error] ' : '[warn] ') + o.msg;
+      }
     }
   } catch (_) { /* не JSON — оставляем как есть */ }
   return s.slice(0, 160);
 }
 
+/** Сгруппировать строки журнала по трём уровням важности. */
+function analyzeLines(lines) {
+  const list = Array.isArray(lines) ? lines : [];
+  const ctx = { reqUrlById: buildReqUrlMap(list) };
+  const buckets = { urgent: new Map(), medium: new Map(), normal: new Map() };
+  const counts = { urgent: 0, medium: 0, normal: 0 };
+
+  for (const line of list) {
+    const sev = classifySeverity(line, ctx);
+    if (sev === 'ignore') continue;
+    const key = prettify(line, ctx);
+    const map = buckets[sev];
+    map.set(key, (map.get(key) || 0) + 1);
+    counts[sev]++;
+  }
+
+  const out = { urgent: [], medium: [], normal: [], counts, kinds: {} };
+  for (const sev of ['urgent', 'medium', 'normal']) {
+    out[sev] = [...buckets[sev].entries()]
+      .map(([text, n]) => ({ text, n }))
+      .sort((a, b) => b.n - a.n);
+    out.kinds[sev] = out[sev].length;
+  }
+  return out;
+}
+
+function previewOf(items, limit = 5) {
+  return (items || []).slice(0, limit)
+    .map(({ text, n }) => (n > 1 ? `${text} (×${n})` : text))
+    .join('\n');
+}
+
+function digestOf(analysis, linesCount) {
+  return {
+    at: new Date().toISOString(),
+    window: '3h',
+    lines: linesCount,
+    counts: analysis.counts,
+    kinds: analysis.kinds,
+    urgent: analysis.urgent.slice(0, 20),
+    medium: analysis.medium.slice(0, 20),
+    normal: analysis.normal.slice(0, 20),
+  };
+}
+
+async function readSettingJson(db, key) {
+  try {
+    const { rows } = await db.query('SELECT value_json FROM settings WHERE key = $1 LIMIT 1', [key]);
+    if (!rows[0]) return null;
+    let raw = rows[0].value_json;
+    try { raw = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_) {}
+    if (typeof raw === 'string') {
+      try { return JSON.parse(raw); } catch (_) { return raw; }
+    }
+    return raw;
+  } catch (_) { return null; }
+}
+
+async function writeSettingJson(db, key, value) {
+  const str = JSON.stringify(value);
+  try {
+    // ON CONFLICT (key) не годится: PK таблицы settings — по `id`, а `key`
+    // не уникален (проверено на проде 23.10). Делаем update-then-insert.
+    const upd = await db.query(
+      'UPDATE settings SET value_json = $1, updated_at = NOW() WHERE key = $2',
+      [str, key]
+    );
+    if (upd.rowCount === 0) {
+      await db.query('INSERT INTO settings (key, value_json) VALUES ($1, $2)', [key, str]);
+    }
+  } catch (_) { /* не критично: в худшем случае пришлём лишний пуш */ }
+}
+
+async function scanJournal() {
+  // D-312: БЕЗ `-p warning` — pino пишет в journal с PRIORITY=6, и `-p`
+  // отдавал за 3 часа «No entries» (за неделю 4 строки, все systemd).
+  // Без `tail -n 20000`: за 3 часа журнал даёт ~25 500 строк, хвост обрезал
+  // 9 577 из них, включая ~275 реальных ошибок. Читаем окно целиком,
+  // ограничение — только по времени (--since) и по объёму maxBuffer.
+  if (Array.isArray(_testLines)) return _testLines.slice();
+  // journalctl — только Linux (dev/Windows/клон: журнала нет, не падаем).
+  if (process.platform !== 'linux') return [];
+  const { stdout } = await execAsync(
+    'journalctl -u asgard-crm --since "3 hours ago" --no-pager -o short 2>/dev/null',
+    { timeout: 45000, maxBuffer: 256 * 1024 * 1024 }
+  );
+  return stdout.split('\n').filter(Boolean);
+}
+
 async function checkAndNotify(db, log) {
   try {
-    // D-312: БЕЗ `-p warning` — pino пишет в journal с PRIORITY=6, и `-p`
-    // отдавал за 3 часа «No entries» (за неделю 4 строки, все systemd).
-    // Без `tail -n 20000`: за 3 часа журнал даёт ~25 500 строк, хвост обрезал
-    // 9 577 из них, включая ~275 реальных ошибок. Читаем окно целиком,
-    // ограничение — только по времени (--since) и по объёму maxBuffer.
-    const { stdout } = await execAsync(
-      'journalctl -u asgard-crm --since "3 hours ago" --no-pager -o short 2>/dev/null',
-      { timeout: 45000, maxBuffer: 256 * 1024 * 1024 }
-    );
-
-    const lines = stdout.split('\n').filter(Boolean);
-    const errors = lines.filter((l) => classify(l) === 'error');
+    const lines = await scanJournal();
 
     // Само-диагностика: если строк много, а ошибок ноль — это подозрительно.
     if (lines.length === 0) {
@@ -147,8 +424,21 @@ async function checkAndNotify(db, log) {
       return;
     }
 
-    if (errors.length === 0) {
+    const analysis = analyzeLines(lines);
+    const digest = digestOf(analysis, lines.length);
+    await writeSettingJson(db, DIGEST_KEY, digest);
+
+    const total = analysis.counts.urgent + analysis.counts.medium + analysis.counts.normal;
+    if (total === 0) {
       log.info(`[LogMonitor] Check passed — 0 ошибок из ${lines.length} строк за 3ч`);
+      // если раньше что-то было — сбрасываем отпечатки, чтобы возврат ловился
+      const state = await readSettingJson(db, STATE_KEY);
+      if (state && typeof state === 'object') {
+        await writeSettingJson(db, STATE_KEY, {
+          ...state, urgent: '', medium: '', normal: '',
+          updated_at: new Date().toISOString(),
+        });
+      }
       return;
     }
 
@@ -159,78 +449,111 @@ async function checkAndNotify(db, log) {
 
     const { createNotification } = require('./notify');
 
-    // Группируем по тексту: 900 одинаковых строк не должны занимать 5 слотов.
-    const counts = new Map();
-    for (const line of errors) {
-      const key = prettify(line);
-      counts.set(key, (counts.get(key) || 0) + 1);
+    const fp = (items) => (items || []).map((x) => x.text).sort().join('|').slice(0, 4000);
+    const fpU = fp(analysis.urgent);
+    const fpM = fp(analysis.medium);
+    const fpN = fp(analysis.normal);
+
+    let state = await readSettingJson(db, STATE_KEY);
+    if (!state || typeof state !== 'object') {
+      // Миграция со старого fingerprint: считаем его базой для всех уровней,
+      // чтобы после выкатки не прислать разовый пуш по старому набору.
+      const legacy = await readSettingJson(db, LEGACY_FP_KEY);
+      const base = typeof legacy === 'string' ? legacy : '';
+      state = { urgent: base, medium: base, normal: base, last_medium_push_at: null, legacy_migrated: true };
     }
 
-    // D-322: не будим админа, если набор ошибок ТОТ ЖЕ, что в прошлый раз
-    // (окно 3 часа). Иначе повторяющийся шум превращался в пуш каждые 3 часа.
-    // Сравниваем отпечаток видов: НОВЫЙ вид ошибки всегда проходит.
-    //
-    // D-323: отпечаток храним В БД, а не в памяти процесса. 23.10 сервис
-    // рестартовал 22 раза за сутки, память каждый раз обнулялась — и один
-    // и тот же `[field-api]` прилетал снова. Таблица settings уже есть,
-    // отдельная миграция не нужна.
-    const fingerprint = [...counts.keys()].sort().join('|').slice(0, 4000);
-    let prevFingerprint = '';
-    try {
-      const { rows } = await db.query(
-        "SELECT value_json FROM settings WHERE key = 'log_monitor_fingerprint' LIMIT 1"
-      );
-      // value_json — текст, но пишем мы JSON.stringify: снимаем кавычки и
-      // экранирование, иначе сравнение всегда даёт «другой набор».
-      let raw = rows[0] ? rows[0].value_json : '';
-      try { raw = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_) {}
-      prevFingerprint = raw == null ? '' : String(raw);
-    } catch (_) { prevFingerprint = lastFingerprint; }
+    const now = Date.now();
+    const lastMed = state.last_medium_push_at ? Date.parse(state.last_medium_push_at) : 0;
+    const mediumCooldownOk = !lastMed || (now - lastMed) >= MEDIUM_COOLDOWN_MS;
 
-    if (fingerprint === prevFingerprint) {
-      log.info(`[LogMonitor] ${errors.length} errors — тот же набор, что и в прошлый раз, пуш не шлём`);
-      return;
-    }
-    lastFingerprint = fingerprint;
-    // ON CONFLICT (key) не годится: PK таблицы settings — по `id`, а `key`
-    // не уникален (проверено на проде 23.10). Делаем update-then-insert.
-    try {
-      const upd = await db.query(
-        "UPDATE settings SET value_json = $1, updated_at = NOW() WHERE key = 'log_monitor_fingerprint'",
-        [JSON.stringify(fingerprint)]
-      );
-      if (upd.rowCount === 0) {
-        await db.query(
-          "INSERT INTO settings (key, value_json) VALUES ('log_monitor_fingerprint', $1)",
-          [JSON.stringify(fingerprint)]
-        );
+    const urgentNew = !!fpU && fpU !== String(state.urgent || '');
+    const mediumNew = !!fpM && fpM !== String(state.medium || '');
+
+    let notifiedUrgent = false;
+    let notifiedMedium = false;
+
+    if (urgentNew) {
+      const title = `🚨 Срочные ошибки в логах: ${analysis.counts.urgent} за 3ч (${analysis.kinds.urgent} вид.)`;
+      const medNote = analysis.counts.medium > 0
+        ? `\n\nЕсть ещё заметные ошибки: ${analysis.counts.medium} (${analysis.kinds.medium} вид.) — смотри в панели.`
+        : '';
+      const message = `Мешают пользователям работать — нужно реагировать.\n\n${previewOf(analysis.urgent)}${medNote}\n\nОткрой Панель сервера → Мимир.`;
+      for (const admin of admins) {
+        await createNotification(db, {
+          user_id: admin.id,
+          title,
+          message,
+          type: 'error',
+          link: '/system-panel',
+          priority: 'urgent',
+        });
       }
-    } catch (_) { /* не критично: в худшем случае пришлём лишний пуш */ }
-    lastFingerprint = fingerprint;
-
-    const preview = [...counts.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .map(([text, n]) => (n > 1 ? `${text} (×${n})` : text))
-      .join('\n');
-
-    const kinds = counts.size;
-    const title = `Ошибки в логах: ${errors.length} за 3 часа (${kinds} вид.)`;
-    const message = `Автомониторинг обнаружил ошибки.\n\n${preview}\n\nОткрой Панель сервера → Мимир для анализа.`;
-
-    for (const admin of admins) {
-      await createNotification(db, {
-        user_id: admin.id,
-        title,
-        message,
-        type: 'error',
-        link: '/system-panel',
-      });
+      notifiedUrgent = true;
+    } else if (mediumNew && mediumCooldownOk) {
+      const title = `⚠️ Заметные ошибки в логах: ${analysis.counts.medium} за 3ч (${analysis.kinds.medium} вид.)`;
+      const message = `Заметны пользователям, но не блокируют работу.\n\n${previewOf(analysis.medium)}\n\nОткрой Панель сервера → Мимир.`;
+      for (const admin of admins) {
+        await createNotification(db, {
+          user_id: admin.id,
+          title,
+          message,
+          type: 'warning',
+          link: '/system-panel',
+          priority: 'medium',
+        });
+      }
+      notifiedMedium = true;
     }
 
-    log.warn(`[LogMonitor] ${errors.length} errors (${kinds} kinds) — notified ${admins.length} admin(s)`);
+    // Отпечатки: normal обновляем всегда (пуша нет). Medium обновляем только
+    // когда реально отправили пуш; иначе он повторится после «остывания».
+    state.urgent = fpU;
+    state.normal = fpN;
+    if (notifiedMedium) {
+      state.medium = fpM;
+      state.last_medium_push_at = new Date(now).toISOString();
+    } else if (!mediumNew) {
+      state.medium = fpM;
+    }
+    state.updated_at = new Date(now).toISOString();
+    lastFingerprint = fpU;
+    await writeSettingJson(db, STATE_KEY, state);
+
+    if (notifiedUrgent || notifiedMedium) {
+      log.warn(`[LogMonitor] notified ${admins.length} admin(s): urgent=${notifiedUrgent ? analysis.counts.urgent : 0}, medium=${notifiedMedium ? analysis.counts.medium : 0}, normal=${analysis.counts.normal} (только панель)`);
+    } else {
+      log.info(`[LogMonitor] ${total} событий — новых пушей нет (u=${analysis.counts.urgent}, m=${analysis.counts.medium}, n=${analysis.counts.normal})`);
+    }
   } catch (e) {
     log.error('[LogMonitor] Check failed: ' + e.message);
+  }
+}
+
+/**
+ * Сводка ошибок по важности для панели сервера. По умолчанию отдаёт
+ * последний digest из settings; `{ fresh: true }` пересобирает по журналу.
+ */
+async function getSummary(db, log, opts = {}) {
+  if (!opts.fresh) {
+    const cached = await readSettingJson(db, DIGEST_KEY);
+    if (cached && cached.at) return { ...cached, cached: true };
+  }
+  try {
+    const lines = await scanJournal();
+    const analysis = analyzeLines(lines);
+    const digest = digestOf(analysis, lines.length);
+    await writeSettingJson(db, DIGEST_KEY, digest);
+    return { ...digest, cached: false };
+  } catch (e) {
+    if (log) log.error('[LogMonitor] getSummary failed: ' + e.message);
+    return {
+      at: new Date().toISOString(), window: '3h', lines: 0,
+      counts: { urgent: 0, medium: 0, normal: 0 },
+      kinds: { urgent: 0, medium: 0, normal: 0 },
+      urgent: [], medium: [], normal: [],
+      error: e.message, cached: false,
+    };
   }
 }
 
@@ -240,11 +563,17 @@ function start(db, log) {
     checkAndNotify(db, log);
   }, { timezone: 'Europe/Moscow' });
 
-  log.info('[LogMonitor] Cron started — checks every 3 hours (pino level 40/50/60)');
+  log.info('[LogMonitor] Cron started — checks every 3 hours (pino level 40/50/60; уровни: срочные/средние/обычные)');
 }
 
 function stop() {
   if (_task) { _task.stop(); _task = null; }
 }
 
-module.exports = { start, stop, checkAndNotify, classify, prettify, LEVEL_RE, ERROR_RE, NOISE_RE };
+module.exports = {
+  start, stop, checkAndNotify, getSummary,
+  classify, classifySeverity, analyzeLines, prettify,
+  LEVEL_RE, ERROR_RE, NOISE_RE, BACKGROUND_RE, MEDIUM_RE, CLIENT_ERROR_RE,
+  STATE_KEY, DIGEST_KEY,
+  _setTestLines,
+};

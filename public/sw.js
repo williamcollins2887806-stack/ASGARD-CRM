@@ -2,7 +2,7 @@
 // Shell caching + Push Notifications + Offline Support + Background Sync
 // Session 15: PWA + Push Actions + Badge + Offline
 
-const SHELL_VERSION = '20.28.1126';
+const SHELL_VERSION = '20.28.1127';
 const CACHE_NAME = `asgard-crm-shell-${SHELL_VERSION}`;
 // API-кэш ПРИВЯЗАН к версии. Раньше было фиксированное имя
 // `asgard-crm-api-v2`, и это давало вечный кэш: имя не менялось между
@@ -581,10 +581,13 @@ self.addEventListener('push', function(event) {
     // renotify: re-alert (sound + vibration) on EVERY push that reuses a tag.
     // Without it a second notification with the same tag silently replaces the
     // first, so the user hears nothing. silent:false forces audible alert.
-    renotify: true,
-    silent: false,
+    // D-579: «средние» пуши приходят с silent:true — без звука и вибрации.
+    renotify: payload.silent !== true,
+    silent: payload.silent === true,
     data: payload.data || { url: payload.url || '/', type: payload.type || null, call_id: payload.call_id || null, kind: payload.kind || null },
-    vibrate: payload.tag === 'telephony-incoming' ? [300, 120, 300, 120, 300] : [200, 100, 200],
+    vibrate: payload.silent === true
+      ? []
+      : (payload.tag === 'telephony-incoming' ? [300, 120, 300, 120, 300] : [200, 100, 200]),
     requireInteraction: payload.requireInteraction || payload.tag === 'telephony-incoming' || !!(payload.actions && payload.actions.length),
     actions: (payload.actions || []).slice(0, 2)
   };

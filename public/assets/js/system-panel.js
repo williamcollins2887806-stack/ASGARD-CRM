@@ -528,6 +528,7 @@ ${CSS}
     <div style="font-size:13px;color:var(--t3);margin-top:4px">Мимир читает логи и код, объясняет проблемы и предлагает решения</div>
   </div>
 </div>
+<div id="sp-log-summary" style="margin-bottom:16px"></div>
 <div style="margin-bottom:14px">
   <div style="font-size:12px;color:var(--t3);margin-bottom:6px">Логи для анализа (можно редактировать):</div>
   <textarea id="sp-mimir-input" style="width:100%;height:160px;background:var(--bg2);border:1px solid var(--brd);border-radius:8px;color:var(--t1);font-family:'Fira Code',monospace;font-size:12px;padding:12px;resize:vertical;box-sizing:border-box;line-height:1.5" placeholder="Вставьте логи сюда или нажмите 'Загрузить последние логи'..."></textarea>
@@ -558,6 +559,49 @@ ${CSS}
       } catch (e) { toast('Ошибка', e.message, 'err'); }
     };
     loadMimirChatRuns();
+    loadLogSummary();
+  }
+
+  // ─── D-579: сводка ошибок по важности (срочные / средние / обычные) ───────
+  async function loadLogSummary(fresh) {
+    const box = $('#sp-log-summary');
+    if (!box) return;
+    box.innerHTML = `<div class="sysp-empty" style="padding:18px"><span class="sysp-spinner"></span> Сводка ошибок…</div>`;
+    try {
+      const d = await api('/log-summary' + (fresh ? '?fresh=1' : ''));
+      const rows = [
+        { key: 'urgent', label: '🚨 Срочные', hint: 'мешают пользователям работать — пуш приходит сразу', tone: 'err' },
+        { key: 'medium', label: '⚠️ Средние', hint: 'заметны, но не блокируют — пуш не чаще раза в 12 ч, тихий', tone: 'warn' },
+        { key: 'normal', label: '⚪ Обычные', hint: 'фоновая кухня — только здесь, без пуша', tone: 'info' },
+      ];
+      const listOf = (items) => (items || []).slice(0, 6).map((it) =>
+        `<li>${esc(it.text)}${it.n > 1 ? ` <b>×${it.n}</b>` : ''}</li>`).join('');
+      const html = `<div class="sysp-mimir-card info" style="padding:14px 18px">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+          <div style="font-weight:700;font-size:14px">Ошибки в логах за 3 часа</div>
+          <div style="font-size:12px;color:var(--t3)">${d.at ? 'снято ' + esc(fmtShort(d.at)) : ''} · строк: ${esc(String(d.lines ?? 0))}</div>
+          <button class="sysp-btn secondary" id="sp-log-sum-refresh" style="margin-left:auto;padding:5px 12px;font-size:12px">↻ Пересобрать</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
+          ${rows.map((r) => {
+            const n = (d.counts && d.counts[r.key]) || 0;
+            const k = (d.kinds && d.kinds[r.key]) || 0;
+            const items = d[r.key] || [];
+            const color = r.key === 'urgent' ? '#ef4444' : r.key === 'medium' ? '#f59e0b' : '#94a3b8';
+            return `<div style="border:1px solid var(--brd);border-left:3px solid ${color};border-radius:8px;padding:10px 12px;background:var(--bg2)">
+              <div style="font-weight:700;font-size:13px;color:var(--t1)">${r.label} — ${n}</div>
+              <div style="font-size:11px;color:var(--t3);margin:2px 0 6px">${r.hint}${k ? ` · ${k} вид.` : ''}</div>
+              ${items.length ? `<ul style="margin:0;padding-left:16px;font-size:11.5px;color:var(--t2);line-height:1.5">${listOf(items)}</ul>` : '<div style="font-size:12px;color:var(--t3)">нет</div>'}
+            </div>`;
+          }).join('')}
+        </div>
+      </div>`;
+      box.innerHTML = html;
+      const btn = $('#sp-log-sum-refresh');
+      if (btn) btn.onclick = () => loadLogSummary(true);
+    } catch (e) {
+      box.innerHTML = `<div class="sysp-empty" style="color:var(--err-t)">Сводка недоступна: ${esc(e.message || '')}</div>`;
+    }
   }
 
   async function loadMimirChatRuns() {

@@ -270,6 +270,20 @@ module.exports = async function(fastify) {
     };
   });
 
+  // ── GET /log-summary — сводка ошибок по важности для панели (D-579) ────────
+  // Возвращает последний digest LogMonitor (срочные/средние/обычные).
+  // `?fresh=1` пересобирает по журналу за 3 часа прямо сейчас.
+  fastify.get('/log-summary', adminOnly, async (req, reply) => {
+    try {
+      const logMonitor = require('../services/log-monitor-cron');
+      const fresh = String(req.query.fresh || '') === '1';
+      const summary = await logMonitor.getSummary(db, fastify.log, { fresh });
+      return summary;
+    } catch (e) {
+      return reply.code(500).send({ error: e.message });
+    }
+  });
+
   // ── GET /logs ───────────────────────────────────────────────────────────────
   fastify.get('/logs', adminOnly, async (req, reply) => {
     const lines = Math.min(parseInt(req.query.lines || '300'), 1000);

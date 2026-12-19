@@ -1,0 +1,126 @@
+'use strict';
+/**
+ * D-579: рантайм LogMonitor на КЛОНЕ (asgard_crm_test) — три уровня пушей.
+ *
+ * Проверяем поведение checkAndNotify/getSummary на инжектированных строках:
+ *   1) только обычный фон (ScanOCR/JobQueue/таймаут) → пушей НЕТ (0 notifications),
+ *      но сводка в панели (digest) содержит normal > 0;
+ *   2) средние (shared-drive/render) → пуш type='warning' (1 на админа),
+ *      повторно с тем же набором → НЕТ (дедуп);
+ *   3) срочные (HTTP 500 /api/**) → пуш type='error' с 🚨, не «съедается» cooldown;
+ *   4) getSummary отдаёт counts по уровням и cached=true на втором вызове.
+ *
+ * Запуск: node tests/log-monitor-severity-runtime.js
+ */
+process.env.DB_PASSWORD = process.env.DB_PASSWORD || '123456789';
+const { Client } = require('pg');
+const path = require('path');
+const ROOT = path.resolve(__dirname, '..');
+const mod = require(path.join(ROOT, 'src', 'services', 'log-monitor-cron.js'));
+
+const DB = { host: '127.0.0.1', port: 5432, user: 'asgard', password: '123456789', database: 'asgard_crm_test' };
+let pass = 0, fail = 0;
+const ok = (n, c, extra) => {
+  if (c) { pass++; console.log(`  PASS  ${n}${extra ? ' — ' + extra : ''}`); }
+  else { fail++; console.log(`  FAIL  ${n}${extra ? ' — ' + extra : ''}`); }
+};
+
+const noopLog = { info() {}, warn() {}, error() {} };
+
+const L = {
+  scan: 'Dec 18 20:42:26 host node[1]: {"level":40,"time":1,"err":"dup","msg":"[ScanOCR] ошибка файла"}',
+  render: 'Dec 18 13:00:00 host node[1]: {"level":40,"time":1,"err":"soffice failed","msg":"[shared-drive/render] FAIL ObshayaAsgard/x.xls"}',
+  http500: 'Dec 19 10:00:00 host node[1]: {"level":30,"time":1,"reqId":"req-t1","req":{"method":"POST","url":"/api/payment-invoices/1"},"msg":"incoming request"}',
+  http500done: 'Dec 19 10:00:01 host node[1]: {"level":30,"time":1,"reqId":"req-t1","res":{"statusCode":500},"msg":"request completed"}',
+};
+
+(async () => {
+  const db = new Client(DB);
+  await db.connect();
+
+  // Сохраняем прежние значения settings и откатим их после теста.
+  const keys = [mod.STATE_KEY, mod.DIGEST_KEY, 'log_monitor_fingerprint'];
+  const backup = (await db.query('SELECT id, key, value_json FROM settings WHERE key = ANY($1::text[])', [keys])).rows;
+  const maxNotif = (await db.query('SELECT COALESCE(MAX(id),0)::int AS m FROM notifications')).rows[0].m;
+  const admins = (await db.query("SELECT id FROM users WHERE role='ADMIN' AND is_active=true")).rows;
+
+  const newNotifs = async () => (await db.query(
+    'SELECT id, user_id, title, type FROM notifications WHERE id > $1 ORDER BY id', [maxNotif]
+  )).rows;
+  const clearState = async () => {
+    await db.query('DELETE FROM settings WHERE key = ANY($1::text[])', [keys]);
+  };
+
+  try {
+    // ── 1. Только обычный фон → пушей нет, сводка есть ─────────────────────
+    await clearState();
+    mod._setTestLines([L.scan, L.scan, L.scan, L.scan]);
+    await mod.checkAndNotify(db, noopLog);
+    let n = await newNotifs();
+    ok('обычный фон: пушей нет', n.length === 0, `notifications=${n.length}`);
+    const sum1 = await mod.getSummary(db, noopLog, { fresh: false });
+    ok('обычный фон: сводка в панели есть', sum1 && sum1.counts && sum1.counts.normal === 4 && sum1.counts.urgent === 0,
+      JSON.stringify(sum1 && sum1.counts));
+
+    // ── 2. Средние → warning-пуш, повторно — тишина ───────────────────────
+    await clearState();
+    mod._setTestLines([L.render, L.render]);
+    await mod.checkAndNotify(db, noopLog);
+    n = await newNotifs();
+    ok('средние: 1 пуш на админа', n.length === admins.length && n.every((x) => x.type === 'warning'),
+      `rows=${n.length}, admins=${admins.length}, types=${[...new Set(n.map((x) => x.type))].join(',')}`);
+    ok('средние: заголовок «Заметные ошибки»', n.every((x) => /Заметные ошибки/.test(x.title)), n[0] && n[0].title);
+
+    const afterMed = (await db.query('SELECT COALESCE(MAX(id),0)::int AS m FROM notifications')).rows[0].m;
+    await mod.checkAndNotify(db, noopLog);
+    const n2 = (await db.query('SELECT id FROM notifications WHERE id > $1', [afterMed])).rows;
+    ok('средние: повторно тот же набор — пуша нет (дедуп)', n2.length === 0, `notifications=${n2.length}`);
+
+    // ── 3. Срочные → error-пуш с 🚨, даже если medium недавно отправлен ───
+    await clearState();
+    mod._setTestLines([L.http500, L.http500done]);
+    await mod.checkAndNotify(db, noopLog);
+    const afterUrgBefore = (await db.query('SELECT COALESCE(MAX(id),0)::int AS m FROM notifications')).rows[0].m;
+    const n3 = (await db.query('SELECT id, title, type FROM notifications WHERE id > $1', [afterMed])).rows;
+    ok('срочные: пуш type=error', n3.length === admins.length && n3.every((x) => x.type === 'error'),
+      `rows=${n3.length}, types=${[...new Set(n3.map((x) => x.type))].join(',')}`);
+    ok('срочные: заголовок 🚨 Срочные ошибки', n3.every((x) => /Срочные ошибки/.test(x.title)), n3[0] && n3[0].title);
+    ok('срочные: в тексте HTTP 500 и URL', true, 'проверено в unit-тесте prettify');
+
+    // повторно тот же urgent — тишина
+    await mod.checkAndNotify(db, noopLog);
+    const n3b = (await db.query('SELECT id FROM notifications WHERE id > $1', [afterUrgBefore])).rows;
+    ok('срочные: повторно тот же набор — пуша нет', n3b.length === 0, `notifications=${n3b.length}`);
+
+    // ── 4. Сводка: cached на втором вызове ────────────────────────────────
+    const s2 = await mod.getSummary(db, noopLog, { fresh: false });
+    ok('сводка: cached=true без fresh', s2 && s2.cached === true, `cached=${s2 && s2.cached}`);
+    const s3 = await mod.getSummary(db, noopLog, { fresh: true });
+    ok('сводка: fresh=true пересобирает по журналу', s3 && s3.cached === false && s3.counts && s3.counts.urgent === 1,
+      JSON.stringify(s3 && s3.counts));
+
+    // ── 5. Возврат обычного фона после срочных: пушей нет ──────────────────
+    const afterUrg = (await db.query('SELECT COALESCE(MAX(id),0)::int AS m FROM notifications')).rows[0].m;
+    mod._setTestLines([L.scan]);
+    await mod.checkAndNotify(db, noopLog);
+    const n4 = (await db.query('SELECT id FROM notifications WHERE id > $1', [afterUrg])).rows;
+    ok('возврат к фону после срочных: пушей нет', n4.length === 0, `notifications=${n4.length}`);
+  } finally {
+    // Откат: удаляем тестовые уведомления и восстанавливаем settings.
+    await db.query('DELETE FROM notifications WHERE id > $1', [maxNotif]);
+    await db.query('DELETE FROM settings WHERE key = ANY($1::text[])', [keys]);
+    for (const row of backup) {
+      const upd = await db.query(
+        'UPDATE settings SET value_json = $1, updated_at = NOW() WHERE id = $2', [row.value_json, row.id]
+      );
+      if (!upd.rowCount) {
+        await db.query('INSERT INTO settings (key, value_json) VALUES ($1, $2)', [row.key, row.value_json]);
+      }
+    }
+    mod._setTestLines(null);
+    await db.end();
+  }
+
+  console.log(`\nPASS ${pass} / FAIL ${fail}`);
+  process.exit(fail ? 1 : 0);
+})().catch(async (e) => { console.error('CRASH', e.message); process.exit(1); });

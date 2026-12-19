@@ -16595,3 +16595,34 @@ tar БЕЗ `--delete` именно по этой причине — повтор
 **Статус:** FIXED на проде (overdue/STT/rp-review/shared-drive/imap/shell/TimeoutStop).
 Верификатору — по желанию повторный прогон логов через 24ч: 0× OverdueCron 42P10,
 0× FK tender_rp_reviews на /tenders/1, нет шторма STT.
+
+---
+
+## D-579 — Мимир-пуши по логам: три уровня (срочные / средние / обычные) + 409 на привязке объекта к черновику (19.12.2026)
+
+**Заказчик:** «переделай пуши от Мимира по логам на обычные, средние, срочные; срочные — мешают пользователям работать, средние — слегка заметны, обычные — не срочные и не пользовательские; чтобы шум не шёл, а только то, что реально нужно видеть».
+
+**Что было (замер прода 13–19.12):** 25 пушей «Ошибки в логах» за 7 дней (33 непрочитанных у ADMIN), в каждом — смешанные в кучу ScanOCR, RecordingFetcher, MimirLive, битый JSON клиента и настоящие 500. HTTP 5xx в access-логе Fastify имеет `level:30` и в уведомления не попадал вовсе.
+
+**Сделано:**
+1. `src/services/log-monitor-cron.js` — три уровня (`classifySeverity/analyzeLines`):
+   - **urgent** (пуш сразу, `urgency:high`, `requireInteraction`): HTTP 5xx на `/api/**` и корневой странице (URL ищется по `reqId`→`incoming request`), падение UI `[client-error]`, runtime-баги (`is not defined/is not a function/Cannot access … before initialization`), UnhandledRejection, двойной ответ, падение процесса (SIGKILL/OOM/Failed with result);
+   - **medium** (тихий пуш, не чаще 1 раза в 12 ч): рендер общей папки, реальные ошибки IMAP (сеть отсеяна), `Data API GET`, `MimirLive`, `attendance_mark_failed`, неизвестная L50, L40 с URL `/api/**`;
+   - **normal** (ТОЛЬКО сводка в панели, без пуша и без колокольчика): ScanOCR, JobQueue, RecordingFetcher, TenderOCR, Mimir Suggestions, cron-обслуживание, сетевые таймауты БД, битый JSON клиента, rate limit.
+   - Состояние в `settings`: `log_monitor_state` (дедуп по уровню + `last_medium_push_at`), `log_monitor_digest` (сводка). Миграция со старого `log_monitor_fingerprint` без разового шумного пуша. `getSummary()` и `_setTestLines()`.
+2. `src/services/notify.js` — `priority`: `normal` = только колокольчик/SSE; `medium` = тихий пуш (`silent:true`, `urgency:normal`, TTL 12ч); остальные — как раньше (`urgent`).
+3. `public/sw.js` — обработчик push уважает `silent:true` (без звука/вибрации, `renotify:false`).
+4. `src/routes/admin-system.js` — `GET /api/admin/system/log-summary?fresh=1` (ADMIN).
+5. `public/assets/js/system-panel.js` — вкладка Мимир: карточка «Ошибки в логах за 3 часа» с колонками 🚨 Срочные / ⚠️ Средние / ⚪ Обычные и кнопкой «Пересобрать».
+6. **409 на `POST /api/payment-invoices/665/work` (63 раза, Тапенов):** `src/routes/payment-invoices.js` — привязка объекта разрешена для `status='draft'` (и `awaiting_dir`), `public/assets/js/procurement-page.js` `canEditWork` — зеркало.
+7. Версия оболочки: `20.28.1126 → 20.28.1127`.
+
+**Проверка (клоны/тесты, без прода):**
+- `node tests/log-monitor-severity.test.js` — 25/25 PASS;
+- `node tests/log-monitor-sight.test.js` — 5/5 PASS (D-312 не сломан);
+- `node tests/log-monitor-severity-runtime.js` (клон `asgard_crm_test`) — 12/12 PASS: фон→0 пушей, medium→warning-пуш+дедуп, urgent→error-пуш 🚨, `getSummary` cached/fresh;
+- `node tests/payment-work-link.test.js` (клон :3100) — 13/13 PASS, включая «черновик: работа привязана (200)»;
+- классификатор на реальных логах прода: за 24 ч — 1 срочный вид (UI `Cannot access 'K'`, уже закрыт выкаткой), 1 средний (MimirLive), 3 обычных вида; за 7 дней — 280 срочных видов (реальные 500/баги, которые раньше тонули в шуме), 26 средних, 73 обычных вида;
+- `verify_index_tags.js` — OK (0 MISSING/BROKEN); `verify_vendor_bundles.js` — OK; `bump_shell_version --check` — OK (20.28.1127).
+
+**Статус:** REVIEW — ждёт L3-верификатора и выкатки на прод.
