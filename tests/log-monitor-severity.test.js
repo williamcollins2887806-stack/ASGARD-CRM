@@ -157,6 +157,13 @@ for (const [line, label] of ignores) {
     ['Dec 19 10:00:00 host node[1]: {"level":40,"time":1,"msg":"[MimirLive] контекст доставлен"}', 'normal', 'MimirLive info — normal'],
     ['Dec 19 10:00:00 host node[1]: asgard-crm.service: Killing process 866960 (python3) with signal SIGKILL.', 'normal', 'systemd Killing child python3 — normal'],
     ['Dec 19 10:00:00 host node[1]: [IMAP] Async client Already logged out account=112 (handled)', 'ignore', 'IMAP Already logged out (info) — ignore'],
+    // 2-й раунд верификатора: новые регрессии
+    ['Dec 19 10:00:00 host node[1]: {"level":40,"time":1,"msg":"[academy] PM notification failed (non-fatal):"}', 'normal', 'warn non-fatal — не срочный'],
+    ['Dec 19 10:00:00 host node[1]: {"level":40,"time":1,"msg":"[field-checkin] Academy check failed (non-fatal):"}', 'normal', 'warn non-fatal field-checkin — не срочный'],
+    ['Dec 19 10:00:00 host node[1]: {"level":40,"time":1,"msg":"[MimirLive] отказ шлюза"}', 'medium', 'MimirLive отказ шлюза — medium'],
+    ['Dec 19 10:00:00 host node[1]: {"level":50,"time":1,"msg":"[MimirLive] сбой сокета шлюза"}', 'medium', 'MimirLive сбой сокета — medium'],
+    ['Dec 19 10:00:00 host node[1]: [IMAP] Connection failed for account #112. Check IMAP_HOST and network access.', 'medium', 'IMAP Connection failed — medium (не шум)'],
+    ['Dec 19 10:00:00 host node[1]: [Data API] GET [users]: boom', 'medium', 'Data API console.error — medium'],
   ];
   const wrong = [];
   for (const [line, want, label] of cases) {
@@ -169,6 +176,10 @@ for (const [line, label] of ignores) {
   const legacy = mod.classify('{"level":40,"time":1,"msg":"[RecordingFetcher] Total matched: 0"}');
   if (legacy === 'ignore') ok('legacy classify: RecordingFetcher по-прежнему ignore (D-312)');
   else bad('legacy classify: RecordingFetcher по-прежнему ignore (D-312)', legacy);
+  // и SIGKILL не добавлен в ERROR_RE (верификатор 2-й раунд)
+  const legacyKill = mod.classify('Dec 19 host systemd[1]: asgard-crm.service: Killing process 866960 (python3) with signal SIGKILL.');
+  if (legacyKill === 'ignore') ok('legacy classify: SIGKILL-строка не изменила контракт D-312');
+  else bad('legacy classify: SIGKILL-строка не изменила контракт D-312', legacyKill);
 })();
 
 console.log(`\nитог: ${pass}/${pass + fail}`);

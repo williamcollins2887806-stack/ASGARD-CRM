@@ -62,13 +62,15 @@ const LEVEL_RE = /"level":(40|50|60)\b/;
  * `console.error(...)` из сервисов (IMAP, Telephony) — такие строки идут
  * без `"level"` и раньше были невидимы (37 за 3 часа, нашёл верификатор).
  */
-const ERROR_RE = /\b(fatal|crash|uncaught|unhandled rejection|ECONNREFUSED|ETIMEDOUT|Cannot find module|module not found|SIGTERM|SIGKILL|out of memory|OOM|Failed with result|status=9\/KILL)\b|\[[A-Za-z][\w-]*\]\s*(?:[A-Za-z ]{0,20})?error\b|:\s*Unexpected close\b|Reply was already sent|ERR_HTTP_HEADERS_SENT/i;
+const ERROR_RE = /\b(fatal|crash|uncaught|unhandled rejection|ECONNREFUSED|ETIMEDOUT|Cannot find module|module not found|SIGTERM|out of memory|OOM|Failed with result|status=9\/KILL)\b|\[[A-Za-z][\w-]*\]\s*(?:[A-Za-z ]{0,20})?error\b|:\s*Unexpected close\b|Reply was already sent|ERR_HTTP_HEADERS_SENT/i;
 
 /**
  * Признаки срочной строки (проверяются ДО отсева «строк без pino-уровня»):
  * падение процесса, двойной ответ, runtime-баг, UnhandledRejection.
+ * ВАЖНО: `non-fatal` в warn-логах (field-academy, field-checkin) — НЕ срочная
+ * ошибка: `(?<!non[- ])` не даёт слову fatal сматчиться внутри non-fatal.
  */
-const URGENT_TEXT_RE = /\b(fatal|uncaught|out of memory|OOM|Failed with result|status=9\/KILL|SIGKILL received)\b|signal=SIGKILL|code=killed|Reply was already sent|ERR_HTTP_HEADERS_SENT|is not defined|is not a function|Cannot read propert|Cannot access .* before initialization|Unhandled\s*(?:Promise\s*)?Rejection/i;
+const URGENT_TEXT_RE = /\b(?<!non[- ])(fatal|uncaught|out of memory|OOM|Failed with result|status=9\/KILL|SIGKILL received)\b|signal=SIGKILL|code=killed|Reply was already sent|ERR_HTTP_HEADERS_SENT|is not defined|is not a function|Cannot read propert|Cannot access .* before initialization|Unhandled\s*(?:Promise\s*)?Rejection/i;
 
 /**
  * Признак реальной ошибки в строке БЕЗ pino-уровня (console.error из сервисов):
@@ -116,7 +118,6 @@ const NOISE_BASE_PATTERNS = [
   '\\[IMAP\\] Sync error[^\\n]*\\(code=(?:ECONNREFUSED|CONNECT_TIMEOUT|ETIMEDOUT|ECONNRESET|EPIPE)\\)',
   '\\[IMAP\\] Sync error[^\\n]*:\\s*$',
   '\\[IMAP\\] Peer dropped connection',
-  '\\[IMAP\\] Connection failed for account',
   // Сетевой DNS-глюк Яндекс.Почты (EAI_AGAIN) — тот же класс, что ECONNRESET.
   '\\[IMAP\\] Sync error[^\\n]*\\(code=EAI_AGAIN\\)',
   'getaddrinfo EAI_AGAIN',
@@ -205,10 +206,11 @@ const BACKGROUND_RE = new RegExp([
 const MEDIUM_RE = new RegExp([
   '\\[shared-drive/render\\]',
   '\\[IMAP\\][^\\n]*(?:Authentication failed|auth failed|credentials|Sync error|Connection failed)',
-  '\\[FolderSorter\\]',
-  '\\[MimirLive\\][^\\n]*(?:ошибка шлюза|поставщик отклонил|rejected)',
+  '\\[FolderSorter\\][^\\n]*(?:error|failed|Error:)',
+  '\\[MimirLive\\][^\\n]*(?:ошибка шлюза|отказ шлюза|сбой сокета|поставщик отклонил|rejected)',
   '\\[Telephony\\][^\\n]*(?:shoulder insert|error|failed)',
   'Data API GET \\[',
+  '\\[Data API\\][^\\n]*(?:GET|error|failed)',
   'Get conversations error',
   'attendance_mark_failed',
 ].join('|'), 'i');
@@ -288,23 +290,25 @@ function classifySeverity(line, ctx = {}) {
   // 4) срочные признаки: падение процесса, двойной ответ, runtime-баг,
   //    UnhandledRejection — проверяем ДО отсева строк без pino-уровня,
   //    иначе systemd-строка `signal=SIGKILL` отсекалась как «не ошибка».
-  if (obj && Number(obj.level) === 60) return 'urgent';
-  if (URGENT_TEXT_RE.test(line)) return 'urgent';
-  // systemd-systemd: `Killing process … (python3) with signal SIGKILL` — это
-  // плановое убийство дочернего конвертера при остановке/таймауте, не падение
-  // самого сервиса. Считаем обычным (в сводке), чтобы не будить админа.
-  if (/Killing process .* with signal SIGKILL/i.test(line)) return 'normal';
-
+  //    Для pino-строк — только уровень 50/60: warn-строка с текстом
+  //    «non-fatal» (field-academy/field-checkin) не должна быть срочной.
   const m = LEVEL_RE.exec(line);
   const lvl = m ? Number(m[1]) : null;
-  if (lvl !== null && lvl < 40) return 'ignore';
-  if (lvl === null && !ERROR_RE.test(line) && !CONSOLE_ERROR_RE.test(line)) return 'ignore';
+  if (obj && Number(obj.level) === 60) return 'urgent';
+  if ((lvl === null || lvl >= 50) && URGENT_TEXT_RE.test(line)) return 'urgent';
+  // systemd: `Killing process … (python3) with signal SIGKILL` — плановое
+  // убийство дочернего конвертера при остановке/таймауте, не падение сервиса.
+  if (/Killing process .* with signal SIGKILL/i.test(line)) return 'normal';
 
-  // 5) заметно пользователю — проверяем РАНЬШЕ фоновых сетевых формулировок
-  //    и ДО отсева строк без pino-уровня: `console.error('[IMAP] Authentication
-  //    failed...')` не содержит слова error, а рендер общей папки с ECONNRESET
-  //    не должен уходить в normal (найдено верификатором 19.12).
-  if (MEDIUM_RE.test(line)) return 'medium';
+  if (lvl !== null && lvl < 40) return 'ignore';
+  // 5) заметно пользователю — ДО отсева строк без pino-уровня: console.error
+  //    `[IMAP] Authentication failed...` или `[Data API] GET ...` не содержит
+  //    слова error, а рендер общей папки с ECONNRESET не должен уходить в normal.
+  //    MEDIUM_RE сужен до реальных ошибок (info-строки Call event/Sync account
+  //    сюда не попадают — проверено тестами).
+  //    Для pino-строк — только warn/error (level>=40): info будет отсеяна ниже.
+  if ((lvl === null || lvl >= 40) && MEDIUM_RE.test(line)) return 'medium';
+  if (lvl === null && !ERROR_RE.test(line) && !CONSOLE_ERROR_RE.test(line)) return 'ignore';
 
   // 6) фоновая кухня — только в панель
   if (BACKGROUND_RE.test(line)) return 'normal';
@@ -471,13 +475,28 @@ async function checkAndNotify(db, log) {
     const total = analysis.counts.urgent + analysis.counts.medium + analysis.counts.normal;
     if (total === 0) {
       log.info(`[LogMonitor] Check passed — 0 ошибок из ${lines.length} строк за 3ч`);
-      // если раньше что-то было — сбрасываем отпечатки, чтобы возврат ловился
       const state = await readSettingJson(db, STATE_KEY);
       if (state && typeof state === 'object') {
+        // если раньше что-то было — сбрасываем отпечатки, чтобы возврат ловился
         await writeSettingJson(db, STATE_KEY, {
           ...state, urgent: '', medium: '', normal: '',
           updated_at: new Date().toISOString(),
         });
+      } else {
+        /* D-579 (верификатор 19.12.2026): первый прогон после выкатки оказался
+           чистым. Если legacy fingerprint есть, сразу создаём пустой state с
+           legacy_migrated=true — тогда первая НОВАЯ ошибка в следующем окне
+           не будет принята за «базу миграции» и не потеряется. */
+        const legacy = await readSettingJson(db, LEGACY_FP_KEY);
+        const hasLegacy = typeof legacy === 'string' && legacy.length > 0;
+        if (hasLegacy) {
+          await writeSettingJson(db, STATE_KEY, {
+            urgent: '', medium: '', normal: '',
+            last_medium_push_at: null,
+            legacy_migrated: true,
+            updated_at: new Date().toISOString(),
+          });
+        }
       }
       return;
     }

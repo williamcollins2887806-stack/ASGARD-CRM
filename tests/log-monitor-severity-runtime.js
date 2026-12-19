@@ -120,6 +120,29 @@ const L = {
     const st = (await db.query("SELECT value_json FROM settings WHERE key = 'log_monitor_state' LIMIT 1")).rows[0];
     ok('миграция: state создан с базой из текущих видов', !!st && /legacy_migrated":true/.test(String(st.value_json)));
 
+    // новая ошибка ПОСЛЕ миграции — пушится
+    mod._setTestLines([L.render, L.render]);
+    const afterMig2 = (await db.query('SELECT COALESCE(MAX(id),0)::int AS m FROM notifications')).rows[0].m;
+    await mod.checkAndNotify(db, noopLog);
+    const nMig2 = (await db.query('SELECT id FROM notifications WHERE id > $1', [afterMig2])).rows;
+    ok('миграция: новая ошибка после миграции пушится', nMig2.length === admins.length, `notifications=${nMig2.length}`);
+
+    // ── 6b. Миграция при первом ЧИСТОМ прогоне: новая ошибка не теряется ───
+    await db.query('DELETE FROM settings WHERE key = ANY($1::text[])', [keys]);
+    await db.query(
+      "INSERT INTO settings (key, value_json) VALUES ('log_monitor_fingerprint', $1)",
+      [JSON.stringify('[error] something old')]
+    );
+    mod._setTestLines([L.scan]); // только фон → total>0, но urgent/medium пустые
+    await mod.checkAndNotify(db, noopLog);
+    const stClean = (await db.query("SELECT value_json FROM settings WHERE key = 'log_monitor_state' LIMIT 1")).rows[0];
+    ok('миграция при чистом первом прогоне: state создан', !!stClean && /legacy_migrated":true/.test(String(stClean.value_json)));
+    const afterClean = (await db.query('SELECT COALESCE(MAX(id),0)::int AS m FROM notifications')).rows[0].m;
+    mod._setTestLines([L.http500, L.http500done]);
+    await mod.checkAndNotify(db, noopLog);
+    const nClean = (await db.query('SELECT id FROM notifications WHERE id > $1', [afterClean])).rows;
+    ok('миграция при чистом первом прогоне: новая срочная ошибка пушится', nClean.length === admins.length, `notifications=${nClean.length}`);
+
     // ── 7. getSummary(fresh) вне Linux не затирает сохранённый digest ─────
     mod._setTestLines(null);
     const digestBefore = {

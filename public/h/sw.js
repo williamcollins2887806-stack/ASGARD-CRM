@@ -1,5 +1,5 @@
 /* Huginn PWA SW — network-first (fresh shell wins), cache as offline fallback */
-const SHELL_VERSION = '20.28.1128';
+const SHELL_VERSION = '20.28.1129';
 const CACHE = 'huginn-h-' + SHELL_VERSION;
 // ?v= обязателен: /assets/* и /h/app.js отдаются с immutable, max-age=30д.
 // Без версии в URL телефон держал старый JS месяцами (и старый SW, т.к.
@@ -64,18 +64,22 @@ self.addEventListener('push', function (event) {
     tag: payload.tag || 'huginn-notification',
     // Every message must alert (sound/vibration). With a shared tag the OS
     // silently replaces the previous notification, so renotify is required.
-    renotify: true,
-    silent: false,
+    // D-579: «средние» пуши приходят с silent:true — уважаем, как в корневом SW.
+    renotify: payload.silent !== true,
+    silent: payload.silent === true,
     data: payload.data || {
       url: payload.url || '/h/',
       type: payload.type || null,
       call_id: payload.call_id || null,
       kind: payload.kind || null
     },
-    vibrate: payload.tag && String(payload.tag).indexOf('call-') === 0
-      ? [300, 120, 300, 120, 300]
-      : [200, 100, 200],
-    requireInteraction: payload.requireInteraction || !!(payload.actions && payload.actions.length),
+    vibrate: payload.silent === true
+      ? []
+      : (payload.tag && String(payload.tag).indexOf('call-') === 0
+        ? [300, 120, 300, 120, 300]
+        : [200, 100, 200]),
+    requireInteraction: payload.requireInteraction === true
+      || !!(payload.actions && payload.actions.length),
     actions: (payload.actions || []).slice(0, 2)
   };
 
