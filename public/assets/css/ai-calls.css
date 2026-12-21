@@ -1,0 +1,1415 @@
+/**
+ * ASGARD CRM — «Звонки ИИ» (визуальный паритет с «Телефонией»).
+ * Подключается после telephony-page.css (порядок в index.html важен:
+ * переопределения таблицы/панели опираются на равную или большую специфичность).
+ * Только переменные темы, без hex-палитры.
+ */
+
+/* ── Корень страницы ─────────────────────────────────────────────────────── */
+.telephony-page.ai-calls-wrap {
+  color: var(--t1);
+  padding-bottom: 24px;
+}
+
+/* ── Табы (как «Телефония») ─────────────────────────────────────────────── */
+.telephony-page.ai-calls-wrap .telephony-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-bottom: 14px;
+  padding: 4px;
+  background: var(--bg2);
+  border: 1px solid var(--brd);
+  border-radius: 999px;
+}
+
+.telephony-page.ai-calls-wrap .telephony-tab {
+  flex: 0 1 auto;
+  min-height: 34px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--t2);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background var(--dur-menu, 180ms) var(--ease-out, ease),
+              color var(--dur-menu, 180ms) var(--ease-out, ease),
+              border-color var(--dur-menu, 180ms) var(--ease-out, ease);
+}
+
+.telephony-page.ai-calls-wrap .telephony-tab:hover {
+  background: var(--bg3);
+  color: var(--t1);
+}
+
+.telephony-page.ai-calls-wrap .telephony-tab--active {
+  background: var(--bg4);
+  color: var(--t1);
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--brd);
+  transform: none;
+}
+
+.telephony-page.ai-calls-wrap .telephony-tab--active::after {
+  display: none;
+}
+
+.telephony-page.ai-calls-wrap .telephony-tab-badge {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--err, var(--red)) 18%, transparent);
+  color: var(--err-t, var(--red));
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* ── Фильтры ─────────────────────────────────────────────────────────────── */
+.telephony-page.ai-calls-wrap .telephony-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  overflow: visible;
+}
+
+.telephony-page.ai-calls-wrap .telephony-filters input:not([type="checkbox"]):not([type="radio"]),
+.telephony-page.ai-calls-wrap .telephony-filters select {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--brd);
+  border-radius: 10px;
+  background: var(--bg3);
+  color: var(--t1);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  outline: none;
+  transition: border-color var(--dur-menu, 180ms) var(--ease-out, ease),
+              box-shadow var(--dur-menu, 180ms) var(--ease-out, ease);
+}
+
+.telephony-page.ai-calls-wrap .telephony-filters input::placeholder {
+  color: var(--t3);
+}
+
+.telephony-page.ai-calls-wrap .telephony-filters input:focus,
+.telephony-page.ai-calls-wrap .telephony-filters select:focus {
+  border-color: var(--blue-l, var(--blue));
+  box-shadow: 0 0 0 2px var(--blue-bg);
+}
+
+.telephony-page.ai-calls-wrap .telephony-filters select option {
+  background: var(--bg2);
+  color: var(--t1);
+}
+
+.telephony-page.ai-calls-wrap .telephony-filters input[type="date"] {
+  flex: 0 0 auto;
+  width: 140px;
+  max-width: 140px;
+}
+
+.telephony-page.ai-calls-wrap .telephony-filters select {
+  flex: 1 1 150px;
+  min-width: 140px;
+  max-width: 220px;
+}
+
+.telephony-page.ai-calls-wrap .telephony-filters input[type="text"],
+.telephony-page.ai-calls-wrap .telephony-filters input[type="search"],
+.telephony-page.ai-calls-wrap .telephony-filters #aiCallsSearch {
+  flex: 2 1 210px;
+  min-width: 170px;
+  max-width: 360px;
+}
+
+.telephony-page.ai-calls-wrap .telephony-filters .crselect-wrap {
+  flex: 1 1 150px;
+  min-width: 140px;
+  max-width: 220px;
+}
+
+.telephony-page.ai-calls-wrap .telephony-filters .crselect-wrap select {
+  width: 100%;
+  max-width: none;
+}
+
+.telephony-page.ai-calls-wrap .telephony-filters .tel-filter-pills {
+  display: inline-flex;
+  flex-wrap: wrap !important;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  max-width: 100%;
+  padding: 3px;
+  background: var(--bg3);
+  border: 1px solid var(--brd-m);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.telephony-page.ai-calls-wrap .telephony-filters .tel-filter-pill {
+  flex: 0 0 auto;
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--t2);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-menu, 180ms) var(--ease-out, ease),
+              color var(--dur-menu, 180ms) var(--ease-out, ease);
+}
+
+.telephony-page.ai-calls-wrap .telephony-filters .tel-filter-pill:hover {
+  background: var(--bg2);
+  color: var(--t1);
+}
+
+.telephony-page.ai-calls-wrap .telephony-filters .tel-filter-pill--active {
+  background: var(--bg4);
+  color: var(--t1);
+}
+
+.telephony-page.ai-calls-wrap .telephony-filters > .btn,
+.telephony-page.ai-calls-wrap .telephony-filters > .btn--primary {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.telephony-page.ai-calls-wrap .telephony-filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin: 0;
+  color: var(--t2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* ── KPI-плитки (не переопределяем фон/границы .telephony-kpi-wow) ───────── */
+.telephony-page.ai-calls-wrap .ai-calls-tiles,
+.telephony-page.ai-calls-wrap .telephony-dashboard {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.telephony-page.ai-calls-wrap .ai-calls-tile:not(.telephony-kpi-wow) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 108px;
+  padding: 16px 14px;
+  background: var(--bg3);
+  border: 1px solid var(--brd);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.telephony-page.ai-calls-wrap .ai-calls-tiles .telephony-kpi-wow.ai-calls-tile {
+  min-height: 108px;
+  padding: 16px;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.telephony-page.ai-calls-wrap .ai-calls-tile > span:first-child,
+.telephony-page.ai-calls-wrap .ai-calls-tile .telephony-kpi-label,
+.telephony-page.ai-calls-wrap .ai-calls-tiles > .telephony-kpi-wow > span:first-child,
+.telephony-page.ai-calls-wrap .ai-calls-tiles > .telephony-kpi-wow .telephony-kpi-label {
+  display: block;
+  margin: 0;
+  color: var(--t3);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.telephony-page.ai-calls-wrap .ai-calls-tile > b,
+.telephony-page.ai-calls-wrap .ai-calls-tile .telephony-kpi-value,
+.telephony-page.ai-calls-wrap .ai-calls-tiles > .telephony-kpi-wow > b,
+.telephony-page.ai-calls-wrap .ai-calls-tiles > .telephony-kpi-wow .telephony-kpi-value {
+  display: block;
+  margin: 0;
+  color: var(--t1);
+  font-size: 28px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.telephony-page.ai-calls-wrap .ai-calls-tile > b.ai-q-bad,
+.telephony-page.ai-calls-wrap .ai-calls-tile .ai-q-bad {
+  color: var(--err-t, var(--red));
+}
+
+.telephony-page.ai-calls-wrap .ai-calls-tile > b.ai-q-warn,
+.telephony-page.ai-calls-wrap .ai-calls-tile .ai-q-warn {
+  color: var(--warn-t, var(--warn));
+}
+
+.telephony-page.ai-calls-wrap .ai-calls-tile > b.ai-q-good,
+.telephony-page.ai-calls-wrap .ai-calls-tile .ai-q-good {
+  color: var(--ok-t, var(--ok));
+}
+
+.telephony-page.ai-calls-wrap .ai-calls-tile > b.ai-q-none,
+.telephony-page.ai-calls-wrap .ai-calls-tile .ai-q-none {
+  color: var(--t3);
+}
+
+/* ── Контейнер таблицы ───────────────────────────────────────────────────── */
+.telephony-page.ai-calls-wrap #aiCallsBody {
+  max-height: min(72vh, 860px);
+  overflow: auto;
+  background: var(--bg2);
+  border: 1px solid var(--brd);
+  border-radius: 16px;
+  box-shadow: var(--shadow-md);
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* Если JS обернёт таблицу в свой контейнер внутри #aiCallsBody — без второй рамки */
+.telephony-page.ai-calls-wrap #aiCallsBody > .ai-calls-table-wrap,
+.telephony-page.ai-calls-wrap #aiCallsBody > [class*="table-wrap"] {
+  max-height: none;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Обёртка таблицы без #aiCallsBody (старый/новый JS) */
+.telephony-page.ai-calls-wrap > .ai-calls-table-wrap {
+  max-height: min(72vh, 860px);
+  overflow: auto;
+  background: var(--bg2);
+  border: 1px solid var(--brd);
+  border-radius: 16px;
+  box-shadow: var(--shadow-md);
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.telephony-page.ai-calls-wrap #aiCallsBody::-webkit-scrollbar,
+.telephony-page.ai-calls-wrap .ai-calls-table-wrap::-webkit-scrollbar,
+.telephony-page.ai-calls-wrap .ai-transcript::-webkit-scrollbar,
+.telephony-page.ai-calls-wrap .ai-pre::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.telephony-page.ai-calls-wrap #aiCallsBody::-webkit-scrollbar-track,
+.telephony-page.ai-calls-wrap .ai-calls-table-wrap::-webkit-scrollbar-track,
+.telephony-page.ai-calls-wrap .ai-transcript::-webkit-scrollbar-track,
+.telephony-page.ai-calls-wrap .ai-pre::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.telephony-page.ai-calls-wrap #aiCallsBody::-webkit-scrollbar-thumb,
+.telephony-page.ai-calls-wrap .ai-calls-table-wrap::-webkit-scrollbar-thumb,
+.telephony-page.ai-calls-wrap .ai-transcript::-webkit-scrollbar-thumb,
+.telephony-page.ai-calls-wrap .ai-pre::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--t3) 35%, transparent);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+/* ── Таблица (перекрываем sticky-колонки/фикс-ширину «Телефонии») ────────── */
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) {
+  display: table;
+  width: 100%;
+  min-width: 1040px;
+  table-layout: auto;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 11px 12px;
+  background: var(--bg4) !important;
+  color: var(--t2) !important;
+  border-bottom: 1px solid var(--brd) !important;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
+  text-align: left;
+  text-transform: uppercase;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+/* Снимаем прод-фиксацию 1-й/2-й/последней колонок из telephony-page.css */
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) thead th:nth-child(1),
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) thead th:nth-child(2),
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) thead th:last-child {
+  position: sticky;
+  top: 0;
+  left: auto;
+  right: auto;
+  z-index: 4;
+  min-width: 0;
+  max-width: none;
+  background: var(--bg4) !important;
+  color: var(--t2) !important;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody td:nth-child(1),
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody td:nth-child(2),
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody td:last-child {
+  position: static;
+  left: auto;
+  right: auto;
+  z-index: auto;
+  min-width: 0;
+  max-width: none;
+  box-shadow: none;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody tr.ai-row td {
+  padding: 10px 12px;
+  background: var(--bg2) !important;
+  color: var(--t1);
+  border-bottom: 1px solid var(--brd-m) !important;
+  font-size: 13px;
+  line-height: 1.4;
+  vertical-align: middle;
+  transition: background 120ms ease;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody tr.ai-row:nth-child(even) td {
+  background: color-mix(in srgb, var(--bg2) 55%, var(--bg3)) !important;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody tr.ai-row:hover td {
+  background: color-mix(in srgb, var(--bg3) 70%, var(--bg4)) !important;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody tr.ai-row.is-selected td,
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody tr.ai-row.ai-row--selected td,
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody tr.ai-row.selected td,
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody tr.ai-row[aria-selected="true"] td {
+  background: color-mix(in srgb, var(--blue-bg) 70%, var(--bg4)) !important;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody tr.ai-row {
+  cursor: pointer;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody tr.ai-row--bad td:first-child {
+  box-shadow: inset 3px 0 0 var(--err-t, var(--red));
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody tr.ai-row.is-selected td:first-child,
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody tr.ai-row.ai-row--selected td:first-child,
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody tr.ai-row.selected td:first-child,
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody tr.ai-row[aria-selected="true"] td:first-child {
+  box-shadow: inset 3px 0 0 var(--gold, var(--blue));
+}
+
+/* Колонки: 1 дата, 2 направление, 3 номер, 4 категория, 5 цель,
+   6 результат, 7 длительность, 8 качество, 9 dry-run */
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) th:nth-child(1),
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) td:nth-child(1) {
+  width: 120px;
+  min-width: 110px;
+  white-space: nowrap;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody tr.ai-row td:nth-child(1) {
+  color: var(--t2);
+  font-family: var(--mono, monospace);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) th:nth-child(2),
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) td:nth-child(2) {
+  width: 98px;
+  min-width: 92px;
+  white-space: nowrap;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) th:nth-child(3),
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) td:nth-child(3) {
+  min-width: 146px;
+  white-space: nowrap;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) th:nth-child(4),
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) td:nth-child(4) {
+  min-width: 150px;
+  max-width: 210px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) th:nth-child(5),
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) td:nth-child(5) {
+  min-width: 210px;
+  max-width: 340px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody tr.ai-row td:nth-child(5) {
+  color: var(--t2);
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) th:nth-child(6),
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) td:nth-child(6) {
+  min-width: 128px;
+  max-width: 180px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) tbody tr.ai-row td:nth-child(6) {
+  color: var(--t2);
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) th:nth-child(7),
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) td:nth-child(7) {
+  width: 92px;
+  min-width: 84px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) th:nth-child(8),
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) td:nth-child(8) {
+  width: 132px;
+  min-width: 124px;
+  white-space: nowrap;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) th:nth-child(9),
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) td:nth-child(9) {
+  width: 78px;
+  min-width: 68px;
+  padding-left: 8px;
+  padding-right: 12px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) .ai-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) .ai-cat {
+  color: var(--t1);
+  font-weight: 600;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) .call-rating-col {
+  white-space: nowrap;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) .call-rating-col .ai-quality-radial {
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) .call-rating-col .ai-q-bad,
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) .call-rating-col .ai-q-warn,
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) .call-rating-col .ai-q-good,
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) .call-rating-col .ai-q-none {
+  font-size: 12px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+html .telephony-page.ai-calls-wrap :is(.call-log-table, .ai-calls-table.ai-calls-table) .call-dir {
+  vertical-align: middle;
+}
+
+/* Кнопка прослушивания в строке */
+.telephony-page.ai-calls-wrap .ai-calls-record {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-left: 6px;
+  padding: 0;
+  border: 1px solid var(--brd);
+  border-radius: 50%;
+  background: var(--bg4);
+  color: var(--t1);
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background var(--dur-menu, 180ms) var(--ease-out, ease),
+              color var(--dur-menu, 180ms) var(--ease-out, ease),
+              border-color var(--dur-menu, 180ms) var(--ease-out, ease);
+}
+
+.telephony-page.ai-calls-wrap .ai-calls-record:hover {
+  background: var(--blue-bg);
+  border-color: color-mix(in srgb, var(--blue-l, var(--blue)) 45%, var(--brd));
+  color: var(--blue-l, var(--blue));
+}
+
+.telephony-page.ai-calls-wrap .ai-calls-record:focus-visible {
+  outline: 2px solid var(--blue-l, var(--blue));
+  outline-offset: 2px;
+}
+
+.telephony-page.ai-calls-wrap .ai-calls-record svg {
+  display: block;
+}
+
+/* ── Степень качества (цвет цифры/лейбла) ───────────────────────────────── */
+.telephony-page.ai-calls-wrap .ai-q-bad {
+  color: var(--err-t, var(--red));
+  font-weight: 700;
+}
+
+.telephony-page.ai-calls-wrap .ai-q-warn {
+  color: var(--warn-t, var(--warn));
+  font-weight: 700;
+}
+
+.telephony-page.ai-calls-wrap .ai-q-good {
+  color: var(--ok-t, var(--ok));
+  font-weight: 700;
+}
+
+.telephony-page.ai-calls-wrap .ai-q-none {
+  color: var(--t3);
+}
+
+/* ── Радиальный индикатор качества ──────────────────────────────────────── */
+.telephony-page.ai-calls-wrap .ai-quality-radial {
+  --radial-size: 34px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--radial-size);
+  height: var(--radial-size);
+  vertical-align: middle;
+}
+
+.telephony-page.ai-calls-wrap .ai-quality-radial svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.telephony-page.ai-calls-wrap .ai-quality-radial__track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--brd) 85%, transparent);
+  stroke-width: 3.2;
+}
+
+.telephony-page.ai-calls-wrap .ai-quality-radial__fill {
+  fill: none;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.35s ease;
+}
+
+.telephony-page.ai-calls-wrap .ai-quality-radial--high .ai-quality-radial__fill {
+  stroke: var(--ok-t, var(--ok));
+}
+
+.telephony-page.ai-calls-wrap .ai-quality-radial--medium .ai-quality-radial__fill {
+  stroke: var(--warn-t, var(--warn));
+}
+
+.telephony-page.ai-calls-wrap .ai-quality-radial--low .ai-quality-radial__fill {
+  stroke: var(--err-t, var(--err));
+}
+
+.telephony-page.ai-calls-wrap .ai-quality-radial--none .ai-quality-radial__fill {
+  stroke: transparent;
+}
+
+.telephony-page.ai-calls-wrap .ai-quality-radial__num {
+  position: relative;
+  z-index: 1;
+  display: block;
+  color: var(--t1);
+  font-size: calc(var(--radial-size, 34px) * 0.34);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.telephony-page.ai-calls-wrap .ai-quality-radial--sm .ai-quality-radial__num {
+  font-size: calc(var(--radial-size, 28px) * 0.34);
+}
+
+/* ── Пустое состояние ────────────────────────────────────────────────────── */
+.telephony-page.ai-calls-wrap .ai-empty {
+  margin: 0;
+  padding: 44px 20px;
+  border: 1px dashed var(--brd);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg2) 70%, transparent);
+  color: var(--t3);
+  font-size: 14px;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.telephony-page.ai-calls-wrap #aiCallsBody .ai-empty {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* ── Пагинация ───────────────────────────────────────────────────────────── */
+.telephony-page.ai-calls-wrap .ai-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--t3);
+  font-size: 13px;
+}
+
+.telephony-page.ai-calls-wrap .ai-pagination button {
+  padding: 6px 12px;
+  border: 1px solid var(--brd);
+  border-radius: 8px;
+  background: var(--bg2);
+  color: var(--t1);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur-menu, 180ms) var(--ease-out, ease),
+              border-color var(--dur-menu, 180ms) var(--ease-out, ease);
+}
+
+.telephony-page.ai-calls-wrap .ai-pagination button:hover:not(:disabled) {
+  background: var(--bg3);
+  border-color: color-mix(in srgb, var(--blue-l, var(--blue)) 45%, var(--brd));
+}
+
+.telephony-page.ai-calls-wrap .ai-pagination button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ── Контекстное меню строки (монтируется в body) ────────────────────────── */
+body .ai-calls-ctx {
+  position: fixed;
+  z-index: 10000;
+  min-width: 220px;
+  padding: 5px;
+  background: var(--bg3);
+  border: 1px solid var(--brd);
+  border-radius: 10px;
+  box-shadow: var(--shadow-lg, var(--shadow-md));
+}
+
+body .ai-calls-ctx button {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--t1);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+body .ai-calls-ctx button:hover {
+  background: var(--bg4);
+}
+
+/* ── Выездная карточка звонка ────────────────────────────────────────────── */
+.ai-calls-wrap .call-detail-overlay {
+  z-index: 5000 !important;
+  background: color-mix(in srgb, var(--bg0) 60%, transparent);
+  transition: opacity 0.25s ease;
+}
+
+html[data-theme="light"] .ai-calls-wrap .call-detail-overlay {
+  background: var(--overlay);
+}
+
+.ai-calls-wrap .call-detail-panel {
+  top: var(--topbar-h, 56px);
+  right: calc(var(--hg-rail-w, 56px) + 12px);
+  width: min(560px, calc(100vw - var(--hg-rail-w, 56px) - 24px));
+  height: calc(100vh - var(--topbar-h, 56px));
+  height: calc(100dvh - var(--topbar-h, 56px));
+  max-height: calc(100vh - var(--topbar-h, 56px));
+  max-height: calc(100dvh - var(--topbar-h, 56px));
+  border-radius: 12px 0 0 12px;
+  overflow: hidden;
+  z-index: 5001 !important;
+  transition: transform 0.3s ease, visibility 0s linear 0.3s;
+}
+
+.ai-calls-wrap .call-detail-panel--open {
+  transform: translateX(0);
+  transition: transform 0.3s ease, visibility 0s;
+}
+
+.ai-calls-wrap .call-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 16px 20px;
+  background: var(--bg3);
+  border-bottom: 1px solid var(--brd);
+}
+
+.ai-calls-wrap .call-detail-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--t1);
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-calls-wrap .call-detail-close {
+  flex: 0 0 auto;
+}
+
+.ai-calls-wrap .call-detail-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  padding: 18px 20px 48px;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+}
+
+.ai-calls-wrap .call-detail-section {
+  margin-bottom: 18px;
+}
+
+.ai-calls-wrap .call-detail-section:last-child {
+  margin-bottom: 8px;
+}
+
+.ai-calls-wrap .telephony-chart-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--t1);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Мета-сетка деталей */
+.ai-calls-wrap .ai-detail-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  font-size: 13px;
+}
+
+.ai-calls-wrap .ai-detail-meta > div {
+  min-width: 0;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--bg3) 65%, transparent);
+  border: 1px solid var(--brd-m);
+  border-radius: 10px;
+}
+
+.ai-calls-wrap .ai-detail-meta .ai-k {
+  margin-bottom: 2px;
+  color: var(--t3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.ai-calls-wrap .ai-detail-meta .ai-v {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--t1);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Табы внутри карточки */
+.ai-calls-wrap .ai-panel-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 12px 0;
+  padding: 4px;
+  background: var(--bg3);
+  border: 1px solid var(--brd-m);
+  border-radius: 12px;
+}
+
+.ai-calls-wrap .ai-panel-tabs button {
+  flex: 0 1 auto;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--t2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background var(--dur-menu, 180ms) var(--ease-out, ease),
+              color var(--dur-menu, 180ms) var(--ease-out, ease),
+              border-color var(--dur-menu, 180ms) var(--ease-out, ease);
+}
+
+.ai-calls-wrap .ai-panel-tabs button:hover {
+  background: color-mix(in srgb, var(--bg2) 70%, transparent);
+  color: var(--t1);
+}
+
+.ai-calls-wrap .ai-panel-tabs button.active {
+  background: var(--bg4);
+  border-color: var(--brd);
+  color: var(--t1);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Расшифровка */
+.ai-calls-wrap .ai-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: min(46vh, 420px);
+  padding: 10px;
+  background: var(--bg3);
+  border: 1px solid var(--brd-m);
+  border-radius: 12px;
+  color: var(--t2);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.ai-calls-wrap .ai-transcript .ai-t-line {
+  padding: 6px 10px;
+  border-left: 3px solid var(--brd);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg2) 60%, transparent);
+  color: var(--t2);
+  overflow-wrap: anywhere;
+}
+
+.ai-calls-wrap .ai-transcript .ai-t-line b {
+  color: var(--t1);
+}
+
+.ai-calls-wrap .ai-transcript .ai-t-agent {
+  border-left-color: var(--blue-l, var(--blue));
+  background: color-mix(in srgb, var(--blue-bg) 65%, transparent);
+}
+
+.ai-calls-wrap .ai-transcript .ai-t-user {
+  border-left-color: var(--ok-t, var(--ok));
+  background: color-mix(in srgb, var(--ok-bg) 75%, transparent);
+}
+
+.ai-calls-wrap .ai-transcript .ai-t-tool {
+  border-left-color: var(--warn-t, var(--warn));
+  background: color-mix(in srgb, var(--warn-bg, var(--gold-bg)) 80%, transparent);
+}
+
+.ai-calls-wrap .ai-transcript .ai-t-bug {
+  border-left-color: var(--err-t, var(--red));
+  background: var(--err-bg, var(--red-bg));
+  color: var(--err-t, var(--red));
+}
+
+.ai-calls-wrap .ai-transcript .ai-t-time {
+  margin-right: 6px;
+  color: var(--t3);
+  font-family: var(--mono, monospace);
+  font-size: 11px;
+}
+
+/* Метрики качества */
+.ai-calls-wrap .ai-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.ai-calls-wrap .ai-metric {
+  padding: 10px 12px;
+  background: var(--bg3);
+  border: 1px solid var(--brd-m);
+  border-radius: 10px;
+  min-width: 0;
+}
+
+.ai-calls-wrap .ai-metric b {
+  display: block;
+  color: var(--t1);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.ai-calls-wrap .ai-metric span {
+  display: block;
+  margin-top: 2px;
+  color: var(--t3);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+/* Преформатированный вывод (действия/техническое) */
+.ai-calls-wrap .ai-pre {
+  max-height: 300px;
+  margin: 0;
+  padding: 12px;
+  background: var(--bg3);
+  border: 1px solid var(--brd-m);
+  border-radius: 10px;
+  color: var(--t2);
+  font-family: var(--mono, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Бейджи */
+.ai-calls-wrap .ai-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 4px 2px 0;
+  padding: 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--red) 22%, transparent);
+  border-radius: 999px;
+  background: var(--red-bg);
+  color: var(--red-l);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.ai-calls-wrap .ai-badge--warn {
+  background: var(--warn-bg, var(--gold-bg));
+  border-color: color-mix(in srgb, var(--warn) 28%, transparent);
+  color: var(--warn-t, var(--warn));
+}
+
+.ai-calls-wrap .ai-badge--ok {
+  background: var(--ok-bg);
+  border-color: color-mix(in srgb, var(--ok) 28%, transparent);
+  color: var(--ok-t, var(--ok));
+}
+
+.ai-calls-wrap .ai-badge--muted {
+  background: var(--bg4);
+  border-color: var(--brd);
+  color: var(--t2);
+}
+
+.ai-calls-wrap .ai-audio {
+  width: 100%;
+  margin-top: 8px;
+  accent-color: var(--blue-l, var(--blue));
+}
+
+.ai-calls-wrap .ai-calls-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: color-mix(in srgb, var(--bg2) 92%, var(--bg3));
+  border: 1px solid var(--brd);
+  border-radius: 14px;
+}
+
+/* ── Легаси-классы модалки/шапки (если JS старой версии) ─────────────────── */
+body .ai-modal-back {
+  position: fixed;
+  inset: 0;
+  z-index: 6000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--overlay);
+}
+
+body .ai-modal {
+  position: relative;
+  width: min(760px, 100%);
+  max-height: calc(100vh - 40px);
+  padding: 20px;
+  background: var(--bg2);
+  color: var(--t1);
+  border: 1px solid var(--brd);
+  border-radius: var(--r-lg, 12px);
+  box-shadow: var(--shadow-xl, var(--shadow-lg));
+  overflow: auto;
+}
+
+body .ai-calls-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+body .ai-calls-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: color-mix(in srgb, var(--bg2) 92%, var(--bg3));
+  border: 1px solid var(--brd);
+  border-radius: 14px;
+}
+
+body .ai-calls-filters input:not([type="checkbox"]):not([type="radio"]),
+body .ai-calls-filters select {
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--brd);
+  border-radius: 10px;
+  background: var(--bg3);
+  color: var(--t1);
+  font-size: 13px;
+}
+
+/* ── Фолбэк для старой разметки без .telephony-page ──────────────────────── */
+.ai-calls-wrap:not(.telephony-page) {
+  color: var(--t1);
+}
+
+.ai-calls-wrap:not(.telephony-page) .ai-calls-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ai-calls-wrap:not(.telephony-page) .ai-calls-tile {
+  padding: 16px 14px;
+  background: var(--bg3);
+  border: 1px solid var(--brd);
+  border-radius: 14px;
+}
+
+.ai-calls-wrap:not(.telephony-page) .ai-calls-tile span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--t3);
+  font-size: 12px;
+}
+
+.ai-calls-wrap:not(.telephony-page) .ai-calls-tile b {
+  color: var(--t1);
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-calls-wrap:not(.telephony-page) .ai-calls-table {
+  width: 100%;
+  min-width: 900px;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--bg2);
+}
+
+.ai-calls-wrap:not(.telephony-page) .ai-calls-table thead th {
+  padding: 10px 12px;
+  background: var(--bg4);
+  color: var(--t2);
+  border-bottom: 1px solid var(--brd);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ai-calls-wrap:not(.telephony-page) .ai-calls-table tbody td {
+  padding: 10px 12px;
+  color: var(--t2);
+  border-bottom: 1px solid var(--brd-m);
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+.ai-calls-wrap:not(.telephony-page) .ai-calls-table tbody tr.ai-row {
+  cursor: pointer;
+}
+
+.ai-calls-wrap:not(.telephony-page) .ai-calls-table tbody tr.ai-row:hover td {
+  background: var(--bg3);
+}
+
+.ai-calls-wrap:not(.telephony-page) .ai-empty {
+  padding: 28px;
+  color: var(--t3);
+  border: 1px dashed var(--brd);
+  border-radius: 10px;
+  text-align: center;
+}
+
+/* ── Адаптив ─────────────────────────────────────────────────────────────── */
+@media (max-width: 900px) {
+  .telephony-page.ai-calls-wrap .ai-calls-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .telephony-page.ai-calls-wrap .ai-calls-tile:not(.telephony-kpi-wow),
+  .telephony-page.ai-calls-wrap .ai-calls-tiles .telephony-kpi-wow.ai-calls-tile {
+    min-height: 96px;
+    padding: 14px;
+  }
+
+  .telephony-page.ai-calls-wrap .telephony-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 8px;
+    overflow: visible;
+  }
+
+  .telephony-page.ai-calls-wrap .telephony-filters > div {
+    min-width: 0;
+  }
+
+  .telephony-page.ai-calls-wrap .telephony-filters input:not([type="checkbox"]):not([type="radio"]),
+  .telephony-page.ai-calls-wrap .telephony-filters select,
+  .telephony-page.ai-calls-wrap .telephony-filters .crselect-wrap,
+  .telephony-page.ai-calls-wrap .telephony-filters > .btn,
+  .telephony-page.ai-calls-wrap .telephony-filters > .btn--primary,
+  .telephony-page.ai-calls-wrap .telephony-filters label {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    margin-left: 0;
+    flex: 1 1 auto;
+  }
+
+  .telephony-page.ai-calls-wrap .telephony-filters .tel-filter-pills,
+  .telephony-page.ai-calls-wrap .telephony-filters #aiCallsSearch,
+  .telephony-page.ai-calls-wrap .telephony-filters input[type="text"],
+  .telephony-page.ai-calls-wrap .telephony-filters input[type="search"] {
+    grid-column: 1 / -1;
+    width: auto;
+    max-width: none;
+  }
+
+  .telephony-page.ai-calls-wrap .telephony-filters .tel-filter-pills {
+    justify-self: start;
+    width: auto;
+  }
+
+  .telephony-page.ai-calls-wrap .telephony-filters > .tel-filter-pills {
+    grid-column: 1 / -1;
+  }
+
+  .telephony-page.ai-calls-wrap #aiCallsBody {
+    max-height: 64vh;
+    border-radius: 14px;
+  }
+
+  /* Карточка звонка на весь экран; overlay не перекрывает её (z-index) */
+  .ai-calls-wrap .call-detail-panel {
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    border-left: 0;
+    border-radius: 0;
+    overflow: hidden !important;
+    transform: translateX(100%);
+    z-index: 5001 !important;
+  }
+
+  .ai-calls-wrap .call-detail-panel--open {
+    transform: translateX(0);
+  }
+
+  .ai-calls-wrap .call-detail-overlay {
+    z-index: 5000 !important;
+  }
+
+  .ai-calls-wrap .call-detail-header {
+    padding: 14px 16px;
+  }
+
+  .ai-calls-wrap .call-detail-body {
+    padding: 14px 16px 40px;
+  }
+}
+
+@media (max-width: 600px) {
+  .telephony-page.ai-calls-wrap .ai-calls-tiles {
+    gap: 8px;
+  }
+
+  .telephony-page.ai-calls-wrap .ai-calls-tile > b,
+  .telephony-page.ai-calls-wrap .ai-calls-tile .telephony-kpi-value {
+    font-size: 24px;
+  }
+
+  .telephony-page.ai-calls-wrap .ai-calls-tile > span:first-child,
+  .telephony-page.ai-calls-wrap .ai-calls-tile .telephony-kpi-label {
+    font-size: 10.5px;
+  }
+
+  .telephony-page.ai-calls-wrap .telephony-tabs {
+    display: flex;
+    width: 100%;
+    border-radius: 14px;
+  }
+
+  .telephony-page.ai-calls-wrap .telephony-tab {
+    flex: 1 1 auto;
+    padding: 8px 12px;
+  }
+
+  .telephony-page.ai-calls-wrap .telephony-filters {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px;
+  }
+
+  .telephony-page.ai-calls-wrap .telephony-filters > *,
+  .telephony-page.ai-calls-wrap .telephony-filters > .tel-filter-pills,
+  .telephony-page.ai-calls-wrap .telephony-filters #aiCallsSearch,
+  .telephony-page.ai-calls-wrap .telephony-filters input[type="text"],
+  .telephony-page.ai-calls-wrap .telephony-filters input[type="search"] {
+    grid-column: 1 / -1;
+    width: 100%;
+    max-width: none;
+    justify-self: stretch;
+  }
+
+  .telephony-page.ai-calls-wrap .telephony-filters .tel-filter-pills {
+    justify-self: start;
+    width: auto;
+  }
+
+  .telephony-page.ai-calls-wrap .telephony-filters label {
+    justify-content: flex-start;
+  }
+
+  .telephony-page.ai-calls-wrap #aiCallsBody {
+    max-height: 68vh;
+    border-radius: 12px;
+  }
+
+  .telephony-page.ai-calls-wrap .ai-pagination {
+    justify-content: center;
+  }
+
+  .telephony-page.ai-calls-wrap .ai-detail-meta {
+    gap: 8px;
+  }
+
+  .ai-calls-wrap .ai-panel-tabs button {
+    flex: 1 1 calc(33.333% - 4px);
+    text-align: center;
+  }
+
+  .ai-calls-wrap .ai-transcript {
+    max-height: 52vh;
+  }
+}
+
+@media (max-width: 420px) {
+  .ai-calls-wrap .ai-detail-meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .telephony-page.ai-calls-wrap .telephony-tab,
+  .telephony-page.ai-calls-wrap .telephony-filters input,
+  .telephony-page.ai-calls-wrap .telephony-filters select,
+  .telephony-page.ai-calls-wrap .telephony-filters .tel-filter-pill,
+  .telephony-page.ai-calls-wrap .ai-calls-record,
+  .telephony-page.ai-calls-wrap .ai-pagination button,
+  .ai-calls-wrap .ai-panel-tabs button,
+  .telephony-page.ai-calls-wrap .ai-quality-radial__fill,
+  .ai-calls-wrap .call-detail-panel,
+  .ai-calls-wrap .call-detail-overlay {
+    transition: none;
+  }
+}

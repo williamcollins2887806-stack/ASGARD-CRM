@@ -218,6 +218,9 @@ console.log('[ASGARD] Global period functions loaded');
   const HEAD_ROLES = ["HEAD_TO","HEAD_PM"]; // M15: Руководители отделов
   const OFFICE_ROLES = ["TO","PM","HR","HR_MANAGER","BUH","OFFICE_MANAGER","WAREHOUSE","CHIEF_ENGINEER",...HEAD_ROLES,...DIRECTOR_ROLES,"ADMIN"];
   const ALL_ROLES = [...OFFICE_ROLES,"PROC"];
+  // Журнал «Звонки ИИ» содержит суммы счетов, поставщиков и записи разговоров —
+  // только роли с доступом к финансовым данным (в синхроне с JOURNAL_ROLES на бэке).
+  const AI_CALLS_ROLES = ["ADMIN",...DIRECTOR_ROLES,"BUH","PROC","OFFICE_MANAGER","PM","HEAD_PM"];
 
   // D-196: склад — доступ строго по матрице бэкенда (WMS_READ в src/routes/warehouse-ops.js
   // и warehouse-map.js). OFFICE_MANAGER в неё НЕ входит: раньше пункт меню и роут пускали его
@@ -391,6 +394,7 @@ console.log('[ASGARD] Global period functions loaded');
     {r:"/alerts",l:"Уведомления",d:"Воронья почта",roles:ALL_ROLES,i:"alerts",p:"alerts",g:"comm"},
     {r:"/telegram",l:"Telegram",d:"Уведомления и SMS",roles:["ADMIN"],i:"alerts",p:"telegram_admin",g:"comm"},
     {r:"/telephony",l:"Телефония",d:"Звонки и маршрутизация",roles:["ADMIN","TO","HEAD_TO","PM","HEAD_PM",...DIRECTOR_ROLES],i:"telephony",p:"telephony",g:"comm"},
+    {r:"/ai-calls",l:"Звонки ИИ",d:"Журнал звонков голосового ИИ-агента",roles:AI_CALLS_ROLES,i:"telephony",p:"ai_calls",g:"comm"},
     {r:"/call-reports",l:"Аналитика звонков",d:"AI-отчёты по звонкам",roles:["ADMIN",...DIRECTOR_ROLES],i:"telephony",p:"call_reports",g:"comm"},
 
     // ── АНАЛИТИКА ──
@@ -660,7 +664,7 @@ try{
     }
 
     const authBtns = user
-      ? `<div class="pill"><div class="who">${esc(user.name)}</div><div class="role">${esc(role)}</div></div>${switchHtml}<button class="btn red" id="btnLogout">Выйти</button>`
+      ? `<div class="pill"><div class="who">${esc(window.AsgardPersonName ? AsgardPersonName.namePatronymic(user.name, user.patronymic) : user.name)}</div><div class="role">${esc(role)}</div></div>${switchHtml}<button class="btn red" id="btnLogout">Выйти</button>`
       : `<button class="btn" id="btnLoginGo">Войти</button><button class="btn ghost" id="btnRegGo">Регистрация</button>`;
 
     const logo = ASSETS_BASE + "img/logo.png";
@@ -1906,7 +1910,7 @@ var _setupPinKeypad = null;
     else greetingPool = vikingGreetings.night;
 
     const vikingGreeting = greetingPool[Math.floor(Math.random() * greetingPool.length)]
-      .replace('{name}', user.name || user.login);
+      .replace('{name}', (window.AsgardPersonName ? AsgardPersonName.namePatronymic(user.name, user.patronymic) : user.name) || user.login);
 
     const tenders=await AsgardDB.all("tenders");
     const works=await AsgardDB.all("works");
@@ -2418,6 +2422,7 @@ var _setupPinKeypad = null;
     AsgardRouter.add("/office-expenses", ()=>AsgardOfficeExpensesPage.render({layout, title:"Офисные расходы"}), {auth:true, roles:["ADMIN","OFFICE_MANAGER",...DIRECTOR_ROLES]});
     AsgardRouter.add("/correspondence", ({query})=>AsgardCorrespondencePage.render({layout, title:"Корреспонденция", query}), {auth:true, roles:["ADMIN","OFFICE_MANAGER","DIRECTOR_COMM","DIRECTOR_GEN","DIRECTOR_DEV","PM","HEAD_PM","TO","HEAD_TO"]});
     AsgardRouter.add("/telephony", ()=>AsgardTelephonyPage.render({layout, title:"Телефония"}), {auth:true, roles:["ADMIN","TO","HEAD_TO","PM","HEAD_PM",...DIRECTOR_ROLES]});
+    AsgardRouter.add("/ai-calls", ()=>window.AsgardAiCallsPage.render({layout, title:"Звонки ИИ"}), {auth:true, roles:AI_CALLS_ROLES});
     AsgardRouter.add("/call-reports", ()=>AsgardCallReportsPage.render({layout, title:"Аналитика звонков"}), {auth:true, roles:["ADMIN",...DIRECTOR_ROLES]});
     AsgardRouter.add("/proxies", ()=>AsgardProxiesPage.render({layout, title:"Доверенности"}), {auth:true, roles:["ADMIN","OFFICE_MANAGER",...DIRECTOR_ROLES]});
     // Общая папка офиса — проводник (FUSE-мост asgard-share → /api/shared-drive).
