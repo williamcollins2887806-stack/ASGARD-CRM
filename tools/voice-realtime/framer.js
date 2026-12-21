@@ -2,12 +2,17 @@
 /**
  * Разбор потока AudioSocket (Asterisk) на кадры.
  * Заголовок: [kind:1][len:2 big-endian][payload:len].
- * Kinds: 0x00 UUID (16 байт), 0x10 audio (8 кГц s16le), 0x03 DTMF, 0x04 silence, 0xff error.
+ * Kinds: 0x00/0x01 UUID (16 байт бинарно или 36 байт ASCII-строка),
+ *        0x10 audio (8 кГц s16le), 0x03 DTMF, 0x04 silence, 0xff error.
+ * Asterisk 20.6 присылает UUID с kind 0x01 строкой UUID; старые версии — 0x00
+ * бинарными 16 байтами. Принимаем оба варианта, иначе кадр теряется и сессия
+ * не стартует (тишина в трубке).
  *
  * Устойчив к partial-кадрам, неизвестным kind и нечётной длине аудио.
  */
 const KINDS = Object.freeze({
   UUID: 0x00,
+  UUID_ALT: 0x01,
   AUDIO: 0x10,
   DTMF: 0x03,
   SILENCE: 0x04,
@@ -34,7 +39,8 @@ class AudioSocketParser {
       let payload = this.buf.subarray(3, 3 + len);
       this.buf = this.buf.subarray(3 + len);
 
-      const known = kind === KINDS.UUID || kind === KINDS.AUDIO || kind === KINDS.DTMF
+      const isUuid = kind === KINDS.UUID || kind === KINDS.UUID_ALT;
+      const known = isUuid || kind === KINDS.AUDIO || kind === KINDS.DTMF
         || kind === KINDS.SILENCE || kind === KINDS.ERROR;
       if (!known) {
         const err = `unknown kind 0x${kind.toString(16)} len=${len}`;
@@ -54,9 +60,9 @@ class AudioSocketParser {
         frames.push({ kind, payload: Buffer.from(payload) });
         continue;
       }
-      if (kind === KINDS.UUID && payload.length !== 16) {
-        // UUID обязан быть 16 байт; не режем — отдаём как есть с пометкой.
-        const err = `uuid length ${payload.length} != 16`;
+      if (isUuid && payload.length !== 16 && payload.length !== 36) {
+        // UUID обязан быть 16 байт (бинарный) или 36 байт (ASCII-строка с дефисами).
+        const err = `uuid length ${payload.length} != 16/36`;
         this.errors.push(err);
         frames.push({ kind, payload: Buffer.from(payload), error: err });
         continue;
@@ -79,10 +85,17 @@ function encodeFrame(kind, payload) {
   return Buffer.concat([hdr, body]);
 }
 
-/** 16 байт UUID (Buffer) -> 32 hex. */
+/** UUID из кадра (16 байт бинарно или 36 байт ASCII с дефисами) -> 32 hex. */
 function uuidHex(payload) {
-  if (!payload || payload.length !== 16) return null;
-  return Buffer.from(payload).toString('hex');
+  if (!payload) return null;
+  if (payload.length === 16) return Buffer.from(payload).toString('hex');
+  if (payload.length === 36) {
+    const s = Buffer.from(payload).toString('utf8').trim();
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)) {
+      return s.replace(/-/g, '').toLowerCase();
+    }
+  }
+  return null;
 }
 
 module.exports = { AudioSocketParser, KINDS, encodeFrame, uuidHex };

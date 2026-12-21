@@ -97,6 +97,12 @@ async function check(name, fn) {
     assert.ok(/uuid length/.test(badUuid[0].error));
     const sil = p.push(encodeFrame(KINDS.SILENCE, Buffer.alloc(0)));
     assert.strictEqual(sil[0].kind, KINDS.SILENCE);
+    // Asterisk 20.6 шлёт UUID с kind 0x01 строкой 36 байт — кадр не теряется.
+    const strUuid = '02091c6d-6dec-448c-a825-2bfd17c76245';
+    const alt = p.push(encodeFrame(KINDS.UUID_ALT, Buffer.from(strUuid)));
+    assert.strictEqual(alt.length, 1);
+    assert.strictEqual(alt[0].error, undefined);
+    assert.strictEqual(uuidHex(alt[0].payload), strUuid.replace(/-/g, ''));
   });
 
   // длительности/частоты: 1 кГц проходит, 10/12 кГц подавлены >=50 дБ

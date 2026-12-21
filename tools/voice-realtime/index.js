@@ -482,9 +482,9 @@ function handleConnection(sock, activeSessions) {
       if (f.kind === KINDS.ERROR) { closeAll('as_error'); return; }
       if (f.kind === KINDS.DTMF) { if (logger) logger.event('dtmf', { digit: f.payload.toString('utf8') }); continue; }
       if (f.kind === KINDS.SILENCE) continue;
-      if (f.kind === KINDS.UUID) {
+      if (f.kind === KINDS.UUID || f.kind === KINDS.UUID_ALT) {
         const u = uuidHex(f.payload);
-        if (!u) { if (logger) logger.event('uuid_bad', { len: f.payload.length }); continue; }
+        if (!u) { if (logger) logger.event('uuid_bad', { len: f.payload.length, kind: f.kind }); continue; }
         if (uuid === u) continue;
         if (uuid || activeSessions.has(u)) return closeAll('uuid_conflict');
         uuid = u;
@@ -495,7 +495,15 @@ function handleConnection(sock, activeSessions) {
         continue;
       }
       if (f.kind === KINDS.AUDIO) {
-        if (!uuid) return closeAll('missing_uuid');
+        // Fallback: некоторые версии Asterisk шлют аудио без UUID-кадра. Не рвём
+        // соединение (иначе тишина в трубке) — заводим сессию со своим UUID.
+        if (!uuid) {
+          uuid = crypto.randomBytes(16).toString('hex');
+          sessionHandle = {};
+          activeSessions.set(uuid, sessionHandle);
+          setupDone = setupSession(uuid).catch(() => closeAll('setup_failed'));
+          await setupDone;
+        }
         if (!session || closed) continue;
         feed(f.payload);
       }
