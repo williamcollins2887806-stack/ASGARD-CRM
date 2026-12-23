@@ -6317,6 +6317,31 @@ window.AsgardDocHubPage = (function () {
         });
       });
 
+      // 22.12.2026: «Удалить письмо» в карточке не работало — обработчик был
+      // только на таблице реестра, а карточка порталена в <body> и клик до
+      // неё не доходил. Дублируем обработчик здесь (тот же эндпоинт).
+      d.querySelectorAll('[data-obs-del]').forEach((btn) => {
+        btn.addEventListener('click', async (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (!window.confirm(
+            'Удалить письмо ОБС?\n\n'
+            + 'Счёт вернётся к прямой оплате. Само письмо уйдёт из реестра, '
+            + 'но история переписки и файл сохранятся.'
+          )) return;
+          btn.disabled = true;
+          try {
+            await api(`/${id}/obs-letter`, { method: 'DELETE' });
+            toast('Письмо удалено', 'Счёт снова платится напрямую', 'ok');
+            await reloadObs();
+            await refresh();
+          } catch (e) {
+            btn.disabled = false;
+            toast('Не удалось удалить', e.message || 'ошибка', 'err');
+          }
+        });
+      });
+
       d.querySelector('#dhDrawerSave')?.addEventListener('click', saveDrawer);
       // D-291: удаление документа → в корзину (soft-delete на бэке, восстановимо).
       d.querySelector('#dhDrawerDelete')?.addEventListener('click', async () => {

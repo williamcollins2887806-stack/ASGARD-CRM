@@ -175,6 +175,24 @@ async function saveObsLetter(db, docId, payload, opts = {}) {
     const doc = found.rows[0];
     if (!doc) throw httpError(404, 'Счёт не найден');
 
+    // Пересоздание редакции: старую строку письма гасим и снимаем у переписки
+    // флаг текущей. Иначе «Пересоздать письмо» из карточки (модалка + «Сохранить»)
+    // возвращала reused старую редакцию, а новая не появлялась.
+    if (opts.force && doc.obs_letter_doc_id) {
+      await client.query(
+        `UPDATE doc_registry SET deleted_at=NOW(), updated_by=$2, updated_at=NOW()
+          WHERE id=$1 AND deleted_at IS NULL AND package_type='letter'`,
+        [doc.obs_letter_doc_id, userId]);
+      await client.query(
+        `UPDATE correspondence SET is_current=false, updated_at=NOW()
+          WHERE obs_invoice_doc_id=$1 AND deleted_at IS NULL`, [docId]);
+      await client.query(
+        `UPDATE doc_registry SET obs_letter_doc_id=NULL, obs_letter_status='none', updated_at=NOW()
+          WHERE id=$1`, [docId]);
+      doc.obs_letter_doc_id = null;
+      doc.obs_letter_status = 'none';
+    }
+
     // ── Идемпотентность. Повторный клик «Сохранить» не должен выпускать
     // второе письмо: иначе на один счёт будет два исходящих номера.
     if (!opts.force && doc.obs_letter_doc_id) {
@@ -219,13 +237,35 @@ async function saveObsLetter(db, docId, payload, opts = {}) {
     // карточке. Иначе получалось, что письмо ссылается на один договор, а
     // лимит расходуется по другому — и «недостача лимита» считалась бы не по
     // тому основанию.
+    // D-397c: договор меняет только бухгалтерия — но если договор у счёта
+    // пуст, письмо без основания уходить не должно. Берём последний
+    // использованный ОБС-договор СРМ (заказчик 22.12.2026) — это не ручная
+    // подмена, а системный выбор по умолчанию; произвольный чужой id
+    // по-прежнему проходит только с правом.
     const canSetContourEarly = opts.canSetContour === true;
     let subcontractId;
+    let linkedDefault = false;
     if (p.subcontract_id !== undefined && p.subcontract_id !== null && p.subcontract_id !== ''
         && canSetContourEarly) {
       subcontractId = Number(p.subcontract_id);
     } else {
       subcontractId = doc.subcontract_id || null;
+    }
+    if (!subcontractId) {
+      try {
+        const { pickLastUsedSubcontractId } = require('./obs-contract-default');
+        const defId = await pickLastUsedSubcontractId(client, { amount: amountFromPayload });
+        if (defId) {
+          // Если права менять договор нет, а выбранный в форме не совпал с
+          // системным (например, у последнего договора не хватило лимита) —
+          // всё равно берём договор по умолчанию: письмо без основания
+          // уходить не должно.
+          subcontractId = defId;
+          linkedDefault = true;
+        }
+      } catch (e) {
+        console.warn('[obs-letter] договор по умолчанию не выбран: ' + (e && e.message));
+      }
     }
 
     const obsAccountId = p.obs_account_id !== undefined && p.obs_account_id !== null && p.obs_account_id !== ''
@@ -434,7 +474,7 @@ async function saveObsLetter(db, docId, payload, opts = {}) {
     // создав письмо, подставлял ЛЮБОЙ `subcontract_id` из payload в обход
     // `PATCH /:id/subcontract` (только BUH). Лимит существенности — условие
     // договора, а не свойство письма: менять его может только бухгалтерия.
-    const setSubcontract = canSetContour;
+    const setSubcontract = canSetContour || linkedDefault;
 
     await client.query(
       `UPDATE doc_registry

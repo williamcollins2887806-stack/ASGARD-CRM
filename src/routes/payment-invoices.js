@@ -21,7 +21,7 @@ const {
   isInvoicePaused,
 } = require('../services/approvalService');
 
-const DIR_ROLES = ['ADMIN', 'DIRECTOR_GEN', 'DIRECTOR_COMM', 'DIRECTOR_DEV'];
+const { DIR_ROLES } = require('../lib/director-roles');
 // D-369 (23.10.2026): заказчик попросил «Мои заявки» на мобильном ДЛЯ ВСЕХ
 // ролей, у кого страница есть на десктопе. Проверка на проде показала: эти роли
 // получали 403 на каждом шаге мастера (создание черновика, отправка, скан) —
@@ -596,46 +596,24 @@ async function applyPaymentSourceToRegistry(db, fastify, pay, paySrc, actor, res
 
     if (paySrc !== 'obs') return;
 
-    const obsLetter = require('../services/obs-letter');
     const log = fastify && fastify.log ? fastify.log : console;
 
     setImmediate(async () => {
       try {
-        const res = await obsLetter.generateObsLetterPdf(db, docId);
+        // 22.12.2026: пишем письмо ТЕМ ЖЕ путём, что модалка и «Пересоздать» —
+        // одной транзакцией: номер из сквозной нумерации, PDF+DOCX на диске,
+        // запись в переписку, вложение, строка письма и ссылка у счёта.
+        // Раньше здесь был второй, кустарный путь (`generateObsLetterPdf` +
+        // ручной INSERT): он не писал договор («письмо без договора ОБС»),
+        // не сохранял .docx и терял переписку.
+        const registry = require('../services/obs-letter-registry');
+        const res = await registry.saveObsLetter(db, docId, {}, {
+          userId: actor && actor.id ? actor.id : null,
+          canSetContour: false,
+          forceObsContour: true,
+        });
 
-        // Письмо — отдельная строка реестра (dir='out'), чтобы попасть
-        // в карточку вложением и в нумерацию исходящих.
-        // D-378: в attachments пишем ПУБЛИЧНЫЙ url (/uploads/...), а не
-        // абсолютный путь на диске — иначе файл не открывается.
-        const ins = await db.query(
-          `INSERT INTO doc_registry
-             (dir, package_type, ops_status, pay_status, counterparty_name,
-              amount_gross, amount_net, vat_amount, vat_rate, has_vat,
-              spend_kind, created_by, updated_by, receive_channel, comment_text,
-              invoice_number, invoice_date, attachments)
-           VALUES
-             ('out','letter','done','n_a',$1,
-              0,0,0,0,false,
-              'work',$2,$2,'manual',$3,
-              $4,$5,$6)
-           RETURNING id`,
-          [
-            'Для ОБС по счёту № ' + (pay.invoice_number || pay.id),
-            actor && actor.id ? actor.id : null,
-            'Письмо для оплаты через ОБС по счёту № ' + (pay.invoice_number || pay.id),
-            'Исх. ' + res.number,
-            new Date(),
-            JSON.stringify([{ name: res.fileName, url: res.url, kind: 'obs_letter' }]),
-          ]);
-
-        const letterDocId = ins.rows[0] && ins.rows[0].id;
-
-        await db.query(
-          `UPDATE doc_registry
-              SET obs_letter_status='ready', obs_letter_doc_id=$2, obs_letter_error=NULL, updated_at=NOW()
-            WHERE id=$1`, [docId, letterDocId || null]);
-
-        log.info(`[obs-letter] готово: счёт #${pay.id} → реестр ${docId}, письмо ${letterDocId} №${res.number}`);
+        log.info(`[obs-letter] готово: счёт #${pay.id} → реестр ${docId}, письмо ${res.letter_doc_id} №${res.number}`);
       } catch (e) {
         const msg = String((e && e.message) || e).slice(0, 500);
         log.error(`[obs-letter] сбой: счёт #${pay.id} реестр ${docId}: ${msg}`);

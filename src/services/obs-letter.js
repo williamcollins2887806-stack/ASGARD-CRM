@@ -335,6 +335,27 @@ async function loadLetterData(db, docId) {
     if (sc.rows.length === 1) subcontract = sc.rows[0];
   }
 
+  // 22.12.2026: если договор так и не определился — берём ПОСЛЕДНИЙ
+  // использованный в СРМ ОБС-договор. Заказчик: «когда директор выбирает
+  // оплату через ОБС, СРМ создаёт письмо без договора ОБС, а должна брать
+  // последний, который использовался в СРМ». Иначе в Word/PDF уходит
+  // «Настоящим сообщаем…» без основания и документы расходятся с учётом.
+  if (!subcontract) {
+    try {
+      const { pickLastUsedSubcontractId } = require('./obs-contract-default');
+      const lastId = await pickLastUsedSubcontractId(db, { amount: doc.amount_gross });
+      if (lastId) {
+        const sc = await db.query(
+          `SELECT a.*, s.spent_amount, s.remaining, s.used_pct, s.exhausted
+             FROM subcontract_agreements a, subcontract_limit_state(a.id, $2) s
+            WHERE a.id = $1`, [lastId, doc.id]);
+        subcontract = sc.rows[0] || null;
+      }
+    } catch (e) {
+      console.warn('[obs-letter] договор по умолчанию не выбран: ' + (e && e.message));
+    }
+  }
+
   // Позиции: из заявки, если распознаны.
   let lines = null;
   if (doc.pi_lines) {
@@ -395,10 +416,15 @@ async function loadLetterData(db, docId) {
     doc,
     work,
     subcontract,
-    contractLabel: subcontract ? subcontract.number : String(doc.contract_label || '').trim(),
-    contractDate: subcontract && subcontract.agreement_date
-      ? _shared.formatRuDate(subcontract.agreement_date)
-      : (doc.contract_date ? _shared.formatRuDate(doc.contract_date) : ''),
+    // 23.12.2026 (Аделина, счёт 8570): `contractLabel` — это договор
+    // С ПОСТАВЩИКОМ (из карточки счёта: contract_label/contract_date), а не
+    // договор субподряда с ГСП. Раньше сюда подставлялся subcontract.number,
+    // и в абзаце «привлекло <поставщик> … по договору № …» второй раз
+    // печатался договор с ГСП (КР-433п26) вместо договора с поставщиком
+    // (210-09-2023Д от 25.09.2023). Договор субподряда печатается только в
+    // основании письма (отдельное поле `subcontract`).
+    contractLabel: String(doc.contract_label || '').trim(),
+    contractDate: doc.contract_date ? _shared.formatRuDate(doc.contract_date) : '',
     items,
     invoiceMeta,
     summary,
@@ -494,26 +520,22 @@ async function buildLetterDataFromPayload(db, docId, payload) {
     console.warn('[obs-letter] сводка позиций не собралась: ' + (e && e.message));
   }
 
-  // Договор: если человек выбрал другой — перечитываем остаток лимита.
+  // Договор с поставщиком (contractLabel) остаётся прежним — его меняет
+  // только payload.contract_label (если когда-то понадобится), а выбор
+  // договора субподряда (p.subcontract_id) на него НЕ влияет: это разные
+  // документы, и раньше p.subcontract_id затирал договор поставщика.
   let subcontract = base.subcontract;
-  let contractLabel = base.contractLabel;
-  let contractDate = base.contractDate;
+  const contractLabel = base.contractLabel;
+  const contractDate = base.contractDate;
   if (p.subcontract_id !== undefined) {
     if (p.subcontract_id === null || p.subcontract_id === '') {
       subcontract = null;
-      contractLabel = '';
-      contractDate = '';
     } else {
       const sc = await db.query(
         `SELECT a.*, s.spent_amount, s.remaining, s.used_pct, s.exhausted
            FROM subcontract_agreements a, subcontract_limit_state(a.id, $2) s
           WHERE a.id = $1`, [Number(p.subcontract_id), docId]);
-      if (sc.rows[0]) {
-        subcontract = sc.rows[0];
-        contractLabel = subcontract.number;
-        contractDate = subcontract.agreement_date
-          ? _shared.formatRuDate(subcontract.agreement_date) : '';
-      }
+      if (sc.rows[0]) subcontract = sc.rows[0];
     }
   }
 
@@ -562,9 +584,11 @@ async function buildLetterDataFromPayload(db, docId, payload) {
     if (noAi) {
       try {
         const aiSvc = require('./obs-letter-ai');
-        const contractText = subcontract
-          ? `№ ${subcontract.number}${contractDate ? ` от ${contractDate}` : ''}`
-          : (contractLabel ? `№ ${contractLabel}` : '');
+        // Договор С ПОСТАВЩИКОМ (с датой) — для абзаца «привлекло … по
+        // договору». Если договора нет — пустая строка, и фраза про договор
+        // не печатается (заказчик: «если нет договора, то пишем по счёту»).
+        const contractText = contractLabel
+          ? `№ ${contractLabel}${contractDate ? ` от ${contractDate}` : ''}` : '';
         const itemsForText = summary && summary.enabled ? [summary.itemsPhrase] : items;
         const cls = aiSvc.classify(itemsForText, doc.comment_text || base.doc.comment_text || '');
         const fb = aiSvc.buildFallback(cls, {
@@ -583,9 +607,8 @@ async function buildLetterDataFromPayload(db, docId, payload) {
     } else {
     try {
       const aiSvc = require('./obs-letter-ai');
-      const contractText = subcontract
-        ? `№ ${subcontract.number}${contractDate ? ` от ${contractDate}` : ''}`
-        : (contractLabel ? `№ ${contractLabel}` : '');
+      const contractText = contractLabel
+        ? `№ ${contractLabel}${contractDate ? ` от ${contractDate}` : ''}` : '';
       const itemsForText = summary && summary.enabled ? [summary.itemsPhrase] : items;
       aiBody = await aiSvc.generate({
         items: itemsForText,
@@ -686,7 +709,9 @@ function buildHtml(data, opts) {
   const scNoHtml = data.subcontract
     ? data.subcontract.number
     : (looksSubcontractHtml(data.contractLabel) ? String(data.contractLabel).trim() : '');
-  const scDateHtml = data.contractDate || '';
+  const scDateHtml = data.subcontract && data.subcontract.agreement_date
+    ? dateNum(data.subcontract.agreement_date)
+    : (looksSubcontractHtml(data.contractLabel) ? (data.contractDate || '') : '');
   let basisText = `Настоящим сообщаем, что ${esc(company.name_short)} ${esc(workCtx)}`;
   if (scNoHtml) {
     basisText += ` на основании Договора субподряда № ${esc(scNoHtml)}`
@@ -695,12 +720,11 @@ function buildHtml(data, opts) {
   }
   basisText += '.';
 
-  const contractText = data.subcontract
-    ? ` на основании договора субподряда № ${esc(data.subcontract.number)}`
-      + `${data.contractDate ? ` от ${esc(data.contractDate)}` : ''}`
-    : (data.contractLabel
-      ? ` на основании договора № ${esc(data.contractLabel)}${data.contractDate ? ` от ${esc(data.contractDate)}` : ''}`
-      : '');
+  // Договор С ПОСТАВЩИКОМ (карточка счёта), а не субподряд с ГСП. Если его
+  // нет — ссылаемся на счёт (заказчик 23.12.2026).
+  const contractText = data.contractLabel
+    ? ` по договору № ${esc(data.contractLabel)}${data.contractDate ? ` от ${esc(data.contractDate)}` : ''}`
+    : ` по счёту № ${esc(invoiceNo)}${invoiceDate ? ` от ${esc(invoiceDate)}` : ''}`;
 
   // D-381: остаток лимита существенности раньше печатался в письме.
   // Д. Путков 12.11.2026: убрать — это внутренняя экономика по договору.
@@ -1201,7 +1225,10 @@ function buildSummaryGenericGist(summary, company, counterparty, doc, data, mone
   const contract = String((data && data.contractLabel) || '').trim();
   const base = `Для выполнения работ на объекте ${company.name_short} `;
   const tail = `${countTail ? ` (${countTail})` : ''}`
-    + `${contract ? ` по договору № ${contract}` : ''}.`;
+    + (contract
+      ? ` по договору № ${contract}`
+      : ` по счёту № ${doc && doc.invoice_number ? doc.invoice_number : 'б/н'}`)
+    + '.';
   if (/^оказани/i.test(action)) {
     return `${base}привлекло ${counterparty} для ${action}${tail}`;
   }
@@ -1486,7 +1513,7 @@ function buildLetterParagraphs(data, opts = {}) {
     : (looksSubcontract(data.contractLabel) ? String(data.contractLabel).trim() : '');
   const scDate = subcontract && subcontract.agreement_date
     ? dateNum(subcontract.agreement_date)
-    : (data.contractDate || '');
+    : (looksSubcontract(data.contractLabel) ? (data.contractDate || '') : '');
   let basisIntro = `Настоящим сообщаем, что ${company.name_short} ${workCtx.replace(/[.,;]+$/, '')}`;
   if (scNo) {
     // Запятая перед «на основании» обязательна: без неё получается
@@ -1759,4 +1786,5 @@ module.exports = {
   nextOutgoingNumber,
   closeBrowser,
   STORAGE_DIR,
+  URL_PREFIX,
 };

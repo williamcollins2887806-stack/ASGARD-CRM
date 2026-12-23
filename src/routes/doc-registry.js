@@ -4304,10 +4304,15 @@ module.exports = async function docRegistryRoutes(fastify) {
     // пересоздаётся, номер не меняется).
     if (!payload.preview_number) {
       try {
-        const existing = await db.query(
+        // 22.12.2026: при ПЕРЕСОЗДАНИИ письма номер будет НОВЫЙ (recreate
+        // выделяет следующий исходящий). Показываем тот номер, который
+        // реально уйдёт в документ, а не номер старой редакции. И берём
+        // только живую редакцию: после «Удалить письмо» старая переписка
+        // остаётся в истории, но номер для превью должен быть следующий.
+        const existing = payload.recreate ? { rows: [] } : await db.query(
           `SELECT c.number FROM doc_registry d
              JOIN correspondence c ON c.obs_invoice_doc_id = d.id AND c.deleted_at IS NULL
-            WHERE d.id = $1
+            WHERE d.id = $1 AND d.obs_letter_doc_id IS NOT NULL AND c.is_current = true
             ORDER BY c.id DESC LIMIT 1`, [id]).catch(() => ({ rows: [] }));
         if (existing.rows[0] && existing.rows[0].number) {
           payload.preview_number = existing.rows[0].number;
@@ -4458,6 +4463,14 @@ module.exports = async function docRegistryRoutes(fastify) {
                   obs_letter_status = 'none',
                   obs_letter_error = NULL
             WHERE id = $1 AND deleted_at IS NULL`, [invoiceId]);
+        // 22.12.2026: удалённое письмо не должно оставаться «текущей»
+        // редакцией в переписке — иначе предпросмотр нового письма брал бы
+        // его номер, а в истории оно выглядело действующим. Сама запись и
+        // файл сохраняются (история не теряется).
+        await client.query(
+          `UPDATE correspondence
+              SET is_current = false, updated_at = NOW()
+            WHERE obs_invoice_doc_id = $1 AND deleted_at IS NULL`, [invoiceId]);
       }
       await client.query('COMMIT');
     } catch (e) {
@@ -4563,7 +4576,15 @@ module.exports = async function docRegistryRoutes(fastify) {
               hit = files.find((f) => f.endsWith('.pdf') && f.includes(mangled)) || null;
             }
           }
-          if (hit) url = `${obsLib.URL_PREFIX}/${encodeURIComponent(hit)}`;
+          // 23.12.2026: имя файла сохраняется в attachments[0].name — по нему
+          // точнее всего находим файл (в т.ч. если номер в имени другой).
+          if (!hit && first && first.name) {
+            const nm = String(first.name);
+            hit = files.find((f) => f === nm) || files.find((f) => f === nm.replace(/\.pdf$/i, '.docx'))
+              || files.find((f) => f.startsWith(nm.replace(/\.pdf$/i, ''))) || null;
+            if (hit && /\.docx$/i.test(hit)) hit = null;
+          }
+          if (hit) url = `/uploads/doc-hub/obs-letters/${encodeURIComponent(hit)}`;
         }
       } catch (_) { /* ниже отдадим 404 с понятным текстом */ }
     }
@@ -4608,6 +4629,23 @@ module.exports = async function docRegistryRoutes(fastify) {
     const wantDocx = String((req.query && req.query.format) || '').toLowerCase() === 'docx';
     if (wantDocx) {
       const srcId = parentId || id;
+      // Сначала отдаём СОХРАНЁННЫЙ Word из той же транзакции, что и PDF:
+      // иначе скачивание пересобирало текст заново из БД и не совпадало с
+      // предпросмотром/PDF, к тому же теряло правки текста из модалки.
+      const savedDocx = (() => {
+        if (!decoded) return null;
+        const p = decoded.replace(/\.pdf$/i, '.docx');
+        if (p === decoded) return null;
+        const cand = safeUploadPath(p, { subdir: path.join('doc-hub', 'obs-letters') })
+          || safeUploadPath(p, { subdir: 'doc-hub' });
+        return cand && fs.existsSync(cand) ? cand : null;
+      })();
+      if (savedDocx) {
+        const docxName = path.basename(savedDocx);
+        reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        reply.header('Content-Disposition', `attachment; filename="${encodeURIComponent(docxName)}"`);
+        return reply.send(fs.createReadStream(savedDocx));
+      }
       try {
         const { generateObsLetterDocx } = require('../services/obs-letter-docx');
         const buf = await generateObsLetterDocx(db, srcId, {
@@ -4631,8 +4669,18 @@ module.exports = async function docRegistryRoutes(fastify) {
       }
     }
 
-    // PDF тоже с бланка 1в1: старые файлы собраны Chromium+asgard_logo CRM.
-    // Скачивание пересобирает из текущего DOCX-шаблона (номер — из письма).
+    // PDF: если сохранён файл из транзакции сохранения — отдаём ЕГО (это
+    // ровно тот документ, что видели в предпросмотре и сохранили). Иначе
+    // пересобираем с бланка: старые письма могли быть собраны Chromium+лого CRM.
+    try {
+      if (srcFileExists && /\.pdf$/i.test(fsPath)) {
+        const name = (first && first.name) || path.basename(fsPath);
+        reply.header('Content-Type', 'application/pdf');
+        reply.header('Content-Disposition', `inline; filename="${encodeURIComponent(name)}"`);
+        reply.header('X-Obs-Letter-Source', 'saved-file');
+        return reply.send(fs.createReadStream(fsPath));
+      }
+    } catch (_) { /* ниже пересоберём */ }
     try {
       const srcId = parentId || id;
       const letterNo = String(doc.invoice_number || '').replace(/^Исх\.\s*/i, '') || undefined;
@@ -4846,8 +4894,18 @@ module.exports = async function docRegistryRoutes(fastify) {
     } catch (_) { obsAccounts = []; }
 
     const letterRules = require('../services/obs-letter-rules');
-    const defaultSubId = letterRules.pickDefaultSubcontractId(items)
-      || doc.subcontract_id || null;
+    // 22.12.2026: договор по умолчанию — ПОСЛЕДНИЙ использованный в СРМ,
+    // а не жёстко КР320п26. Заказчик: «когда директор выбирает оплата через
+    // ОБС, СРМ создаёт письмо без договора ОБС, а должна брать последний».
+    const defaultSubId = doc.subcontract_id
+      || (await (async () => {
+        try {
+          const { pickLastUsedSubcontractId } = require('../services/obs-contract-default');
+          return await pickLastUsedSubcontractId(db, { amount });
+        } catch (_) { return null; }
+      })())
+      || letterRules.pickDefaultSubcontractId(items)
+      || null;
     const payTerms = letterRules.suggestPaymentTerms(doc);
     const specialRule = letterRules.matchSpecialRule(doc.counterparty_name, {
       invoiceDate: doc.invoice_date,

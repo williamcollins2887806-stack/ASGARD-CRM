@@ -714,6 +714,7 @@ window.AsgardObsLetterModal = (function () {
       special_context: String(state && state.specialContext || '').trim(),
     };
     if (o.noAi) payload.no_ai = true;
+    if (state && Number(state.existingLetterId || 0) > 0) payload.recreate = true;
     // При compose текст из textarea НЕ отправляем: иначе сервер вернёт его же
     // (override перебивает сборку) и кнопка «Собрать текст» перестанет собирать.
     if (!o.skipOverride) {
@@ -1094,16 +1095,22 @@ window.AsgardObsLetterModal = (function () {
     const prev = btn.textContent;
     btn.textContent = 'Сохраняю…';
     try {
-      const res = await apiJson(`/${state.docId}/obs-letter`, {
-        method: 'POST',
-        body: JSON.stringify(collectPayload()),
-      });
+      // Если у счёта уже есть живое письмо, «Сохранить» должно выпустить
+      // НОВУЮ редакцию, а не вернуть старую (reused). Иначе правки из
+      // модалки теряются, номер остаётся прежним, и со стороны это выглядит
+      // как «новое письмо почему-то не пересоздаётся».
+      const isRecreate = Number(state.existingLetterId || 0) > 0;
+      const res = await apiJson(
+        `/${state.docId}/obs-letter` + (isRecreate ? '/recreate' : ''),
+        { method: 'POST', body: JSON.stringify(collectPayload()) }
+      );
       const left = el('dhObsFootLeft');
       left.innerHTML = `<span class="dh-obs-ok">Письмо Исх. № ${esc(res.number || '')} создано. `
         + `Приложено к счёту и в переписку.</span>`;
       btn.textContent = 'Готово';
       state.dirty = false;
       state.saved = res;
+      if (res && res.letter_doc_id) state.existingLetterId = Number(res.letter_doc_id) || 0;
       // V492: после сохранения файл уже существует и не меняется — кеш
       // оставляем, чтобы «Скачать Word/PDF» шли из ACL-роута без рендера.
       clearDraftStorage();
@@ -1641,6 +1648,9 @@ window.AsgardObsLetterModal = (function () {
       specialRule: null,
       previewUrl: null,
       saved: null,
+      // V... 22.12.2026: есть ли у счёта уже письмо (модалка открыта на
+      // «Пересоздать»). Сохранение в этом случае выпускает НОВУЮ редакцию.
+      existingLetterId: Number((opts && opts.existingLetterId) || 0) || 0,
       // V492: кеш собранных файлов предпросмотра и склейка параллельных
       // запросов — иначе каждая кнопка «Скачать» заново рендерила Word/PDF.
       fileCache: {},
@@ -1716,6 +1726,12 @@ window.AsgardObsLetterModal = (function () {
       state.defaults = opt.defaults || {};
       state.obsAccounts = opt.obs_accounts || [];
       state.subcontracts = opt.subcontracts || [];
+      // 22.12.2026: если письмо уже есть — модалка в режиме «Пересоздать».
+      // Без этого «Сохранить» возвращала reused старую редакцию: правки
+      // терялись, и письмо «не хотело пересоздаваться».
+      if (Number(opt.obs_letter_doc_id || 0) > 0) {
+        state.existingLetterId = Number(opt.obs_letter_doc_id) || 0;
+      }
 
       el('dhObsCardHint').textContent = [
         opt.invoice_number ? 'Счёт № ' + opt.invoice_number : 'Номер счёта не распознан',

@@ -201,6 +201,21 @@ function buildFallback(cls, vars) {
   }
 
   const hasItems = !!(v && String(v.items || '').trim());
+  // 23.12.2026 (Аделина, 8570): договор с поставщиком может отсутствовать —
+  // тогда фраза «по договору № …» не печатается, а говорим «по счёту № …»
+  // (заказчик: «если нет договора, то пишем по счёту»). Пустой
+  // contract_label в шаблоне давал «по договору № .» — убираем весь хвост.
+  const hasContractSlot = /\{contract_label\}/.test(String(set.gist || ''));
+  const hasContract = !!String(v.contract_label || '').trim();
+  const stripContractTail = (s) => String(s || '')
+    .replace(/\s*,?\s*по\s+договору\s*№\s*\.?/gi, '')
+    .replace(/\s+([.,;:])/g, '$1')
+    .replace(/\.{2,}/g, '.')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const invDateClean = String(v.invoice_date || '').replace(/\.\s*$/, '');
+  const noContractTail = ` по счёту № ${v.invoice_no || 'б/н'}${invDateClean ? ` от ${invDateClean}` : ''}`;
+
   if (!hasItems) {
     // Без перечня: не подставляем пустоту в середину фразы, а говорим по делу.
     const noItems = {
@@ -214,8 +229,22 @@ function buildFallback(cls, vars) {
       source: 'fallback',
     };
   }
+  let gist;
+  if (hasContract || !hasContractSlot) {
+    // Договор есть (или шаблон его не использует) — оставляем как есть.
+    gist = fill(set.gist, v);
+  } else {
+    // Договора нет — срезаем «по договору № …» и ставим «по счёту № …».
+    const cleaned = stripContractTail(fill(set.gist, v)).replace(/\.+$/, '').trim();
+    gist = `${cleaned}${noContractTail}.`;
+  }
+  gist = String(gist || '')
+    .replace(/\.{2,}/g, '.')
+    .replace(/\s+([.,;:])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
   return {
-    gist: fill(set.gist, v),
+    gist,
     why: fill(set.why, v),
     source: 'fallback',
   };
@@ -331,7 +360,7 @@ function fillPlaceholders(text, vars) {
     }
     // Нет данных — не оставляем фигурные скобки в документе.
     return '';
-  }).replace(/\s{2,}/g, ' ').replace(/\s+([,.;:])/g, '$1').trim();
+  }).replace(/\s{2,}/g, ' ').replace(/\s+([,.;:])/g, '$1').replace(/\.{2,}/g, '.').trim();
 }
 
 function buildPrompt(cls, vars) {
