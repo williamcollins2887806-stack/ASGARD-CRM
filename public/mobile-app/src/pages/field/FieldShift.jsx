@@ -6,6 +6,7 @@ import { useHaptic } from '@/hooks/useHaptic';
 import { formatMoney as fmtMoney } from '@/lib/utils';
 import { Card, IconTile, KeyButton, BottomSheet, ProgressBar, StatusBadge } from '@/components/field/ui';
 import ConsentBanner, { useConsent } from '@/components/field/AttendanceConsent';
+import FacePhotoUpload from '@/components/field/FacePhotoUpload';
 import { SkeletonList } from '@/components/shared/SkeletonKit';
 import './field-screens.css';
 
@@ -245,6 +246,19 @@ export default function FieldShift() {
           Признак has_photo приходит с сервера — расхождения с реальностью быть
           не может, он считается той же функцией, что и при создании шаблона.
         */}
+        {employeeId && consentStatus && !consentStatus.has_photo && (
+          <FacePhotoUpload
+            mode="banner"
+            onSaved={async () => {
+              try {
+                const r = await attendanceApi.request('/consent/me');
+                setConsentStatus(r);
+              } catch (_) { /* баннер фото останется, если статус не обновился */ }
+              await consent.reload();
+            }}
+          />
+        )}
+
         {employeeId && consentStatus && consentStatus.has_photo && (
           <ConsentBanner
             doc={consent.doc}

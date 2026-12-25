@@ -379,6 +379,55 @@ async function audit(db, entry, log) {
   }
 }
 
+/**
+ * Создать или обновить шаблон из фото сотрудника.
+ * Без согласия шаблон не пишется. Если активный шаблон уже снят с того же
+ * файла, повторно ядро не вызываем.
+ */
+async function enrollFromCard(db, { employeeId, workId }) {
+  const consent = await activeConsent(db, employeeId);
+  if (!consent) {
+    return { ok: false, reason: 'no_consent' };
+  }
+  const { findEmployeePhoto } = require('./photo');
+  const photo = await findEmployeePhoto(db, employeeId);
+  if (!photo.ok) {
+    return { ok: false, reason: photo.reason || 'no_photo', hint: photo.hint || null };
+  }
+  const photoSha = require('crypto').createHash('sha256').update(photo.buffer).digest('hex');
+  const { rows: faces } = await db.query(
+    `SELECT model_id, photo_sha
+       FROM attendance_faces
+      WHERE employee_id = $1 AND revoked_at IS NULL`,
+    [employeeId]
+  );
+  const models = ['arcface-mbf-112', 'arcface-r50-112'];
+  const ready = models.every((modelId) =>
+    faces.some((f) => f.model_id === modelId && f.photo_sha === photoSha)
+  );
+  if (ready) return { ok: true, skipped: true, photo_sha: photoSha };
+
+  return enrollFace(db, {
+    employeeId,
+    workId: workId || null,
+    photoBuffer: photo.buffer,
+    photoSha,
+    models,
+  });
+}
+
+async function bumpEmployeeWorks(db, employeeId) {
+  const { rows } = await db.query(
+    `SELECT DISTINCT work_id
+       FROM employee_assignments
+      WHERE employee_id = $1 AND is_active = TRUE`,
+    [employeeId]
+  );
+  for (const row of rows) {
+    if (row.work_id) await bumpBrigadeVersion(db, row.work_id);
+  }
+}
+
 module.exports = {
   activeConsent,
   currentConsentDoc,
@@ -386,6 +435,8 @@ module.exports = {
   bumpBrigadeVersion,
   brigadePayload,
   enrollFace,
+  enrollFromCard,
+  bumpEmployeeWorks,
   materializeCheckin,
   audit,
 };

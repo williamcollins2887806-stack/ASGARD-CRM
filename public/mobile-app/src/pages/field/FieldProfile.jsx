@@ -16,6 +16,7 @@ import { VikingAvatarLazy } from '@/components/field/VikingAvatar3D';
 import RankUpCeremony, { checkRankCeremony } from '@/components/field/RankUpCeremony';
 import { getLevel, getRank, getXpProgress, rankIndex } from '@/lib/fieldRanks';
 import { BottomSheet } from '@/components/shared/BottomSheet';
+import FacePhotoUpload, { fetchFacePhoto } from '@/components/field/FacePhotoUpload';
 import {
   formatRuPhoneDisplay, normalizeRuPhoneDigits,
   formatSnilsDisplay, formatPassportCodeDisplay, digitsOf,
@@ -571,6 +572,15 @@ export default function FieldProfile() {
   const darkMode = themeMode !== 'light';
   const [rankCeremony, setRankCeremony] = useState(null);
   const ceremonyShownRef = useRef(false);
+  const [facePhotoUrl, setFacePhotoUrl] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetchFacePhoto()
+      .then((r) => { if (alive) setFacePhotoUrl(r && r.photo_url ? r.photo_url : null); })
+      .catch(() => { if (alive) setFacePhotoUrl(null); });
+    return () => { alive = false; };
+  }, []);
 
   const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -783,6 +793,14 @@ export default function FieldProfile() {
         />
 
         <div className="space-y-3 p-4 pt-3" style={{ position: 'relative', zIndex: 5 }}>
+
+          <FacePhotoUpload
+            mode="profile"
+            photoUrl={facePhotoUrl}
+            onSaved={(saved) => {
+              if (saved && saved.photo_url) setFacePhotoUrl(saved.photo_url + '?t=' + Date.now());
+            }}
+          />
 
           {/* ═══ EQUIPMENT SLOTS ══════════════════════════════════════ */}
           <EquipmentSlots cosmetics={cosmetics} navigate={navigate} haptic={haptic} />

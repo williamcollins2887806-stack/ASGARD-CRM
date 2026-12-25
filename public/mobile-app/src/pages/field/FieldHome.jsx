@@ -17,6 +17,7 @@ import { getLevel, getRank, rankIndex } from '@/lib/fieldRanks';
 import { usePushSubscription } from '@/hooks/usePushSubscription';
 import { NornsPauseStrip, PAUSE_BADGE } from '@/components/field/NornsPauseBanner';
 import ConsentBanner, { useConsent } from '@/components/field/AttendanceConsent';
+import FacePhotoUpload from '@/components/field/FacePhotoUpload';
 import { IconTile } from '@/components/field/ui';
 import { useThemeStore } from '@/stores/themeStore';
 import './field-home.css';
@@ -252,6 +253,14 @@ export default function FieldHome() {
       .catch(() => { if (alive) setConsentStatus(null); });
     return () => { alive = false; };
   }, [employeeId, consentApi]);
+
+  const refreshConsentStatus = async () => {
+    try {
+      const r = await consentApi('/consent/me');
+      setConsentStatus(r);
+    } catch (_) { /* баннер фото останется, если статус не обновился */ }
+    await consent.reload();
+  };
 
   const [data, setData] = useState(null);
   const [currentStage, setCurrentStage] = useState(null);
@@ -1148,6 +1157,14 @@ export default function FieldHome() {
         сотрудника. Признак has_photo приходит с сервера (/consent/me)
         и считается той же функцией, что и при создании шаблона.
       */}
+      {employeeId && consentStatus && !consentStatus.has_photo && (
+        <div className="mb-4">
+          <FacePhotoUpload
+            mode="banner"
+            onSaved={refreshConsentStatus}
+          />
+        </div>
+      )}
       {employeeId && consentStatus && consentStatus.has_photo && (
         <div className="mb-4">
           <ConsentBanner

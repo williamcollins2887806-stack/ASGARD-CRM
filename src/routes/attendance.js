@@ -26,6 +26,7 @@ const {
 const brigade = require('../services/attendance/brigade');
 const consent = require('../services/attendance/consent');
 const { findEmployeePhoto } = require('../services/attendance/photo');
+const selfPhoto = require('../services/attendance/self-photo');
 
 const TZ_OFFSET_MIN = Number(process.env.ATTENDANCE_TZ_OFFSET_MIN || 180); // UTC+3
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -1315,7 +1316,78 @@ async function routes(fastify) {
       ip: req.ip,
     }, log);
 
-    return { ok: true, consent_id: rows[0].id, version: rows[0].doc_version, accepted_at: rows[0].accepted_at };
+    let enroll = null;
+    try {
+      enroll = await brigade.enrollFromCard(db, { employeeId, workId: null });
+      if (enroll && enroll.ok && !enroll.skipped) {
+        await brigade.bumpEmployeeWorks(db, employeeId);
+      }
+    } catch (e) {
+      enroll = { ok: false, reason: e.message };
+    }
+
+    return {
+      ok: true,
+      consent_id: rows[0].id,
+      version: rows[0].doc_version,
+      accepted_at: rows[0].accepted_at,
+      face_enrolled: !!(enroll && enroll.ok),
+      face_reason: enroll && !enroll.ok ? enroll.reason : null,
+    };
+  });
+
+  /**
+   * Своё фото лица. Рабочий может читать и менять только свою карточку:
+   * employee_id берётся из полевого токена, а не из запроса.
+   */
+  fastify.get('/photo/me', anyAuth, async (req, reply) => {
+    const actor = actorOf(req);
+    if (!actor.employeeId) {
+      return reply.code(403).send({ error: 'Фото можно открыть только из приложения рабочего' });
+    }
+    return selfPhoto.currentPhotoState(db, actor.employeeId);
+  });
+
+  fastify.post('/photo/me', anyAuth, async (req, reply) => {
+    const actor = actorOf(req);
+    if (!actor.employeeId) {
+      return reply.code(403).send({ error: 'Фото можно загрузить только из приложения рабочего' });
+    }
+    let upload;
+    try {
+      upload = await selfPhoto.readPhotoUpload(req);
+    } catch (e) {
+      return reply.code(e.status || 400).send({ error: e.message, hint: e.hint || null });
+    }
+    try {
+      const saved = await selfPhoto.saveWorkerSelfPhoto(db, {
+        employeeId: actor.employeeId,
+        buffer: upload.buffer,
+        log,
+      });
+      await brigade.audit(db, {
+        actorId: actor.id,
+        actorRole: actor.role,
+        action: 'attendance.photo_self_uploaded',
+        employeeId: actor.employeeId,
+        newValue: {
+          photo_url: saved.photo_url,
+          face_enrolled: saved.face_enrolled,
+          face_reason: saved.face_reason,
+        },
+        ip: req.ip,
+      }, log);
+      return saved;
+    } catch (e) {
+      const status = e.status || 500;
+      if (status >= 500 && log && typeof log.error === 'function') {
+        log.error({ err: e }, 'self_photo_save_failed');
+      }
+      return reply.code(status).send({
+        error: e.message || 'Не удалось сохранить фото',
+        hint: e.hint || null,
+      });
+    }
   });
 
   fastify.post('/consent/revoke', adminAuth, async (req, reply) => {

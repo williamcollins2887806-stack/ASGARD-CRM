@@ -1,5 +1,7 @@
 'use strict';
 
+const brigade = require('../services/attendance/brigade');
+
 /**
  * ASGARD CRM — документы сотрудника: загрузка сканов, распознавание, архив.
  * ═══════════════════════════════════════════════════════════════════════════
@@ -638,7 +640,9 @@ module.exports = async function routes(fastify) {
         // требует user_id, и «фото-заглушка» без анкеты сломала бы отчёты
         // заполненности.
         const upd = await tx.query(
-          `UPDATE worker_profiles SET photo_url = $1, updated_at = NOW() WHERE employee_id = $2`,
+          `UPDATE worker_profiles SET photo_url = $1, updated_at = NOW()
+            WHERE employee_id = $2
+               OR user_id = (SELECT user_id FROM employees WHERE id = $2 AND user_id IS NOT NULL)`,
           [bioUrl, empId]
         );
         profileUpdated = upd.rowCount > 0;
@@ -651,10 +655,27 @@ module.exports = async function routes(fastify) {
       try { await fs.unlink(oldPhotoPath); } catch (_) { /* уже удалён */ }
     }
 
+    let faceEnrolled = false;
+    let faceReason = null;
+    if (biometricReady) {
+      try {
+        const enroll = await brigade.enrollFromCard(db, { employeeId: empId, workId: null });
+        faceEnrolled = !!(enroll && enroll.ok);
+        faceReason = enroll && !enroll.ok ? enroll.reason : null;
+        if (faceEnrolled && !enroll.skipped) {
+          await brigade.bumpEmployeeWorks(db, empId);
+        }
+      } catch (e) {
+        faceReason = e.message;
+      }
+    }
+
     return {
       ok: true,
       photo_url: publicUrl,
       biometric_ready: biometricReady,
+      face_enrolled: faceEnrolled,
+      face_reason: faceReason,
       // Честно сообщаем, попадёт ли фото в биометрию: анкеты может не быть.
       biometric_source_updated: profileUpdated,
       hint: biometricReady
