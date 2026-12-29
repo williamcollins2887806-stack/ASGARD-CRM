@@ -122,8 +122,8 @@ class SpeechKitService {
    * затем Yandex SpeechKit, затем локальный Whisper.
    */
   async transcribeFile(filePath, options = {}) {
-    const order = String(process.env.STT_PROVIDER || 'routerai,yandex,whisper')
-      .split(',').map((s) => s.trim()).filter(Boolean);
+  const order = String(process.env.STT_PROVIDER || 'routerai')
+    .split(',').map((s) => s.trim()).filter(Boolean);
     let lastErr = null;
     for (const p of order) {
       try {

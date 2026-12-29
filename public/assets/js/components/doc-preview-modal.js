@@ -14,6 +14,51 @@
     return d.innerHTML;
   }
 
+  /** Путь CRM, который умеет забрать /api/print. blob:/data: сюда не годятся. */
+  function printableCrmUrl(raw) {
+    const s = String(raw || '').trim();
+    if (!s || s.startsWith('blob:') || s.startsWith('data:')) return '';
+    try {
+      const u = new URL(s, location.origin);
+      if (u.origin !== location.origin) return '';
+      if (!/^\/(api|uploads)\//.test(u.pathname)) return '';
+      u.searchParams.delete('token');
+      return u.pathname + (u.search || '');
+    } catch (_) {
+      return /^\/(api|uploads)\//.test(s) ? s.replace(/([?&])token=[^&]*/g, '').replace(/[?&]$/, '') : '';
+    }
+  }
+
+  function toastPrint(msg, type) {
+    if (window.AsgardUI && AsgardUI.toast) AsgardUI.toast('Печать', msg, type || 'err');
+    else if (window.toast) window.toast('Печать', msg, type || 'err');
+  }
+
+  async function printPreviewFile({ title, fileUrl, downloadUrl, mime }) {
+    if (!window.AsgardPrint) {
+      toastPrint('Модуль печати не загружен');
+      return;
+    }
+    const crmUrl = printableCrmUrl(downloadUrl) || printableCrmUrl(fileUrl);
+    if (crmUrl) {
+      if (!AsgardPrint.printUrl) {
+        toastPrint('Модуль печати не загружен');
+        return;
+      }
+      await AsgardPrint.printUrl({ url: crmUrl, fileName: title, title });
+      return;
+    }
+    const blobSrc = [fileUrl, downloadUrl].find((u) => String(u || '').startsWith('blob:'));
+    if (blobSrc && AsgardPrint.printLocalFile) {
+      const r = await fetch(blobSrc);
+      const blob = await r.blob();
+      const file = new File([blob], title || 'файл', { type: mime || blob.type || 'application/octet-stream' });
+      await AsgardPrint.printLocalFile(file);
+      return;
+    }
+    toastPrint('Этот файл нельзя отправить на принтер из предпросмотра');
+  }
+
   function _isImg(url, mime) {
     return (mime || '').startsWith('image') || /\.(png|jpe?g|webp|gif|svg)$/i.test(url || '');
   }
@@ -102,6 +147,40 @@
       archiveListUrl ? String(archiveListUrl).replace(/\/archive-list(\?|$)/, '/archive-entry$1') : ''
     );
 
+    /**
+     * URL файла внутри архива. Для печати нужны сырые байты (download=1),
+     * для просмотра — inline (и format=pdf для Office). У /api/files-архивов
+     * путь задаётся `inner=`, у pre-tender — `path=`.
+     */
+    function buildArchiveEntryUrl(p, opts) {
+      const raw = String(archiveEntryUrl || '');
+      if (!raw) return '';
+      try {
+        const u = new URL(raw, location.origin);
+        if (/^\/api\/files\/preview\/archive\/\d+\/file$/.test(u.pathname)) {
+          u.searchParams.delete('path');
+          u.searchParams.delete('inline');
+          u.searchParams.delete('format');
+          u.searchParams.delete('download');
+          u.searchParams.set('inner', p);
+          if (opts && opts.inline) u.searchParams.delete('download');
+          else u.searchParams.set('download', '1');
+          return u.pathname + (u.search || '');
+        }
+        u.searchParams.set('path', p);
+        if (opts && opts.inline) {
+          u.searchParams.set('inline', '1');
+        } else {
+          u.searchParams.delete('inline');
+          u.searchParams.delete('format');
+        }
+        return u.pathname + (u.search || '');
+      } catch (_) {
+        const sep = raw.includes('?') ? '&' : '?';
+        return `${raw}${sep}path=${encodeURIComponent(p)}${opts && opts.inline ? '&inline=1' : ''}`;
+      }
+    }
+
     _overlay = document.createElement('div');
     _overlay.className = 'asg-doc-preview-overlay';
     _overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.72);display:flex;flex-direction:column';
@@ -114,6 +193,7 @@
       <button type="button" class="btn ghost" data-act="zoom-in" title="Увеличить">+</button>
       <button type="button" class="btn ghost" data-act="copy" title="Копировать текст">📋</button>
       <a class="btn primary" href="${esc(downloadUrl)}" download target="_blank" rel="noreferrer">⬇ Скачать</a>
+      <button type="button" class="btn ghost" data-act="print">Печать</button>
       <button type="button" class="btn ghost" data-act="close">✕</button>
     `;
 
@@ -197,6 +277,7 @@
               </div>
               <a class="btn primary" href="${esc(fileUrl)}" target="_blank" rel="noreferrer">Открыть в новой вкладке</a>
               <a class="btn ghost" href="${esc(downloadUrl)}" download style="margin-left:8px">Скачать</a>
+              <button type="button" class="btn ghost" data-act="print" style="margin-left:8px">Печать</button>
             </div>`;
           }
         }, 2500);
@@ -221,15 +302,16 @@
         if (!row) return;
         const p = row.getAttribute('data-arc-path') || '';
         if (!p) return;
-        const sep = archiveEntryUrl.includes('?') ? '&' : '?';
-        const base = `${archiveEntryUrl}${sep}path=${encodeURIComponent(p)}&inline=1`;
         const mimeByExt = _mimeByExt(p);
         const wantsPdf = _isOffice(p, mimeByExt);
+        const previewBase = buildArchiveEntryUrl(p, { inline: true });
+        const rawUrl = buildArchiveEntryUrl(p, {});
+        if (!previewBase || !rawUrl) return;
         open({
           title: p.split('/').pop() || p,
-          fileUrl: wantsPdf ? base + '&format=pdf' : base,
+          fileUrl: wantsPdf ? previewBase + '&format=pdf' : previewBase,
           mime: wantsPdf ? 'application/pdf' : mimeByExt,
-          downloadUrl: base.replace('&inline=1', ''),
+          downloadUrl: rawUrl,
         });
       });
     }
@@ -238,11 +320,21 @@
       inner.style.transform = `scale(${_zoom})`;
     }
 
-    head.addEventListener('click', async (e) => {
+    _overlay.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-act]');
       if (!btn) return;
       const act = btn.dataset.act;
       if (act === 'close') return _close();
+      if (act === 'print') {
+        if (inner.querySelector('.asg-arc-wrap')) {
+          toastPrint('Сначала откройте файл внутри архива');
+          return;
+        }
+        printPreviewFile({ title, fileUrl, downloadUrl, mime }).catch((err) => {
+          toastPrint((err && err.message) || 'Не удалось отправить');
+        });
+        return;
+      }
       if (act === 'zoom-in') { _zoom = Math.min(3, _zoom + 0.15); _applyZoom(); }
       if (act === 'zoom-out') { _zoom = Math.max(0.4, _zoom - 0.15); _applyZoom(); }
       if (act === 'copy') {

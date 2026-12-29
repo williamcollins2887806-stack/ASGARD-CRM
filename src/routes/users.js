@@ -7,6 +7,7 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { logError } = require('../lib/log-error');
 const { toDigitsRu } = require('../lib/phone');
+const { namePatronymic, normalizeFullName, splitPersonName } = require('../lib/person-name');
 const {
   shouldHideTestUsersFromLists,
   usersExcludeSql,
@@ -30,7 +31,7 @@ async function routes(fastify, options) {
     const fullAccess = FULL_USER_ROLES.has(request.user.role);
 
     let sql = fullAccess ? `
-      SELECT u.id, u.login, u.name, u.email, u.role, u.is_active, u.created_at, u.last_login_at,
+      SELECT u.id, u.login, u.name, u.patronymic, u.email, u.role, u.is_active, u.created_at, u.last_login_at,
         u.birth_date, u.employment_date, u.phone, u.telegram_chat_id, u.is_blocked, u.block_reason, u.must_change_password,
         ea.id as email_account_id, ea.email_address as mail_address, ea.is_active as mail_active,
         ea.last_sync_at as mail_last_sync, ea.last_sync_error as mail_sync_error
@@ -38,7 +39,7 @@ async function routes(fastify, options) {
       LEFT JOIN user_email_accounts ea ON ea.user_id = u.id
       WHERE 1=1
     ` : `
-      SELECT u.id, u.login, u.name, u.role, u.is_active, u.last_seen_at,
+      SELECT u.id, u.login, u.name, u.patronymic, u.role, u.is_active, u.last_seen_at,
              (u.last_seen_at IS NOT NULL AND u.last_seen_at > NOW() - INTERVAL '2 minutes') AS is_online
       FROM users u
       WHERE 1=1
@@ -201,7 +202,7 @@ async function routes(fastify, options) {
     const fullAccess = FULL_USER_ROLES.has(request.user.role) || request.user.id === numericId;
     const cols = fullAccess
       ? 'id, login, name, patronymic, email, role, is_active, created_at, last_login_at, birth_date, employment_date, phone, telegram_chat_id, is_blocked, block_reason, must_change_password'
-      : 'id, login, name, role, is_active';
+      : 'id, login, name, patronymic, role, is_active';
 
     const result = await db.query(
       `SELECT ${cols} FROM users WHERE id = $1`,
@@ -228,6 +229,7 @@ async function routes(fastify, options) {
           login: { type: 'string', minLength: 3 },
           password: { type: 'string' },
           name: { type: 'string', minLength: 2 },
+          patronymic: { type: 'string' },
           email: { type: 'string' },
           phone: { type: 'string' },
           role: { type: 'string' },
@@ -239,7 +241,7 @@ async function routes(fastify, options) {
       }
     }
   }, async (request, reply) => {
-    const { login, password, name, email, phone, role, birth_date, employment_date, telegram_chat_id, is_active = true } = request.body;
+    const { login, password, name, email, phone, role, birth_date, employment_date, telegram_chat_id, is_active = true, patronymic } = request.body;
 
     // Check if login exists
     const existing = await db.query(
@@ -256,11 +258,12 @@ async function routes(fastify, options) {
     const passwordHash = await bcrypt.hash(tempPassword, 10);
 
     // Create user
+    const fullName = normalizeFullName(name, patronymic);
     const result = await db.query(`
-      INSERT INTO users (login, password_hash, name, email, phone, role, birth_date, employment_date, telegram_chat_id, is_active, must_change_password, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true, NOW())
+      INSERT INTO users (login, password_hash, name, patronymic, email, phone, role, birth_date, employment_date, telegram_chat_id, is_active, must_change_password, created_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, NOW())
       RETURNING id, login, name, patronymic, email, role, is_active, birth_date, employment_date, phone, telegram_chat_id, created_at
-    `, [login, passwordHash, name, email || null, phone ? (toDigitsRu(phone) || phone) : null, role, birth_date || null, employment_date || null, telegram_chat_id || null, is_active]);
+    `, [login, passwordHash, fullName, patronymic || null, email || null, phone ? (toDigitsRu(phone) || phone) : null, role, birth_date || null, employment_date || null, telegram_chat_id || null, is_active]);
 
     const user = result.rows[0];
 
@@ -349,7 +352,7 @@ async function routes(fastify, options) {
     const parts = (user.name || '').split(' ');
     const firstName = parts[1] || parts[0] || user.login;
     const patronymic = user.patronymic || parts[2] || '';
-    const greeting = patronymic ? `${firstName} ${patronymic}` : firstName;
+    const greeting = namePatronymic(user.name, user.patronymic) || firstName;
 
     const domain = process.env.DOMAIN || 'asgard-crm.ru';
 
@@ -558,8 +561,9 @@ async function routes(fastify, options) {
     let idx = 1;
 
     if (name !== undefined) {
+      const nextName = normalizeFullName(name, patronymic);
       updates.push(`name = $${idx}`);
-      values.push(name);
+      values.push(nextName);
       idx++;
     }
     if (email !== undefined) {
@@ -648,8 +652,8 @@ if (patronymic !== undefined) { updates.push("patronymic = $" + idx); values.pus
     if (request.user.id === userId) return reply.code(400).send({ error: 'Нельзя заблокировать свой аккаунт' });
 
     const result = await db.query(
-      'UPDATE users SET is_active = false, updated_at = NOW() WHERE id = $1 RETURNING id, login, name, role, is_active',
-      [userId]
+      'UPDATE users SET is_active = false, is_blocked = true, blocked_at = NOW(), blocked_by = $2, block_reason = $3, updated_at = NOW() WHERE id = $1 RETURNING id, login, name, role, is_active, is_blocked',
+      [userId, request.user.id, request.body?.reason || 'Заблокирован администратором']
     );
     if (!result.rows[0]) return reply.code(404).send({ error: 'Пользователь не найден' });
     return { user: result.rows[0], message: 'Пользователь заблокирован' };
@@ -665,11 +669,75 @@ if (patronymic !== undefined) { updates.push("patronymic = $" + idx); values.pus
     if (isNaN(userId)) return reply.code(400).send({ error: 'Invalid user id' });
 
     const result = await db.query(
-      'UPDATE users SET is_active = true, updated_at = NOW() WHERE id = $1 RETURNING id, login, name, role, is_active',
+      'UPDATE users SET is_active = true, is_blocked = false, blocked_at = NULL, blocked_by = NULL, block_reason = NULL, updated_at = NOW() WHERE id = $1 RETURNING id, login, name, role, is_active, is_blocked',
       [userId]
     );
     if (!result.rows[0]) return reply.code(404).send({ error: 'Пользователь не найден' });
     return { user: result.rows[0], message: 'Пользователь разблокирован' };
+  });
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // POST /api/users/:id/approve - Approve registration request (PENDING → role)
+  // ─────────────────────────────────────────────────────────────────────────────
+  const APPROVE_ROLES = new Set([
+    'TO', 'PM', 'HR', 'HR_MANAGER', 'BUH', 'OFFICE_MANAGER', 'WAREHOUSE', 'PROC',
+    'DIRECTOR_COMM', 'DIRECTOR_GEN', 'DIRECTOR_DEV', 'HEAD_TO', 'HEAD_PM', 'CHIEF_ENGINEER'
+  ]);
+  fastify.post('/:id/approve', {
+    preHandler: [fastify.requireRoles(['ADMIN', 'DIRECTOR_GEN', 'DIRECTOR_COMM', 'DIRECTOR_DEV'])]
+  }, async (request, reply) => {
+    const userId = parseInt(request.params.id, 10);
+    if (isNaN(userId)) return reply.code(400).send({ error: 'Invalid user id' });
+
+    const { rows: [u] } = await db.query(
+      'SELECT id, login, name, role, is_active FROM users WHERE id = $1', [userId]
+    );
+    if (!u) return reply.code(404).send({ error: 'Пользователь не найден' });
+
+    const requested = String(request.body?.role || '').trim().toUpperCase();
+    if (requested && !APPROVE_ROLES.has(requested)) {
+      return reply.code(400).send({ error: 'Недопустимая роль' });
+    }
+    const nextRole = requested || (u.role && u.role !== 'PENDING' ? u.role : 'TO');
+
+    const result = await db.query(
+      `UPDATE users
+          SET role = $1, is_active = true, is_approved = true, updated_at = NOW()
+        WHERE id = $2
+        RETURNING id, login, name, patronymic, email, role, is_active, is_approved`,
+      [nextRole, userId]
+    );
+    await db.query(
+      `UPDATE user_requests
+          SET status = 'approved', approved_by = $1, approved_at = NOW()
+        WHERE user_id = $2 AND status = 'pending'`,
+      [request.user.id, userId]
+    ).catch(() => {});
+    return { user: result.rows[0], message: 'Пользователь одобрен' };
+  });
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // POST /api/users/:id/reject - Reject registration request
+  // ─────────────────────────────────────────────────────────────────────────────
+  fastify.post('/:id/reject', {
+    preHandler: [fastify.requireRoles(['ADMIN', 'DIRECTOR_GEN', 'DIRECTOR_COMM', 'DIRECTOR_DEV'])]
+  }, async (request, reply) => {
+    const userId = parseInt(request.params.id, 10);
+    if (isNaN(userId)) return reply.code(400).send({ error: 'Invalid user id' });
+
+    const result = await db.query(
+      `UPDATE users SET is_active = false, is_blocked = true, block_reason = $2, updated_at = NOW()
+        WHERE id = $1 RETURNING id, login, name, role, is_active, is_blocked`,
+      [userId, request.body?.reason || 'Заявка отклонена']
+    );
+    if (!result.rows[0]) return reply.code(404).send({ error: 'Пользователь не найден' });
+    await db.query(
+      `UPDATE user_requests
+          SET status = 'rejected', approved_by = $1, approved_at = NOW(), comment = $2
+        WHERE user_id = $3 AND status = 'pending'`,
+      [request.user.id, request.body?.reason || null, userId]
+    ).catch(() => {});
+    return { user: result.rows[0], message: 'Заявка отклонена' };
   });
 
   // ─────────────────────────────────────────────────────────────────────────────

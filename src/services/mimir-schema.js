@@ -387,7 +387,7 @@ async function applyRBAC(query, user, db) {
 
   const denied = [];
   for (const t of tables) {
-    const verdict = await tableAllowedForRole(db, role, t);
+    const verdict = await tableAllowedForRole(db, user, t);
     if (!verdict.ok) denied.push(t + (verdict.why ? ' (' + verdict.why + ')' : ''));
   }
   if (denied.length) {
@@ -442,34 +442,77 @@ async function applyRBAC(query, user, db) {
 }
 
 /**
- * Разрешить таблицу по матрице `data.js` — без второго списка прав.
+ * Разрешить таблицу: права модулей (role_presets / user_permissions) +
+ * матрица `data.js` как fallback для таблиц вне модулей.
  *
- * `data.js` экспортирует проверку на уровне HTTP-роута, но применяет её
- * через собственную функцию. Чтобы не дублировать матрицу, спрашиваем
- * `data.js` напрямую: у него уже есть и ACCESS_MATRIX, и алиасы таблиц
- * (`permits` → `employee_permits`), и READ_SENSITIVE_TABLES.
+ * `roleOrUser` — строка роли или объект `{id, role}`. Для объекта читаем
+ * персональные гранты `user_permissions`, для строки — `role_presets` с
+ * наследованием (`HEAD_TO → TO` и т.д.). Это те же таблицы, что читает
+ * `requirePermission`, поэтому SQL-доступ Мимира совпадает с UI.
  *
  * @param {object} db
- * @param {string} role
+ * @param {string|{id?:number, role?:string}} roleOrUser
  * @param {string} table
  * @returns {Promise<{ok:boolean, why?:string}>}
  */
-async function tableAllowedForRole(db, role, table) {
-  const r = String(role || '').toUpperCase();
+async function tableAllowedForRole(db, roleOrUser, table) {
+  const isUser = roleOrUser && typeof roleOrUser === 'object';
+  const r = String((isUser ? roleOrUser.role : roleOrUser) || '').toUpperCase();
   // ADMIN и DIRECTOR_* проходят всегда — это же правило в checkAccess.
   if (r === 'ADMIN' || r === 'DIRECTOR_GEN') return { ok: true };
 
-  // Матрица — из ЕДИНОГО модуля (15.12.2026). Раньше она читалась из
-  // `routes/data.js`, но там объявлена внутри плагина и снаружи недоступна:
-  // любая проверка падала в «матрица недоступна» и закрывала ВСЁ, включая
-  // законные таблицы роли (`payroll_sheets` у РП). Один импорт, одна матрица.
   let matrix = null;
   try { matrix = require('./data-access-matrix'); } catch (_) { matrix = null; }
   if (!matrix || typeof matrix.checkAccess !== 'function') {
     // Не смогли загрузить модуль — fail-closed: «не проверили» ≠ «разрешено».
     return { ok: false, why: 'матрица прав недоступна' };
   }
-  void db;
+
+  // ── 1. Права модулей (тот же источник, что requirePermission) ──────────
+  let perms = {};
+  let havePerms = false;
+  let fromUserGrants = false;
+  try {
+    if (isUser && Number(roleOrUser.id) && db && typeof db.query === 'function') {
+      const subj = await access.resolveSubject(db, roleOrUser);
+      perms = (subj && subj.permissions) || {};
+      havePerms = !!(subj && !subj.degraded && Object.keys(perms).length);
+      fromUserGrants = subj && subj.source === 'user_permissions';
+    } else if (db && typeof db.query === 'function') {
+      const roles = access.rolesFor(r);
+      const rows = (await db.query(
+        `SELECT module_key, can_read FROM role_presets WHERE role = ANY($1)`,
+        [roles]
+      )).rows || [];
+      for (const row of rows) {
+        if (row && row.can_read) perms[String(row.module_key)] = { read: true };
+      }
+      havePerms = rows.length > 0;
+    }
+  } catch (_) { havePerms = false; }
+
+  // Таблица покрыта каким-либо модулем? Если да — решают ТОЛЬКО права
+  // модулей (персональный грант сильнее роли), иначе fallback ACCESS_MATRIX.
+  const inAnyGroup = matrix.tablesForModules(Object.keys(matrix.MODULE_TABLE_GROUPS)).some((t) => {
+    const raw = String(table || '').toLowerCase();
+    return t === raw || t === matrix.resolveTable(raw);
+  });
+
+  if (havePerms) {
+    const modules = Object.keys(perms).filter((k) => perms[k] && perms[k].read);
+    const groupTables = matrix.tablesForModules(modules);
+    const raw = String(table || '').toLowerCase();
+    const resolved = matrix.resolveTable(raw);
+    if (groupTables.includes(raw) || groupTables.includes(resolved)) {
+      return { ok: true };
+    }
+    // Пользователь с персональными грантами: явный отказ по модулю сильнее
+    // роли — таблицы модуля не открываем fallback-матрицей.
+    if (fromUserGrants && inAnyGroup) return { ok: false, why: 'нет права модуля у пользователя' };
+  }
+
+  // ── 2. Fallback/override: ACCESS_MATRIX для таблиц вне модулей и для
+  //      ролей, чьи UI-вкладки открыты по ролям роутов (не модулем). ─────
   const ok = matrix.checkAccess(r, table, 'read');
   return ok ? { ok: true } : { ok: false, why: 'нет в матрице роли ' + r };
 }
@@ -488,6 +531,10 @@ function extractTableNames(query) {
   let m;
   while ((m = re.exec(src)) !== null) {
     const raw = m[1].toLowerCase();
+    // Метаданные — не пользовательские таблицы: structure information_schema
+    // открыта всем ролям. Раньше `FROM information_schema.columns` давало
+    // таблицу `columns` и резалось матрицей прав («Нет доступа к таблицам: columns»).
+    if (/^(?:information_schema|pg_catalog)\./.test(raw)) continue;
     const name = raw.includes('.') ? raw.split('.').pop() : raw;
     // `select … from (select …)` — имя в скобках не совпадает с регекспом,
     // поэтому подзапросы разбираются тем же проходом (они тоже `from x`).

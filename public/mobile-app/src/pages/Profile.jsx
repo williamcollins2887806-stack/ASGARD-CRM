@@ -6,6 +6,7 @@ import { useHaptic } from '@/hooks/useHaptic';
 import { api } from '@/api/client';
 import { PageShell } from '@/components/layout/PageShell';
 import { BottomSheet } from '@/components/shared/BottomSheet';
+import { namePatronymic } from '@/lib/personName';
 import {
   User, Mail, Phone, Sun, Moon,
   LogOut, ChevronRight, Lock,
@@ -47,7 +48,8 @@ export default function Profile() {
     return 'var(--blue)';
   })();
 
-  const initials = (user?.full_name || user?.login || 'A')
+  const displayName = namePatronymic(user?.full_name || user?.name, user?.patronymic) || user?.login || 'Пользователь';
+  const initials = (displayName || 'A')
     .split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 
   return (
@@ -104,7 +106,7 @@ export default function Profile() {
         </div>
 
         <p className="text-[18px] font-bold c-primary text-center">
-          {user?.full_name || user?.login || 'Пользователь'}
+          {displayName}
         </p>
         <span
           className="px-3 py-0.5 rounded-full text-[12px] font-semibold mt-1.5"

@@ -24,6 +24,7 @@ window.AsgardPreview = (function () {
     docName: '',
     filename: '',     // реальное имя файла на диске (uuid.ext) — для скачивания
     kind: '',
+    innerFile: '',    // открытый файл внутри архива — его и печатаем, не zip
     inner: '',        // путь внутри архива (папка или вложенный архив)
     nested: '',       // путь внешнего архива, если файл в архиве-в-архиве
     crumbs: []        // [{ label, inner, nested }]
@@ -293,6 +294,7 @@ window.AsgardPreview = (function () {
 
   /** Листинг архива (или папки внутри архива). */
   async function openArchive() {
+    state.innerFile = '';
     renderCrumbs();
     setListBusy('Читаю архив…');
     try {
@@ -419,6 +421,7 @@ window.AsgardPreview = (function () {
   /** Открыть вложенный архив (архив в архиве). */
   async function openNestedArchive() {
     // Архив внутри архива: inner указывает на него, сервер извлечёт и прочитает.
+    state.innerFile = '';
     renderCrumbs();
     setListBusy('Открываю архив внутри архива…');
     try {
@@ -484,6 +487,7 @@ window.AsgardPreview = (function () {
 
   /** Открыть один файл из архива — в правой панели. */
   async function openInnerFile(innerPath) {
+    state.innerFile = String(innerPath || '');
     setViewBusy('Открываю файл…');
     try {
       const url = archiveFileUrl(innerPath);
@@ -513,6 +517,7 @@ window.AsgardPreview = (function () {
         + (isPdf
           ? '<div class="apv-pdf-wrap"><iframe class="apv-pdf" src="' + objUrl + '"></iframe></div>'
           : '<img class="apv-img" src="' + objUrl + '" alt="">');
+      bindInnerActs();
     } catch (e) {
       setViewError(e.message || 'Ошибка открытия файла');
     }
@@ -526,17 +531,26 @@ window.AsgardPreview = (function () {
       + '<b style="color:var(--t1,#e8eefc);font-size:12.5px;flex:1;min-width:0;overflow:hidden;'
       + 'text-overflow:ellipsis;white-space:nowrap">' + esc(name) + '</b>'
       + '<button class="apv-btn" data-apv-dl-inline="' + esc(innerPath) + '">⬇ Скачать</button>'
+      + '<button class="apv-btn" data-apv-print-inner="' + esc(innerPath) + '">Печать</button>'
       + '</div>';
   }
 
-  function bindExtract(j) {
+  function bindInnerActs() {
     document.querySelectorAll('[data-apv-dl-inline]').forEach((btn) => {
       btn.addEventListener('click', () => downloadInner(btn.getAttribute('data-apv-dl-inline')));
     });
+    document.querySelectorAll('[data-apv-print-inner]').forEach((btn) => {
+      btn.addEventListener('click', () => printInner(btn.getAttribute('data-apv-print-inner')));
+    });
+  }
+
+  function bindExtract(j) {
+    bindInnerActs();
     document.querySelectorAll('[data-apv-back]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const dir = btn.getAttribute('data-apv-back');
         state.inner = dir;
+        state.innerFile = '';
         if (state.inner && state.crumbs.length > 1) {
           state.crumbs = state.crumbs.slice(0, -1);
         }
@@ -620,6 +634,56 @@ window.AsgardPreview = (function () {
         + (j.truncated ? '<div class="apv-meta" style="margin-top:8px">Текст обрезан</div>' : '');
     }
     return '<div class="apv-empty">Предпросмотр для этого формата недоступен — скачайте файл</div>';
+  }
+
+  function toastPrint(msg, type) {
+    if (window.AsgardUI && AsgardUI.toast) AsgardUI.toast('Печать', msg, type || 'err');
+  }
+
+  function printInner(innerPath) {
+    const pathInner = String(innerPath || state.innerFile || '');
+    if (!pathInner) {
+      toastPrint('Сначала откройте файл внутри архива');
+      return;
+    }
+    if (!window.AsgardPrint || !AsgardPrint.printUrl) {
+      toastPrint('Модуль печати не загружен');
+      return;
+    }
+    const name = pathInner.split('/').pop() || 'файл';
+    AsgardPrint.printUrl({
+      url: archiveFileUrl(pathInner, { download: '1' }),
+      fileName: name,
+      title: name,
+    }).catch((e) => {
+      toastPrint((e && e.message) || 'Не удалось отправить');
+    });
+  }
+
+  function printCurrent(doc) {
+    if (state.innerFile) {
+      printInner(state.innerFile);
+      return;
+    }
+    if (state.kind === 'archive') {
+      toastPrint('Сначала откройте файл внутри архива');
+      return;
+    }
+    const file = state.filename || (doc && doc.filename) || '';
+    const url = file
+      ? ('/api/files/download/' + encodeURIComponent(file))
+      : ('/api/files/preview/doc/' + state.docId + '/content');
+    if (!window.AsgardPrint || !AsgardPrint.printUrl) {
+      toastPrint('Модуль печати не загружен');
+      return;
+    }
+    AsgardPrint.printUrl({
+      url,
+      fileName: state.docName || file || 'документ',
+      title: state.docName || file || 'документ',
+    }).catch((e) => {
+      toastPrint((e && e.message) || 'Не удалось отправить');
+    });
   }
 
   /** Скачать один файл из архива. */
@@ -797,6 +861,7 @@ window.AsgardPreview = (function () {
     state.docName = String(doc.original_name || doc.name || doc.filename || 'Файл');
     state.filename = String(doc.filename || '');
     state.kind = '';
+    state.innerFile = '';
     state.inner = '';
     state.nested = '';
     state.crumbs = [];
@@ -815,6 +880,7 @@ window.AsgardPreview = (function () {
           + '    </div>'
           + '    <span class="apv-acts">'
           + '      <button class="apv-btn" data-apv-download>⬇ Скачать</button>'
+          + '      <button class="apv-btn" data-apv-print>Печать</button>'
           + '    </span>'
           + '  </div>'
           + '  <div class="apv-crumbs" data-apv-crumbs></div>'
@@ -845,6 +911,12 @@ window.AsgardPreview = (function () {
               ? apiUrl('/api/files/download/' + encodeURIComponent(file))
               : apiUrl('/api/files/preview/doc/' + state.docId + '/content');
             window.open(url, '_blank');
+          });
+        }
+        const pr = document.querySelector('[data-apv-print]');
+        if (pr) {
+          pr.addEventListener('click', () => {
+            printCurrent(doc);
           });
         }
         bindGrip();

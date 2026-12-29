@@ -11,6 +11,7 @@
 const crypto = require('crypto');
 const { sendCrmEmail } = require('./crm-mailer');
 const { createNotification } = require('./notify');
+const { namePatronymic } = require('../lib/person-name');
 
 const DIRECTOR_EMAIL = 'go@asgard-service.com';
 const DIRECTOR_LOGIN = 'go';
@@ -81,13 +82,13 @@ function onBehalf(req) {
 }
 
 async function requesterName(db, userId) {
-  const { rows: [u] } = await db.query('SELECT name FROM users WHERE id = $1', [userId]);
-  return (u && u.name) || 'сотрудник';
+  const { rows: [u] } = await db.query('SELECT name, patronymic FROM users WHERE id = $1', [userId]);
+  return (u && (namePatronymic(u.name, u.patronymic) || u.name)) || 'сотрудник';
 }
 
 async function resolveCommercialDirector(db) {
   const { rows: preferred } = await db.query(`
-    SELECT id, name, email, login, role
+    SELECT id, name, patronymic, email, login, role
     FROM users
     WHERE is_active = true
       AND (
@@ -99,7 +100,7 @@ async function resolveCommercialDirector(db) {
   `, [DIRECTOR_EMAIL, DIRECTOR_LOGIN]);
   if (preferred[0]) return preferred[0];
   const { rows } = await db.query(`
-    SELECT id, name, email, login, role
+    SELECT id, name, patronymic, email, login, role
     FROM users
     WHERE is_active = true AND role = 'DIRECTOR_COMM'
     ORDER BY id
@@ -140,7 +141,7 @@ async function lookupToken(db, rawToken) {
   if (new Date(tok.expires_at) < new Date()) return { ok: false, reason: 'expired', token: tok };
   const { rows: [req] } = await db.query(`
     SELECT cr.*,
-           u.name as user_name, u.role as user_role, u.email as user_email,
+           u.name as user_name, u.patronymic as user_patronymic, u.role as user_role, u.email as user_email,
            w.work_title,
            init.name as initiated_by_name
     FROM cash_requests cr
@@ -160,7 +161,7 @@ function directorEmailHtml(req, { approveUrl, rejectUrl, who }) {
   const kind = esc(typeLabel(req.type));
   const onBehalfLine = onBehalf(req)
     ? `<div style="margin:0 0 14px;padding:10px 12px;background:#fff8e6;border-radius:8px;font-size:14px;color:#5c4a00;">
-         Бухгалтерия запросила <b>за ${esc(who)}</b>${req.initiated_by_name ? ' · оформил(а) ' + esc(req.initiated_by_name) : ''}.
+         Бухгалтерия запросила <b>за ${esc(who)}</b>${req.initiated_by_name ? ' · оформил(а) ' + esc(namePatronymic(req.initiated_by_name)) : ''}.
        </div>`
     : '';
   return wrapEmail(`
@@ -244,7 +245,7 @@ function landingShell(title, inner) {
 function landingActionHtml(req, token) {
   const who = esc(req.user_name || 'сотрудник');
   const onBehalfBanner = onBehalf(req)
-    ? `<div class="banner warn">Бухгалтерия запросила за ${who}${req.initiated_by_name ? ' · оформил(а) ' + esc(req.initiated_by_name) : ''}.</div>`
+    ? `<div class="banner warn">Бухгалтерия запросила за ${who}${req.initiated_by_name ? ' · оформил(а) ' + esc(namePatronymic(req.initiated_by_name)) : ''}.</div>`
     : '';
   return landingShell('Решение по заявке', `
     ${onBehalfBanner}
@@ -319,7 +320,7 @@ async function sendDirectorRequestEmail(db, req, { log } = {}) {
     return;
   }
 
-  const who = req.user_name || await requesterName(db, req.user_id);
+  const who = req.user_name ? namePatronymic(req.user_name, req.user_patronymic) : await requesterName(db, req.user_id);
   const base = publicBaseUrl();
   const pageUrl = `${base}/cash-mail/${token}`;
   const html = directorEmailHtml(
@@ -341,11 +342,11 @@ async function sendDirectorRequestEmail(db, req, { log } = {}) {
 
 async function sendOwnerDecisionEmail(db, req, action, log) {
   const { rows: [owner] } = await db.query(
-    'SELECT id, name, email FROM users WHERE id = $1',
+    'SELECT id, name, patronymic, email FROM users WHERE id = $1',
     [req.user_id]
   );
   if (!owner || !owner.email) return;
-  const who = owner.name || 'коллега';
+  const who = namePatronymic(owner.name, owner.patronymic) || 'коллега';
   if (action === 'approved') {
     await sendSystemEmail(db, {
       to: owner.email,
@@ -367,10 +368,11 @@ async function sendOwnerDecisionEmail(db, req, action, log) {
 
 async function notifyDirectorsNewRequest(db, req, initiator) {
   const who = req.user_name || await requesterName(db, req.user_id);
+  const initiatorName = namePatronymic(initiator.name) || initiator.name;
   const onBehalfFlag = onBehalf(req);
   const msg = onBehalfFlag
-    ? `${initiator.name || 'Бухгалтерия'} запросила ${fmtRub(req.amount)} ₽ за ${who}: ${String(req.purpose || '').substring(0, 100)}`
-    : `${initiator.name || 'Сотрудник'} запрашивает ${fmtRub(req.amount)} ₽: ${String(req.purpose || '').substring(0, 100)}`;
+    ? `${initiatorName || 'Бухгалтерия'} запросила ${fmtRub(req.amount)} ₽ за ${who}: ${String(req.purpose || '').substring(0, 100)}`
+    : `${initiatorName || 'Сотрудник'} запрашивает ${fmtRub(req.amount)} ₽: ${String(req.purpose || '').substring(0, 100)}`;
   const directors = await db.query(
     `SELECT id FROM users WHERE role IN ('ADMIN', 'DIRECTOR_GEN', 'DIRECTOR_COMM', 'DIRECTOR_DEV') AND is_active = true`
   );
@@ -388,7 +390,7 @@ async function notifyDirectorsNewRequest(db, req, initiator) {
     createNotification(db, {
       user_id: req.user_id,
       title: '💰 Заявка в кассу от бухгалтерии',
-      message: `${initiator.name || 'Бухгалтерия'} запросила для вас ${fmtRub(req.amount)} ₽. Ожидает согласования директора.`,
+      message: `${initiatorName || 'Бухгалтерия'} запросила для вас ${fmtRub(req.amount)} ₽. Ожидает согласования директора.`,
       type: 'cash',
       link: `#/cash?id=${req.id}`
     });

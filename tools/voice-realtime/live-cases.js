@@ -1,11 +1,11 @@
 'use strict';
-const {syntheticQueue}=require('./invoice-pilot');
+const {syntheticQueue,queueSay}=require('./invoice-pilot');
 const language=require('./voice-language');
 const admin='Я администратор';
 const goodbye=language.PHRASES.goodbye;
 const listBody = 'Учебный маяк, сто сорок пять тысяч девятьсот девяносто девять рублей двадцать одна копейка, с НДС 22%; Учебный парус, две тысячи семьсот сорок четыре рубля, без НДС';
-const list = `Вот что у нас есть: ${listBody}. С каким счётом будем работать?`;
-const many = `Всего на согласовании пятнадцать счетов, из них два срочных. Вот что у нас есть: ${listBody}. С каким счётом будем работать?`;
+const list = queueSay(syntheticQueue(2));
+const many = queueSay(syntheticQueue(15));
 function queue(profile=2,say=list,turn=1) {
   return {name:'get_invoice_queue',args:{},turn,result:{ok:true,synthetic:true,total_count:profile,items:syntheticQueue(profile),say}};
 }
@@ -29,7 +29,7 @@ const approve=(payment_source='obs',comment='')=>({id:9001,action:'approve',paym
 const reject=(reason,id=9002)=>({id,action:'reject',reason});
 function decision(steps, choices, profile=2, confirm=false) {
   const count=typeof profile==='string'?1:profile;
-  const say=count===1?`Вот что у нас есть: ${first}. С каким счётом будем работать?`:list;
+  const say=queueSay(syntheticQueue(profile));
   const get=queue(count,say);get.result.items=syntheticQueue(profile);
   const calls=[get];
   const turns=[admin,...steps.map(x=>x[0])];

@@ -159,14 +159,17 @@ async function check(name, fn) {
         }
         if (/INSERT INTO mimir_research_state/i.test(s)) {
           const id = Number(params[0]);
+          // D-580 (V579): INSERT с object_key (params[1]) сдвигает остальные поля.
+          const off = /object_key/.test(s) ? 1 : 0;
           const row = {
             conversation_id: id,
-            level: params[1],
-            goal: params[2],
-            checklist: typeof params[3] === 'string' ? JSON.parse(params[3]) : params[3],
-            notes: typeof params[4] === 'string' ? JSON.parse(params[4]) : (params[4] || []),
-            findings: typeof params[5] === 'string' ? JSON.parse(params[5]) : (params[5] || {}),
-            status: params[6] || 'running',
+            ...(off ? { object_key: params[1] } : {}),
+            level: params[1 + off],
+            goal: params[2 + off],
+            checklist: typeof params[3 + off] === 'string' ? JSON.parse(params[3 + off]) : params[3 + off],
+            notes: typeof params[4 + off] === 'string' ? JSON.parse(params[4 + off]) : (params[4 + off] || []),
+            findings: typeof params[5 + off] === 'string' ? JSON.parse(params[5 + off]) : (params[5 + off] || {}),
+            status: params[6 + off] || 'running',
           };
           store.set(id, row);
           return { rows: [row] };
@@ -267,14 +270,17 @@ async function check(name, fn) {
         }
         if (/INSERT INTO mimir_research_state/i.test(s)) {
           const id = Number(params[0]);
+          // D-580 (V579): INSERT с object_key (params[1]) сдвигает остальные поля.
+          const off = /object_key/.test(s) ? 1 : 0;
           const row = {
             conversation_id: id,
-            level: params[1],
-            goal: params[2],
-            checklist: typeof params[3] === 'string' ? JSON.parse(params[3]) : params[3],
-            notes: typeof params[4] === 'string' ? JSON.parse(params[4]) : (params[4] || []),
-            findings: typeof params[5] === 'string' ? JSON.parse(params[5]) : (params[5] || {}),
-            status: params[6] || 'running',
+            ...(off ? { object_key: params[1] } : {}),
+            level: params[1 + off],
+            goal: params[2 + off],
+            checklist: typeof params[3 + off] === 'string' ? JSON.parse(params[3 + off]) : params[3 + off],
+            notes: typeof params[4 + off] === 'string' ? JSON.parse(params[4 + off]) : (params[4 + off] || []),
+            findings: typeof params[5 + off] === 'string' ? JSON.parse(params[5 + off]) : (params[5 + off] || {}),
+            status: params[6 + off] || 'running',
           };
           store.set(id, row);
           return { rows: [row] };

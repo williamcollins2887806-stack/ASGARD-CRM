@@ -70,7 +70,7 @@ export function UserEditModal({ user, isAdmin, onSaved }) {
       } else {
         const body = {
           login: login.trim(),
-          name: name.trim(), role,
+          name: name.trim(), patronymic: patronymic || undefined, role,
           phone: phone || '',
           birth_date: birth || null,
           employment_date: emp || null,
@@ -130,12 +130,12 @@ export function UserEditModal({ user, isAdmin, onSaved }) {
           <Field label="Логин" required={!isEdit} error={fieldErrors.login}>
             <TextInput value={login} onChange={setLogin} placeholder="ivanov" disabled={isEdit} />
           </Field>
-          <Field label="Имя" required>
-            <TextInput value={name} onChange={setName} placeholder="Иванов И.И." />
+          <Field label="ФИО" required>
+            <TextInput value={name} onChange={setName} placeholder="Андросов Никита Андреевич" />
           </Field>
 
-          <Field label="Отчество">
-            <TextInput value={patronymic} onChange={setPatronymic} placeholder="Александрович" />
+          <Field label="Отчество" help="Если не указано в ФИО — допишется автоматически">
+            <TextInput value={patronymic} onChange={setPatronymic} placeholder="Андреевич" />
           </Field>
           <Field label="Роль" required>
             <SelectInput value={role} onChange={setRole} options={ROLES_LIST.map(r => ({ value: r.key, label: r.label }))} disabled={isEdit && !isAdmin} />

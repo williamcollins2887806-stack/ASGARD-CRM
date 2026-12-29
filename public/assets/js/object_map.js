@@ -1,16 +1,17 @@
 /**
  * АСГАРД CRM — Карта объектов
- * Leaflet + OpenStreetMap + MarkerCluster + drawer
+ * Яндекс.Карты JS API 2.1 + кластеризация + drawer
  */
 window.AsgardObjectMap = (function() {
   const { $, $$, esc, toast, showDrawer, hideDrawer, showModal, hideModal } = AsgardUI;
 
   let map = null;
-  let clusterGroup = null;
+  let clusterer = null;
   let sites = [];
   let editMode = false;
   let editingSiteId = null;
   let editMarker = null;
+  let currentFilter = 'all';
 
   // ═════════════════════════════════════════════════════════════
   // PIN COLORS BY STATUS
@@ -61,7 +62,7 @@ window.AsgardObjectMap = (function() {
 
     await layout(html, { title: title || 'Карта объектов' });
     await loadSites();
-    initMap();
+    await initMap();
     bindEvents();
   }
 
@@ -99,138 +100,150 @@ window.AsgardObjectMap = (function() {
     `;
   }
 
-  // ═════════════════════════════════════════════════════════════
-  // TILE LAYER SELECTION (dark / light)
-  // ═════════════════════════════════════════════════════════════
-  function getTileLayer() {
-    const isDark = document.documentElement.dataset.theme !== 'light';
-    if (isDark) {
-      return L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
-        subdomains: 'abcd',
-        maxZoom: 19
-      });
+  function resolvePinColor(status) {
+    const raw = PIN_COLORS[status] || PIN_COLORS.unknown;
+    if (window.AsgardYandexMaps && AsgardYandexMaps.resolveColor) {
+      return AsgardYandexMaps.resolveColor(raw);
     }
-    return L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      maxZoom: 19
-    });
+    return raw;
+  }
+
+  function isRealCoord(lat, lng) {
+    const a = Number(lat), b = Number(lng);
+    return Number.isFinite(a) && Number.isFinite(b) && !(a === 0 && b === 0);
+  }
+
+  function fitSitesOnMap() {
+    if (!map) return;
+    const withCoords = sites.filter(s => isRealCoord(s.lat, s.lng));
+    if (withCoords.length === 1) {
+      map.setCenter([Number(withCoords[0].lat), Number(withCoords[0].lng)], 12);
+      return;
+    }
+    if (withCoords.length > 1 && clusterer) {
+      const bounds = clusterer.getBounds();
+      if (bounds) {
+        map.setBounds(bounds, { checkZoomRange: true, zoomMargin: 40 });
+        if (map.getZoom() > 16) map.setZoom(16);
+      }
+    }
+  }
+
+  function destroyMap() {
+    if (map) {
+      try { map.destroy(); } catch (_) { /* ignore */ }
+    }
+    map = null;
+    clusterer = null;
+    editMarker = null;
   }
 
   // ═════════════════════════════════════════════════════════════
-  // LEAFLET MAP INITIALIZATION
+  // YANDEX MAP INITIALIZATION
   // ═════════════════════════════════════════════════════════════
-  function initMap() {
-    if (typeof L === 'undefined') {
-      toast('Ошибка', 'Leaflet не загружен. Проверьте подключение.', 'err');
-      const el = document.getElementById('yaMap');
-      if (el) el.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted)">Карты недоступны</div>';
-      return;
-    }
+  async function initMap() {
+    const el = document.getElementById('yaMap');
+    destroyMap();
 
-    // Adjust map container height for mobile bottom nav
     const isMobile = window.innerWidth <= 768;
     const mapContainer = document.getElementById('mapContainer');
     if (isMobile && mapContainer) {
-      const mapHeight = 'calc(100vh - 130px - 68px)';
-      mapContainer.style.height = mapHeight;
+      mapContainer.style.height = 'calc(100vh - 130px - 68px)';
       mapContainer.style.minHeight = '300px';
     }
 
-    map = L.map('yaMap', {
-      center: [62.0, 80.0],
-      zoom: 3,
-      zoomControl: true
-    });
+    try {
+      const Y = window.AsgardYandexMaps
+        ? await AsgardYandexMaps.load()
+        : await Promise.reject(new Error('Загрузчик Яндекс.Карт не подключён'));
+      if (!el || !document.body.contains(el)) return;
 
-    getTileLayer().addTo(map);
+      map = new Y.Map(el, {
+        center: [62.0, 80.0],
+        zoom: 3,
+        controls: ['zoomControl']
+      }, { suppressMapOpenBlock: true });
 
-    // Cluster group
-    clusterGroup = L.markerClusterGroup({
-      showCoverageOnHover: false,
-      maxClusterRadius: 50,
-      spiderfyOnMaxZoom: true,
-      iconCreateFunction: function(cluster) {
-        const count = cluster.getChildCount();
-        let size = 'small';
-        if (count >= 100) size = 'large';
-        else if (count >= 10) size = 'medium';
-        return L.divIcon({
-          html: '<div>' + count + '</div>',
-          className: 'marker-cluster marker-cluster-' + size,
-          iconSize: L.point(40, 40)
-        });
+      if (typeof Y.Clusterer !== 'function') {
+        throw new Error('Кластеризатор Яндекс.Карт не загрузился');
       }
-    });
+      clusterer = new Y.Clusterer({
+        preset: 'islands#invertedBlueClusterIcons',
+        groupByCoordinates: false,
+        clusterDisableClickZoom: false,
+        gridSize: 64
+      });
+      map.geoObjects.add(clusterer);
 
-    addPlacemarks();
-    map.addLayer(clusterGroup);
+      addPlacemarks(currentFilter);
 
-    // Auto-zoom to fit all objects
-    const withCoords = sites.filter(s => s.lat && s.lng);
-    if (withCoords.length > 0) {
-      const bounds = clusterGroup.getBounds();
-      if (bounds.isValid()) {
-        map.fitBounds(bounds, { padding: [40, 40] });
+      fitSitesOnMap();
+
+      map.events.add('click', function (e) {
+        if (!editMode) return;
+        const coords = e.get('coords');
+        onMapClickForPlacement([coords[0], coords[1]]);
+      });
+
+      const fitMap = function () {
+        try { map.container.fitToViewport(); } catch (_) { /* ignore */ }
+      };
+      setTimeout(fitMap, 50);
+      setTimeout(fitMap, 300);
+      if (typeof ResizeObserver === 'function' && el) {
+        const ro = new ResizeObserver(fitMap);
+        ro.observe(el);
+      }
+      window.addEventListener('resize', fitMap);
+    } catch (err) {
+      toast('Ошибка', err.message || 'Яндекс.Карты недоступны', 'err');
+      if (el) {
+        el.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted)">Карты недоступны</div>';
       }
     }
-
-    // Map click for manual placement mode
-    map.on('click', function(e) {
-      if (editMode) {
-        onMapClickForPlacement([e.latlng.lat, e.latlng.lng]);
-      }
-    });
   }
 
   // ═════════════════════════════════════════════════════════════
-  // PLACEMARKS (circle markers)
+  // PLACEMARKS
   // ═════════════════════════════════════════════════════════════
   function addPlacemarks(filter) {
-    if (!clusterGroup) return;
-    filter = filter || 'all';
-    clusterGroup.clearLayers();
+    if (!clusterer || !window.ymaps) return;
+    currentFilter = filter || currentFilter || 'all';
+    clusterer.removeAll();
 
     const filtered = sites.filter(s => {
-      if (!s.lat || !s.lng) return filter === 'pending';
-      if (filter === 'all') return true;
-      return getSiteStatus(s) === filter;
+      if (!s.lat || !s.lng) return currentFilter === 'pending';
+      if (currentFilter === 'all') return true;
+      return getSiteStatus(s) === currentFilter;
     });
 
     const markers = filtered
       .filter(s => s.lat && s.lng)
       .map(s => {
         const status = getSiteStatus(s);
-        const color = PIN_COLORS[status] || PIN_COLORS.unknown;
-
-        const marker = L.circleMarker([s.lat, s.lng], {
-          radius: 8,
-          fillColor: color,
-          color: '#fff',
-          weight: 2,
-          opacity: 1,
-          fillOpacity: 0.85
-        });
-
-        // Popup
-        const popupContent = `
+        const color = resolvePinColor(status);
+        const balloon = `
           <div style="min-width:200px;font-family:Inter,sans-serif">
             <div style="font-weight:700;font-size:14px;margin-bottom:4px">${esc(s.name)}</div>
-            <div style="font-size:12px;color:var(--t2);margin-bottom:8px">${esc(s.customer_name || '')}</div>
+            <div style="font-size:12px;margin-bottom:8px">${esc(s.customer_name || '')}</div>
             <div style="font-size:12px">
-              Работ: <b>${s.works_count || 0}</b> · Активных: <b style="color:${color}">${s.active_works || 0}</b>
+              Работ: <b>${s.works_count || 0}</b> · Активных: <b>${s.active_works || 0}</b>
             </div>
-            ${s.region ? `<div style="font-size:11px;color:var(--t3);margin-top:4px">${esc(s.region)}</div>` : ''}
+            ${s.region ? `<div style="font-size:11px;margin-top:4px">${esc(s.region)}</div>` : ''}
           </div>
         `;
-        marker.bindPopup(popupContent);
-        marker.bindTooltip(esc(s.name));
-
-        marker.on('click', () => openSiteDrawer(s.id));
+        const marker = new window.ymaps.Placemark([Number(s.lat), Number(s.lng)], {
+          hintContent: esc(s.name),
+          balloonContent: balloon
+        }, {
+          preset: 'islands#circleDotIcon',
+          iconColor: color
+        });
+        marker.events.add('click', function () { openSiteDrawer(s.id); });
         return marker;
       });
 
-    clusterGroup.addLayers(markers);
+    clusterer.add(markers);
   }
 
   // ═════════════════════════════════════════════════════════════
@@ -429,26 +442,25 @@ window.AsgardObjectMap = (function() {
     if (!editMode || !editingSiteId) return;
     const [lat, lng] = coords;
 
-    // Remove previous edit marker if any
-    if (editMarker) {
-      map.removeLayer(editMarker);
+    if (editMarker && map) {
+      try { map.geoObjects.remove(editMarker); } catch (_) { /* ignore */ }
       editMarker = null;
     }
 
-    // Place a temporary marker
-    editMarker = L.marker([lat, lng]).addTo(map);
+    if (map && window.ymaps) {
+      editMarker = new window.ymaps.Placemark([lat, lng], {}, { preset: 'islands#redDotIcon' });
+      map.geoObjects.add(editMarker);
+    }
 
-    // Reverse geocode for region name using Nominatim
     let regionName = '';
     try {
+      const auth = await AsgardAuth.getAuth();
       const resp = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=ru`,
-        { headers: { 'User-Agent': 'AsgardCRM/1.0 (crm@asgard-service.com)' } }
+        '/api/geo/reverse?lat=' + encodeURIComponent(lat) + '&lng=' + encodeURIComponent(lng),
+        { headers: { 'Authorization': 'Bearer ' + auth.token } }
       );
       const data = await resp.json();
-      if (data && data.address) {
-        regionName = data.address.state || data.address.region || data.address.city || '';
-      }
+      if (data && data.found) regionName = data.region || '';
     } catch (e) { /* ignore */ }
 
     try {
@@ -469,8 +481,8 @@ window.AsgardObjectMap = (function() {
       if (mapEl) mapEl.style.cursor = '';
 
       // Remove temporary marker
-      if (editMarker) {
-        map.removeLayer(editMarker);
+      if (editMarker && map) {
+        try { map.geoObjects.remove(editMarker); } catch (_) { /* ignore */ }
         editMarker = null;
       }
 
@@ -591,7 +603,7 @@ window.AsgardObjectMap = (function() {
               document.getElementById('yaMap').style.cursor = 'crosshair';
               toast('Привязка', 'Кликните на карте, чтобы указать местоположение объекта', 'info', 8000);
             } else if (lat && lng && map) {
-              map.setView([lat, lng], 10, { animate: true, duration: 0.5 });
+              map.setCenter([lat, lng], 10, { duration: 300 });
             }
           } catch (err) {
             toast('Ошибка', err.message, 'err');
@@ -635,7 +647,7 @@ window.AsgardObjectMap = (function() {
             hideDrawer();
             const site = sites.find(s => s.id === id);
             if (site?.lat && site?.lng && map) {
-              map.setView([site.lat, site.lng], 12, { animate: true, duration: 0.5 });
+              map.setCenter([Number(site.lat), Number(site.lng)], 12, { duration: 300 });
             }
             setTimeout(() => openSiteDrawer(id), 400);
           });

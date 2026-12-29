@@ -2,7 +2,7 @@
 
 /**
  * site-geocode — найти существующий объект (sites) по названию населённого пункта,
- * либо создать новый, геокодировав адрес через Nominatim (OSM, без ключа).
+ * либо создать новый, геокодировав адрес через Яндекс.Геокодер.
  * Координаты подтягиваются автоматически — РП вручную lat/lng не вводит.
  *
  * Используется при конверсии тендер→работа и при создании/редактировании работы.
@@ -22,18 +22,11 @@ function normalizePlaceKey(s) {
 
 // мягкий геокодер (как в src/routes/sites.js POST /geocode)
 async function geocode(place) {
-  const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(place)}&limit=1&accept-language=ru`;
   try {
-    // таймаут 5с — чтобы медленный/недоступный Nominatim не держал соединение и не выедал пул БД
-    const signal = (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(5000) : undefined;
-    const resp = await fetch(url, { headers: { 'User-Agent': 'AsgardCRM/1.0 (crm@asgard-service.com)' }, signal });
-    const data = await resp.json();
-    if (Array.isArray(data) && data.length) {
-      const lat = parseFloat(data[0].lat), lng = parseFloat(data[0].lon);
-      const displayName = data[0].display_name || '';
-      const parts = displayName.split(', ');
-      const region = parts.length >= 3 ? parts[parts.length - 2] : (parts[1] || '');
-      return { lat, lng, region, displayName };
+    const { geocodeAddress } = require('./yandex-geocode');
+    const geo = await geocodeAddress(place);
+    if (geo && geo.found) {
+      return { lat: geo.lat, lng: geo.lng, region: geo.region, displayName: geo.displayName };
     }
   } catch (_) { /* сеть/сервис недоступны — вернём null, объект создадим без координат */ }
   return null;

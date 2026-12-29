@@ -12,10 +12,122 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="format-detection" content="telephone=no" />
     <title>ASGARD Мастер · Выход на смену</title>
-    <script type="module" crossorigin src="/tablet/assets/index-DoYB4kXe.js"></script>
-    <link rel="stylesheet" crossorigin href="/tablet/assets/index-CdYejew1.css">
+    <script type="module" crossorigin src="/tablet/assets/index-DU4zQKot.js?v=phonelink1"></script>
+    <link rel="stylesheet" crossorigin href="/tablet/assets/index-FG7vA3WO.css?v=loginbtn1">
   </head>
   <body>
     <div id="root"></div>
-  </body>
+  <script>
+(function () {
+  var root = document.documentElement;
+  var saved = localStorage.getItem('tablet-theme');
+  if (saved === 'dark' || saved === 'light') root.setAttribute('data-theme', saved);
+  else if (!root.getAttribute('data-theme')) root.setAttribute('data-theme', 'light');
+
+  function paint() {
+    var theme = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    var nodes = document.querySelectorAll('[data-theme-toggle]');
+    for (var i = 0; i < nodes.length; i++) {
+      nodes[i].setAttribute('aria-label', theme === 'dark' ? 'Тёмная тема' : 'Светлая тема');
+    }
+  }
+
+  function mount(menu) {
+    if (!menu || menu.querySelector('[data-tablet-theme]')) return;
+    var status = menu.querySelector('.tm-menu-status');
+    var corner = document.createElement('div');
+    corner.className = 'tm-menu-corner';
+    var sunSvg = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.5"></circle><path d="M12 2.2v2.4M12 19.4v2.4M2.2 12h2.4M19.4 12h2.4M5.1 5.1l1.7 1.7M17.2 17.2l1.7 1.7M18.9 5.1l-1.7 1.7M6.8 17.2l-1.7 1.7"></path></svg>';
+    var moonSvg = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M15.4 3.1A7.6 7.6 0 1 0 20.8 16 6 6 0 0 1 15.4 3.1z"></path></svg>';
+    var box = document.createElement('button');
+    box.type = 'button';
+    box.className = 'tm-theme-toggle';
+    box.setAttribute('data-tablet-theme', '');
+    box.setAttribute('data-theme-toggle', '');
+    box.innerHTML = '<span class="tm-theme-toggle__knob"></span>'
+      + '<span class="tm-theme-toggle__icon tm-theme-toggle__icon--sun">' + sunSvg + '</span>'
+      + '<span class="tm-theme-toggle__icon tm-theme-toggle__icon--moon">' + moonSvg + '</span>';
+    corner.appendChild(box);
+    if (status && status.parentNode) {
+      status.parentNode.insertBefore(corner, status);
+      corner.appendChild(status);
+    } else {
+      var head = menu.querySelector('.tm-menu-head') || menu;
+      head.appendChild(corner);
+    }
+    paint();
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-theme-toggle]') : null;
+    if (!b) return;
+    var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    localStorage.setItem('tablet-theme', next);
+    paint();
+  });
+
+  function syncCam(cam) {
+    var video = cam.querySelector('video');
+    var live = !!(video && video.readyState >= 2 && video.videoWidth > 0);
+    cam.classList.toggle('is-live', live);
+  }
+
+  var svgAttr = 'width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+  var tileSvg = {
+    'Начать смену': '<svg ' + svgAttr + '><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"></path></svg>',
+    'Отметить рабочего': '<svg ' + svgAttr + '><circle cx="12" cy="12" r="7"></circle><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"></circle></svg>',
+    'Дружина': '<svg ' + svgAttr + '><circle cx="9" cy="9" r="2.4"></circle><circle cx="16" cy="10" r="2"></circle><path d="M4.5 18.5c.6-2.4 2.6-3.6 4.5-3.6s3.9 1.2 4.5 3.6"></path><path d="M13.2 15.2c1.4-.3 2.8.1 3.8 1.1 1 1 1.4 2.2 1.5 2.2"></path></svg>',
+    'Табель': '<svg ' + svgAttr + '><rect x="5" y="4" width="14" height="16" rx="2"></rect><path d="M8 9h8M8 13h8M8 17h5"></path></svg>',
+    'Преждевременный уход': '<svg ' + svgAttr + '><path d="M7 17 17 7"></path><path d="M10 7h7v7"></path></svg>',
+    'QR-тикет': '<svg ' + svgAttr + '><path d="M5 9V5h4M15 5h4v4M19 15v4h-4M9 19H5v-4"></path><rect x="9" y="9" width="6" height="6" rx="1"></rect></svg>',
+    'Завершить смену': '<svg ' + svgAttr + '><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none"></rect></svg>'
+  };
+  var homeSvg = '<svg ' + svgAttr + '><path d="M3 10.6 12 3l9 7.6"></path><path d="M5.5 9.6V21h13V9.6"></path><path d="M9.8 21v-6.2h4.4V21"></path></svg>';
+
+  function paintIcons() {
+    var tiles = document.querySelectorAll('.tm-tile');
+    for (var i = 0; i < tiles.length; i++) {
+      var title = tiles[i].querySelector('strong');
+      var icon = tiles[i].querySelector('.tm-tile__icon');
+      if (!title || !icon || icon.getAttribute('data-svg') === '1') continue;
+      var draw = tileSvg[(title.textContent || '').trim()];
+      if (!draw) continue;
+      icon.innerHTML = draw;
+      icon.setAttribute('data-svg', '1');
+    }
+    var homes = document.querySelectorAll('.btn--icon');
+    for (var h = 0; h < homes.length; h++) {
+      if (homes[h].getAttribute('data-svg') === '1') continue;
+      var label = homes[h].getAttribute('aria-label') || '';
+      var text = (homes[h].textContent || '').replace(/\s/g, '');
+      if (label === 'Домой' || text === '⌂') {
+        homes[h].innerHTML = homeSvg;
+        homes[h].setAttribute('data-svg', '1');
+      }
+    }
+  }
+
+  function tick() {
+    var cams = document.querySelectorAll('.kiosk__cam');
+    for (var i = 0; i < cams.length; i++) syncCam(cams[i]);
+    var menus = document.querySelectorAll('.tm-page--menu');
+    for (var j = 0; j < menus.length; j++) mount(menus[j]);
+    paintIcons();
+  }
+
+  function start() {
+    if (!document.body) return;
+    new MutationObserver(tick).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener('playing', tick, true);
+    tick();
+    setInterval(tick, 400);
+  }
+
+  if (document.body) start();
+  else document.addEventListener('DOMContentLoaded', start);
+})();
+
+</script>
+</body>
 </html>

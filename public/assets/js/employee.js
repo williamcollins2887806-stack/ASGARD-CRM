@@ -1535,11 +1535,11 @@ window.AsgardEmployeePage=(function(){
             ? `бумага, ${fmtD(d.signed_at)}${d.marked_by_name ? ', отметил(а) ' + esc(d.marked_by_name) : ''}`
             : `подписано в приложении, ${fmtD(d.signed_at)}`;
           parts.push(`
-            <div class="emp-bio-status ${d.blockers.length ? 'is-warn' : 'is-ok'}">
-              <div style="font-size:18px">${d.blockers.length ? '⚠️' : '✅'}</div>
+            <div class="emp-bio-status ${d.needs_resign ? 'is-warn' : 'is-ok'}">
+              <div style="font-size:18px">${d.needs_resign ? '⚠️' : '✅'}</div>
               <div>
                 <div style="font-weight:600;color:var(--t1)">Согласие: ${esc(who)}</div>
-                ${d.doc_is_draft ? '<div class="emp-bio-draft">Редакция текста черновая — юрист её ещё не утвердил</div>' : ''}
+                ${d.doc_is_draft ? '<div class="help" style="font-size:12px;margin-top:2px">Редакция текста черновая — юрист её ещё не утвердил</div>' : ''}
                 ${d.needs_resign ? '<div class="emp-bio-draft">Текст согласия обновился — требуется переподписание</div>' : ''}
               </div>
             </div>`);
@@ -1567,6 +1567,21 @@ window.AsgardEmployeePage=(function(){
         parts.push(`<div class="help" style="font-size:12px;margin-bottom:8px">
           Активных шаблонов лица: <b>${d.face_templates || 0}</b>
         </div>`);
+
+        // ── бланк согласия: скачать образец и загрузить заполненный файл ──
+        const scan = d.blank_scan;
+        parts.push(`
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 4px">
+            <button type="button" class="btn ghost mini" id="empBioBlankDl">Скачать бланк</button>
+            ${canEdit ? '<button type="button" class="btn mini" id="empBioBlankUp">Загрузить бланк</button>' : ''}
+            <input type="file" id="empBioBlankFile" hidden>
+          </div>
+          <div class="help" style="font-size:12px;margin-bottom:8px">
+            ${scan
+              ? ('Загружен бланк: <b>' + esc(scan.original_name || 'файл') + '</b> · ' + fmtD(scan.uploaded_at)
+                + ' · <a href="#" id="empBioBlankOpen">скачать заполненный</a>')
+              : 'Скачайте DOCX: данные из карточки уже стоят. Допишите пустые поля, подпишите и загрузите файл или скан.'}
+          </div>`);
 
         // ── действия ──
         if (canManageBio) {
@@ -1612,7 +1627,94 @@ window.AsgardEmployeePage=(function(){
         bindBio(d);
       }
 
+      async function downloadBioFile(url, fallbackName) {
+        const r = await fetch(url, { headers: _empAuth() });
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({}));
+          throw new Error(err.error || ('HTTP ' + r.status));
+        }
+        const blob = await r.blob();
+        const cd = r.headers.get('content-disposition') || '';
+        const m = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+        const name = m ? decodeURIComponent(m[1]) : fallbackName;
+        const href = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = href;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(href), 2000);
+      }
+
       function bindBio(d) {
+        const dlBtn = document.getElementById('empBioBlankDl');
+        if (dlBtn) {
+          dlBtn.onclick = async () => {
+            dlBtn.disabled = true;
+            try {
+              await downloadBioFile('/api/attendance-admin/consents/' + id + '/blank', 'Согласие_на_биометрию.docx');
+            } catch (e) {
+              toast('Ошибка', e.message, 'err');
+            } finally {
+              dlBtn.disabled = false;
+            }
+          };
+        }
+
+        const openScan = document.getElementById('empBioBlankOpen');
+        if (openScan) {
+          openScan.onclick = async (ev) => {
+            ev.preventDefault();
+            try {
+              await downloadBioFile('/api/attendance-admin/consents/' + id + '/blank-file', 'бланк');
+            } catch (e) {
+              toast('Ошибка', e.message, 'err');
+            }
+          };
+        }
+
+        const upBtn = document.getElementById('empBioBlankUp');
+        const fileEl = document.getElementById('empBioBlankFile');
+        if (upBtn && fileEl) {
+          upBtn.onclick = () => fileEl.click();
+          fileEl.onchange = async () => {
+            const f = fileEl.files && fileEl.files[0];
+            if (!f) return;
+            if (f.size > 12 * 1024 * 1024) {
+              toast('Ошибка', 'Файл больше 12 МБ', 'err');
+              fileEl.value = '';
+              return;
+            }
+            upBtn.disabled = true;
+            upBtn.textContent = 'Загружаем…';
+            try {
+              const fd = new FormData();
+              fd.append('file', f, f.name);
+              const r = await fetch('/api/attendance-admin/consents/' + id + '/blank', {
+                method: 'POST',
+                headers: _empAuth(),
+                body: fd,
+              });
+              const res = await r.json().catch(() => ({}));
+              if (!r.ok) throw new Error(res.error || ('HTTP ' + r.status));
+              const enroll = res.enroll || {};
+              let msg = 'Бланк загружен, согласие подтверждено';
+              if (enroll.ok) msg = 'Согласие подтверждено, можно отмечать на планшете';
+              else if (enroll.reason === 'no_photo') msg = 'Согласие подтверждено. Для планшета нужно фото в карточке';
+              else if (enroll.reason) msg = 'Согласие подтверждено. Шаблон лица не создался';
+              toast('Готово', msg, 'ok');
+              loadBio();
+            } catch (e) {
+              toast('Ошибка', e.message, 'err');
+              upBtn.disabled = false;
+              upBtn.textContent = 'Загрузить бланк';
+            } finally {
+              fileEl.value = '';
+            }
+          };
+        }
+
         const cb = document.getElementById('empPaperCb');
         const saveBtn = document.getElementById('empPaperSave');
         if (cb && saveBtn) {

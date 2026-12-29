@@ -325,13 +325,18 @@ async function routes(fastify) {
 
   // ═══════════════════════════════════════════════════════════════════
   // GET /timesheet?work_id=&year=&month=
+  // Планшет шлёт month=YYYY-MM и читает rows/hours/month_label.
+  // Старый ответ workers/days/month_name оставляем рядом.
   // ═══════════════════════════════════════════════════════════════════
   fastify.get('/timesheet', auth, async (req, reply) => {
     const { isAdmin, userId } = pmFilter(req.user);
     const now = new Date();
-    const year  = parseInt(req.query.year)  || now.getFullYear();
-    const month = parseInt(req.query.month) || (now.getMonth() + 1);
+    const rawMonth = String(req.query.month || '');
+    const ym = /^(\d{4})-(\d{2})$/.exec(rawMonth);
+    const year  = ym ? parseInt(ym[1], 10) : (parseInt(req.query.year, 10) || now.getFullYear());
+    const month = ym ? parseInt(ym[2], 10) : (parseInt(req.query.month, 10) || (now.getMonth() + 1));
     const workId = req.query.work_id ? parseInt(req.query.work_id) : null;
+    const monthLabel = (MONTH_NAMES[month] || '') + (year ? ' ' + year : '');
 
     // Получаем work_ids PM
     let workIds;
@@ -351,7 +356,7 @@ async function routes(fastify) {
       );
       workIds = rows.map(r => r.id);
     }
-    if (!workIds.length) return { workers: [], days: [], year, month };
+    if (!workIds.length) return { workers: [], rows: [], days: [], year, month, month_label: monthLabel };
 
     // Дни месяца
     const daysInMonth = new Date(year, month, 0).getDate();
@@ -359,7 +364,7 @@ async function routes(fastify) {
 
     // Рабочие
     const { rows: workers } = await db.query(`
-      SELECT DISTINCT ON (e.id) e.id, e.fio, ea.field_role, ea.work_id,
+      SELECT DISTINCT ON (e.id) e.id, e.fio, e.position, ea.field_role, ea.work_id,
         w.work_title
       FROM employee_assignments ea
       JOIN employees e ON e.id = ea.employee_id
@@ -368,7 +373,7 @@ async function routes(fastify) {
       ORDER BY e.id, ea.is_active DESC
     `, [workIds]);
 
-    if (!workers.length) return { workers: [], days, year, month, month_name: MONTH_NAMES[month] };
+    if (!workers.length) return { workers: [], rows: [], days, year, month, month_name: MONTH_NAMES[month], month_label: monthLabel };
 
     const empIds = workers.map(w => w.id);
 
@@ -376,7 +381,7 @@ async function routes(fastify) {
     const { rows: checkins } = await db.query(`
       SELECT fc.id, fc.employee_id, fc.work_id, fc.date,
         EXTRACT(DAY FROM fc.date)::int AS day,
-        fc.shift, fc.status, fc.amount_earned, fc.hours_worked, fc.day_rate,
+        fc.shift, fc.status, fc.amount_earned, fc.hours_worked, fc.hours_paid, fc.day_rate,
         fc.checkin_at, fc.checkout_at
       FROM field_checkins fc
       WHERE fc.employee_id = ANY($1)
@@ -401,7 +406,39 @@ async function routes(fastify) {
       total_earned: Object.values(checkinMap[w.id] || {}).reduce((s, c) => s + parseFloat(c.amount_earned || 0), 0),
     }));
 
-    return { workers: rows, days, year, month, month_name: MONTH_NAMES[month] };
+    // Табель планшета: только часы подтверждённых смен, без денег.
+    const tabletRows = workers.map(w => {
+      const hours = {};
+      let total = 0;
+      const byDay = checkinMap[w.id] || {};
+      for (const day of days) {
+        const c = byDay[day];
+        if (!c || c.status !== 'completed') continue;
+        const raw = c.hours_paid != null ? c.hours_paid : c.hours_worked;
+        if (raw == null || raw === '') continue;
+        const h = Math.round(parseFloat(raw) * 100) / 100;
+        if (!Number.isFinite(h)) continue;
+        hours[day] = h;
+        total += h;
+      }
+      return {
+        employee_id: w.id,
+        fio: w.fio,
+        position: w.position || '',
+        hours,
+        total: Math.round(total * 100) / 100,
+      };
+    });
+
+    return {
+      workers: rows,
+      rows: tabletRows,
+      days,
+      year,
+      month,
+      month_name: MONTH_NAMES[month],
+      month_label: monthLabel,
+    };
   });
 
   // ═══════════════════════════════════════════════════════════════════

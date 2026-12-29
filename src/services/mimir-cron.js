@@ -9,6 +9,7 @@
 
 const cron = require('node-cron');
 const db = require('./db');
+const { namePatronymic } = require('../lib/person-name');
 
 let aiProvider;
 try {
@@ -267,7 +268,7 @@ async function runDigest(timeSlot) {
   try {
     // Get all active users
     const users = await db.query(
-      `SELECT id, name, login, role FROM users WHERE is_active = true`
+      `SELECT id, name, patronymic, login, role FROM users WHERE is_active = true`
     );
 
     let sent = 0;
@@ -275,7 +276,7 @@ async function runDigest(timeSlot) {
 
     for (const user of users.rows) {
       try {
-        const userName = user.name || user.login || 'Воин';
+        const userName = namePatronymic(user.name, user.patronymic) || user.login || 'Воин';
         const data = await getUserData(user.id, timeSlot);
         const summary = await generateSummary(userName, timeSlot, data);
 

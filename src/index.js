@@ -628,22 +628,22 @@ fastify.addHook('onSend', (request, reply, payload, done) => {
 // Барьер: /uploads/private/** НЕ раздаётся статикой — только через ACL-роуты.
 // Хук на КОРНЕВОМ инстансе: дочерний плагин не покрыл бы маршруты статики.
 fastify.addHook('onRequest', (req, reply, next) => {
-  // Нормализуем URL до проверки: `//uploads//private/...` раньше проходил regex
-  // с одним слэшем, а @fastify/static нормализовал путь и отдавал файл (найдено
-  // верификатором 18.12.2026 на проде: /uploads//private/... → 200).
+  // Нормализуем URL до проверки: раньше проверка шла по `req.raw.url` с одним слэшем,
+  // и обходилась `//`, `./`, `%2e`, `%252e` (верификатор 18.12.2026: на проде
+  // /uploads//private/... и /uploads/%2e/private/... отдавались с кодом 200).
+  // Декодируем до стабилизации, схлопываем `//` и `..`, проверяем по нормализованному.
   const rawUrl = String(req.raw.url || '');
   const pathOnly = rawUrl.split('?')[0];
   let decoded = pathOnly;
-  try { decoded = decodeURIComponent(pathOnly); } catch (_) { /* оставляем как есть */ }
-  const url = decoded.replace(/\\/g, '/').replace(/\/{2,}/g, '/');
-  if (/^\/uploads\/private(\/|$)/i.test(url) || /^\/uploads\/private(\/|$)/i.test(decoded)) {
-    return reply.code(404).send({ error: 'Не найдено' });
+  for (let i = 0; i < 5; i += 1) {
+    let next = decoded;
+    try { next = decodeURIComponent(decoded); } catch (_) { break; }
+    if (next === decoded) break;
+    decoded = next;
   }
-  // D-378 (P3 от верификатора 25.10.2026): письма для ОБС — внешние документы
-  // с реквизитами и суммами. Каталог раздавался nginx напрямую, и PDF/HTML
-  // открывались по одной ссылке без авторизации. Отдаём их ТОЛЬКО через
-  // ACL-роут /api/doc-registry/:id/letter-file.
-  if (/^\/uploads\/doc-hub\/obs-letters(\/|$)/i.test(url) || /^\/uploads\/doc-hub\/obs-letters(\/|$)/i.test(decoded)) {
+  const normalized = path.posix.normalize(decoded.replace(/\\/g, '/'));
+  const isForbidden = (p) => /^\/uploads\/(private(\/|$)|doc-hub\/obs-letters(\/|$))/i.test(p);
+  if (isForbidden(normalized) || isForbidden(decoded) || isForbidden(pathOnly)) {
     return reply.code(404).send({ error: 'Не найдено' });
   }
   next();
@@ -1044,6 +1044,8 @@ fastify.register(pmDuty.reviewRoutes, { prefix: '/api/tenders' });
 // Запрос документации заказчику с карточки анализа: форма + отправка письма.
 fastify.register(require('./routes/tender-doc-request'), { prefix: '/api/tenders' });
 fastify.register(require('./routes/tenders-hub'), { prefix: '/api/tenders-hub' }); // S-7: единый агрегатор feed
+// D-586: «Все заявки и тендеры» — общая read-only лента для всех ролей.
+fastify.register(require('./routes/unified-feed'), { prefix: '/api/unified-feed' });
 // Дашборд разработки директора развития: доступ по секретной ссылке (ROADMAP_SECRET), не через логин CRM.
 fastify.register(require('./routes/dev-roadmap'), { prefix: '/api/dev-roadmap' });
 fastify.register(require('./routes/estimates'), { prefix: '/api/estimates' });
@@ -1189,6 +1191,10 @@ fastify.register(require('./routes/tkp'),       { prefix: '/api/tkp' });
   // с MODULE_NOT_FOUND и приложение не стартовало вообще. Прод спасло только
   // то, что там был правильный путь.
   fastify.register(require('./routes/mimir_chat_api'), { prefix: '/api/mimir-chat' });
+  // D-580 (WP7): личная память Мимира между чатами (/api/mimir/memory).
+  fastify.register(require('./routes/mimir_memory_api'), { prefix: '/api/mimir/memory' });
+  // D-580 (WP10): задания глубокого интернет-ресёрча (/api/mimir/research).
+  fastify.register(require('./routes/mimir_research_api'), { prefix: '/api/mimir/research' });
   // Мимир Live — голосовой разговор с Олавом (GPT-Live + мозг на DeepSeek).
   // Отдельный префикс, потому что протокол другой: WebSocket и своя история.
   fastify.register(require('./routes/mimir_live'), { prefix: '/api/mimir-live' });
@@ -1220,6 +1226,7 @@ fastify.register(require('./routes/travel'), { prefix: '/api/travel' });
 fastify.register(require("./routes/site_inspections"), { prefix: "/api/site-inspections" });
 fastify.register(require("./routes/telephony"), { prefix: "/api/telephony" });
 fastify.register(require("./routes/telephony-pbx"), { prefix: "/api/telephony/pbx" });
+fastify.register(require("./routes/voice-realtime"), { prefix: "/api/voice-realtime" });
 fastify.register(require("./routes/approval"), { prefix: "/api/approval" });
 fastify.register(require('./routes/stories'), { prefix: '/api/stories' });
 fastify.register(require('./routes/worker_profiles'), { prefix: '/api/worker-profiles' });
@@ -2156,19 +2163,32 @@ fastify.get('/api/version', async (request, reply) => {
 // Health Check
 // ─────────────────────────────────────────────────────────────────────────────
 fastify.get('/api/health', async (request, reply) => {
+  // D-580 (WP1-1.3): активные чаты и draining — чтобы деплой ждал завершения
+  // ходов Мимира (`tools/asgard_drain.py`), а не рвал SSE на середине L3.
+  let activeChatRuns = 0;
+  let draining = false;
+  try {
+    const chatApi = require('./routes/mimir_chat_api');
+    if (typeof chatApi.activeChatRunCount === 'function') activeChatRuns = chatApi.activeChatRunCount();
+    if (typeof chatApi.isDraining === 'function') draining = chatApi.isDraining();
+  } catch (_) { /* роут не загружен — 0 */ }
   try {
     await db.query('SELECT 1');
     return { 
       status: 'ok', 
       timestamp: new Date().toISOString(),
       version: require('../package.json').version,
-      database: 'connected'
+      database: 'connected',
+      active_chat_runs: activeChatRuns,
+      draining
     };
   } catch (err) {
     reply.code(500).send({ 
       status: 'error', 
       timestamp: new Date().toISOString(),
       database: 'disconnected',
+      active_chat_runs: activeChatRuns,
+      draining,
       error: err.message 
     });
   }
@@ -2973,7 +2993,14 @@ const shutdown = async (exitCode = 0) => {
   // D-311: TimeoutStopSec=30s на проде. Бюджет 26s оставляет 4s на SIGTERM/
   // systemd. Шаги ограничены так, чтобы СУММА укладывалась в бюджет:
   // telegram 3 + imap 5 + fastify.close 12 + db.end 3 = 23s < 26s.
-  const BUDGET_MS = 26000;
+  //
+  // D-580 (WP1-1.3): перед закрытием SSE даём активным ходам Мимира
+  // завершиться (DRAIN_MS, по умолчанию 8 с) — новые /message получают 503
+  // SERVICE_DRAINING, а незавершённые прогоны/трассы честно помечаются
+  // interrupted. TimeoutStopSec на проде поднят до 45 с, поэтому бюджет
+  // расширяем на DRAIN_MS.
+  const DRAIN_MS = Math.min(15000, Math.max(0, Number(process.env.DRAIN_MS || 8000)));
+  const BUDGET_MS = 26000 + DRAIN_MS;
 
   /** Выполнить шаг, но не дольше ms. Зависший шаг не блокирует остановку. */
   const bounded = async (label, ms, fn) => {
@@ -2998,6 +3025,22 @@ const shutdown = async (exitCode = 0) => {
     process.exit(exitCode === 0 ? 0 : 1);
   }, BUDGET_MS);
   forceExit.unref();
+
+  // 0. D-580 (WP1-1.3): graceful drain чатов Мимира.
+  //    Новые /message → 503 SERVICE_DRAINING; активные ходы ждём до DRAIN_MS,
+  //    затем незавершённые честно помечаем interrupted ДО db.end.
+  try {
+    const chatApi = require('./routes/mimir_chat_api');
+    if (typeof chatApi.setDraining === 'function') chatApi.setDraining(true);
+    if (DRAIN_MS > 0 && typeof chatApi.waitForChatRunsIdle === 'function') {
+      await bounded('chat-drain', DRAIN_MS, () => chatApi.waitForChatRunsIdle(DRAIN_MS));
+    }
+    if (typeof chatApi.interruptActiveOnShutdown === 'function') {
+      await bounded('chat-interrupt', 3000, () => chatApi.interruptActiveOnShutdown(db, fastify.log));
+    }
+  } catch (e) {
+    fastify.log.warn(`[shutdown] chat-drain: ${e && e.message}`);
+  }
 
   // 1. SSE — long-lived; без явного end() fastify.close() висит до force-exit,
   //    nginx отдаёт 502, десктоп «лагает» на каждом рестарте.

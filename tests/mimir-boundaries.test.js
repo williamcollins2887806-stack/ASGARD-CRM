@@ -204,7 +204,11 @@ async function check(name, fn) {
   console.log('\n=== 7. ОПАСНЫХ ИНСТРУМЕНТОВ НЕТ ===');
   await check('в наборе нет exec/shell/eval', () => {
     const names = tools.TOOL_NAMES.map((x) => x.toLowerCase());
-    const DANGER = ['exec', 'shell', 'eval', 'system', 'run_command', 'spawn', 'bash', 'powershell'];
+    // D-580 (WP8): `spawn_agent` — это НЕ запуск процесса/кода, а субагент Мимира
+    // с изолированным контекстом и ТОЛЬКО read-инструментами (см. mimir-subagents.js).
+    // Опасные шелл-инструменты (`spawn` как имя, `run_command`, `exec`, `eval`, `bash`,
+    // `powershell`) по-прежнему запрещены; `spawn_agent` исключён осознанно.
+    const DANGER = ['exec', 'shell', 'eval', 'system', 'run_command', 'bash', 'powershell'];
     const found = names.filter((n) => DANGER.some((d) => n === d || n.endsWith('_' + d) || n.startsWith(d + '_')));
     assert.strictEqual(found.length, 0, 'опасные найдены: ' + found.join(', '));
   });

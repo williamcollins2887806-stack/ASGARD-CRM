@@ -869,6 +869,129 @@ const TOOLS = [
     since: '2026-12-18',
     note: 'Чтение файлов шаблонов, без записи.',
   },
+  {
+    name: 'calc_check',
+    description: 'Проверка арифметики в целых копейках: себестоимость тендера (единая формула), '
+      + 'суммы строк, выражения/равенства. Только чтение.',
+    tables: [],
+    since: '2026-12-20',
+    note: 'D-580 (WP2-2.3): единая tender-cost-formula.js; не WRITE.',
+  },
+  {
+    name: 'search_employees',
+    description: 'Поиск сотрудника по ФИО или должности (для голоса и чата).',
+    tables: ['employees'],
+    since: '2026-12-20',
+    note: 'D-580 (WP3-3.2): mimir-people.js; только чтение.',
+  },
+  {
+    name: 'get_employee',
+    description: 'Карточка сотрудника по id: ФИО, должность, контакты, статус.',
+    tables: ['employees'],
+    since: '2026-12-20',
+    note: 'D-580 (WP3-3.2): только чтение.',
+  },
+  {
+    name: 'get_user_activity',
+    description: 'Активность пользователя: источника в БД нет — честный ответ «не ведётся».',
+    tables: [],
+    since: '2026-12-20',
+    note: 'D-580 (WP3-3.2): без выдуманных счётчиков.',
+  },
+  {
+    name: 'get_office_schedule',
+    description: 'Кто был в офисе / статусы графика офиса и часы по СКУД за дату (по умолчанию сегодня МСК).',
+    tables: ['staff_plan', 'office_hours_daily', 'office_presence_flags', 'staff', 'users', 'works'],
+    since: '2026-12-26',
+    note: 'Олав/Мимир (26.12): один вызов вместо describe_schema → query_data; права — модуль office_schedule.',
+  },
+  // ─── D-580 (WP7): личная память между чатами ────────────────────────────
+  {
+    name: 'remember',
+    description: 'Запомнить устойчивый факт/предпочтение/правило пользователя между чатами.',
+    tables: ['mimir_user_memory', 'mimir_user_instructions', 'mimir_memory_audit'],
+    since: '2026-12-20',
+    note: 'WP7: mimir-memory.js; только своя память; не WRITE-карточка.',
+  },
+  {
+    name: 'recall_memory',
+    description: 'Найти в личной памяти пользователя факты по запросу.',
+    tables: ['mimir_user_memory'],
+    since: '2026-12-20',
+    note: 'WP7: только чтение.',
+  },
+  {
+    name: 'forget',
+    description: 'Забыть факт из личной памяти пользователя по id.',
+    tables: ['mimir_user_memory', 'mimir_memory_audit'],
+    since: '2026-12-20',
+    note: 'WP7: только своя память.',
+  },
+  // ─── D-580 (WP8): субагенты чата (не Conductor) ──────────────────────────
+  {
+    name: 'spawn_agent',
+    description: 'Запустить субагента с изолированным контекстом и только read-инструментами.',
+    tables: ['mimir_chat_subagents'],
+    since: '2026-12-20',
+    note: 'WP8: mimir-subagents.js; свой семафор; не WRITE.',
+  },
+  {
+    name: 'wait_agent',
+    description: 'Дождаться субагента(ов) и вернуть summary/facts/sources/gaps.',
+    tables: ['mimir_chat_subagents'],
+    since: '2026-12-20',
+    note: 'WP8: только чтение.',
+  },
+  {
+    name: 'send_to_agent',
+    description: 'Отправить уточнение работающему субагенту (Steer).',
+    tables: ['mimir_chat_subagents'],
+    since: '2026-12-20',
+    note: 'WP8: не WRITE.',
+  },
+  {
+    name: 'list_agents',
+    description: 'Список субагентов текущей беседы (статусы, результаты).',
+    tables: ['mimir_chat_subagents'],
+    since: '2026-12-20',
+    note: 'WP8: только чтение.',
+  },
+  // ─── D-580 (WP10): глубокий интернет-ресёрч ──────────────────────────────
+  {
+    name: 'web_search_multi',
+    description: 'Батч-поиск в интернете (3–8 запросов) → список источников {title,url,snippet,domain}.',
+    tables: [],
+    since: '2026-12-20',
+    note: 'WP10: mimir-web-search.js; только чтение.',
+  },
+  {
+    name: 'web_fetch',
+    description: 'Реально прочитать веб-страницу/PDF по URL (HTML→text, SSRF-guard, robots, кэш).',
+    tables: [],
+    since: '2026-12-20',
+    note: 'WP10: mimir-web-fetch.js; только чтение.',
+  },
+  {
+    name: 'start_research',
+    description: 'Запустить фоновое задание глубокого ресёрча (20–30 мин, десятки источников, отчёт).',
+    tables: ['mimir_research_jobs', 'mimir_web_sources'],
+    since: '2026-12-20',
+    note: 'WP10: mimir-research-job.js; не WRITE-карточка.',
+  },
+  {
+    name: 'research_job_status',
+    description: 'Статус/прогресс/отчёт задания глубокого ресёрча.',
+    tables: ['mimir_research_jobs', 'mimir_web_sources'],
+    since: '2026-12-20',
+    note: 'WP10: только чтение.',
+  },
+  {
+    name: 'cancel_research',
+    description: 'Отменить задание глубокого ресёрча.',
+    tables: ['mimir_research_jobs'],
+    since: '2026-12-20',
+    note: 'WP10: управление своим заданием.',
+  },
   // ─── Общая папка офиса (17.12.2026) ─────────────────────────────────────
   // \\192.168.22.10\WorkFolder, доступна всем рабочим ролям. Таблица
   // shared_drive_index (V569) используется поиском list_shared_drive(query).
@@ -889,10 +1012,25 @@ const TOOLS = [
   },
   {
     name: 'edit_shared_file',
-    description: 'Изменить файл в общей папке: docx/xlsx (office-edit), текст (find/replace), PDF (пересборка).',
+    description: 'Изменить файл в общей папке: docx/xlsx (office-edit: find/replace, cell, cells, range+values), текст, PDF; source=upload_path — xlsx из карточки/чата (копия в рабочей папке).',
     tables: [],
     since: '2026-12-17',
-    note: 'WRITE: shared-drive-ops.editFile, jail shared-drive-fs, копия .bak перед правкой.',
+    note: 'WRITE: shared-drive-ops.editFile, jail shared-drive-fs, копия .bak перед правкой; upload_path — editUploadedXlsx (оригинал не меняется).',
+  },
+  // ─── ФСНБ / ФГИС ЦС (27.12.2026) ─────────────────────────────────────────
+  {
+    name: 'fsnb_lookup',
+    description: 'ФСНБ: поиск норм, норма по шифру, resolve устаревшего шифра, состав ресурсов, список баз.',
+    tables: [],
+    since: '2026-12-27',
+    note: 'read-only python3-прослойка (fsnb_bridge.py, mimir-fsnb.js), базы /opt/fsnb/data; проверка шифров ГЭСН/ФЕР. Выборки во внешних базах, таблиц CRM не читает.',
+  },
+  {
+    name: 'fsnb_index_get',
+    description: 'Индексы и сметные цены ФГИС ЦС (Минстрой России): ценовые зоны, периоды, индексы (base_price × index_value).',
+    tables: [],
+    since: '2026-12-27',
+    note: 'read-only python3-прослойка, indices.sqlite в /opt/fsnb/data; атрибуция ФГИС ЦС обязательна. Таблиц CRM не читает.',
   },
 ];
 

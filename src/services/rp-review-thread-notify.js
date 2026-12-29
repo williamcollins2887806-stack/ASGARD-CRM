@@ -1,6 +1,7 @@
 'use strict';
 
 const { createNotification } = require('./notify');
+const { namePatronymic } = require('../lib/person-name');
 
 function escapeHtml(s) {
   return String(s)
@@ -122,7 +123,7 @@ async function notifyOnThreadMessage(db, {
   if (!recipientIds.size) return;
 
   const usersRes = await db.query(
-    `SELECT id, name, email, role FROM users WHERE id = ANY($1::int[]) AND COALESCE(is_active, true) = true`,
+    `SELECT id, name, patronymic, email, role FROM users WHERE id = ANY($1::int[]) AND COALESCE(is_active, true) = true`,
     [[...recipientIds]]
   );
 
@@ -167,7 +168,7 @@ async function notifyOnThreadMessage(db, {
       const { sendCrmEmail } = require('./crm-mailer');
       const subject = `АСГАРД CRM: вопрос — №${regNo} ${customer}`;
       const textParts = [
-        `Здравствуйте, ${u.name || 'коллега'}!`,
+        `Здравствуйте, ${namePatronymic(u.name, u.patronymic) || 'коллега'}!`,
         '',
         `${senderName || 'Коллега'} (${roleLabel}) написал в чате отчёта:`,
         '',
@@ -185,7 +186,7 @@ async function notifyOnThreadMessage(db, {
       textParts.push(`Открыть отчёт: ${fullLink}`, '', '— АСГАРД CRM (автоуведомление)');
 
       const htmlParts = [
-        `<p>Здравствуйте, ${escapeHtml(u.name || 'коллега')}!</p>`,
+        `<p>Здравствуйте, ${escapeHtml(namePatronymic(u.name, u.patronymic) || 'коллега')}!</p>`,
         `<p><strong>${escapeHtml(senderName || 'Коллега')}</strong> (${roleLabel}) написал в чате отчёта:</p>`,
         '<table style="border-collapse:collapse;margin:8px 0 12px;font-size:14px">',
         `<tr><td style="padding:4px 12px 4px 0;color:#666;vertical-align:top">Тендер</td><td>№${escapeHtml(String(regNo))}</td></tr>`,

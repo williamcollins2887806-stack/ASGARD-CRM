@@ -587,13 +587,18 @@ async function tiffToPng(absPath) {
 
   const attempts = [
     ['convert', [srcForConv + '[0]', '-resize', '2200x2200>', '-quality', '88', out]],
+    // D-589: запасная форма `-define jpeg:quality` — не спотыкается об посторонний
+    // файл `-quality` в рабочем каталоге (инцидент 26.12.2026).
+    ['convert', [srcForConv + '[0]', '-resize', '2200x2200>', '-define', 'jpeg:quality=88', out]],
     ['magick', [srcForConv + '[0]', '-resize', '2200x2200>', '-quality', '88', out]],
     ['tiff2png', ['-o', out, srcForConv]]
   ];
   let lastErr = '';
   for (const [bin, args] of attempts) {
     try {
-      await execFileAsync(bin, args, { timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
+      // D-589: нейтральный cwd, чтобы ImageMagick не читал файлы-артефакты
+      // из корня приложения (/var/www/asgard-crm) вместо своих аргументов.
+      await execFileAsync(bin, args, { timeout: 60000, maxBuffer: 8 * 1024 * 1024, cwd: dir });
     } catch (e) {
       /* ── Код возврата ≠ результат (дефект 18.11.2026) ───────────────────
          ImageMagick на нестандартных тегах скана пишет WARNING в stderr и

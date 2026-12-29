@@ -116,8 +116,35 @@ async function build() {
       .send(Buffer.from('ASGARD CRM print test\n', 'utf8'));
   });
   app.get('/api/files/download/secret.pdf', async (req, reply) => reply.code(401).send({ error: 'Unauthorized' }));
+  await app.register(require('@fastify/multipart'), {
+    limits: { fileSize: 50 * 1024 * 1024 },
+  });
   await app.register(printRoute, { prefix: '/api/print' });
   return app;
+}
+
+function multipartBody(fields, file) {
+  const boundary = '----asgardprinttest';
+  const chunks = [];
+  for (const [k, v] of Object.entries(fields || {})) {
+    chunks.push(Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`,
+      'utf8'
+    ));
+  }
+  if (file) {
+    chunks.push(Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${file.name}"\r\nContent-Type: ${file.type}\r\n\r\n`,
+      'utf8'
+    ));
+    chunks.push(file.buf);
+    chunks.push(Buffer.from('\r\n', 'utf8'));
+  }
+  chunks.push(Buffer.from(`--${boundary}--\r\n`, 'utf8'));
+  return {
+    payload: Buffer.concat(chunks),
+    contentType: `multipart/form-data; boundary=${boundary}`,
+  };
 }
 
 (async () => {
@@ -142,11 +169,14 @@ async function build() {
     });
     ok('не офисная роль → 403', r2.statusCode === 403, `code=${r2.statusCode}`);
 
-    // 3. SSRF и чужие пути + обход ACL двойным слэшем (дефект верификатора 18.12.2026).
+    // 3. SSRF и чужие пути + обход ACL двойным слэшем/точками/multi-encode (дефект верификатора 18.12.2026).
     for (const bad of [
       'http://evil.com/x.pdf', '//evil.com/x.pdf', '/etc/passwd',
       '/uploads/private/a.pdf', '/uploads//private/a.pdf', '/uploads///private/a.pdf',
+      '/uploads/./private/a.pdf', '/uploads/%2e/private/a.pdf', '/uploads/x/%2e%2e/private/a.pdf',
+      '/uploads/x/%252e%252e%252fprivate%252fa.pdf', '/uploads/%252e/private/a.pdf',
       '/uploads/doc-hub/obs-letters/a.pdf', '/uploads/doc-hub//obs-letters/a.pdf',
+      '/uploads/doc-hub/%2e/obs-letters/a.pdf', '/uploads/doc-hub/%252e/obs-letters/a.pdf',
       '/uploads/doc-hub/%2fobs-letters/a.pdf', '/uploads/private%5Cx.pdf',
     ]) {
       const r = await app.inject({
@@ -200,6 +230,66 @@ async function build() {
       headers: { 'x-test-role': 'PM', 'x-test-user': '7' },
     });
     ok('POST /jobs/:id/cancel → 200', r8.statusCode === 200 && r8.json().ok === true, `code=${r8.statusCode} body=${r8.body.slice(0, 120)}`);
+
+    // 9. Чужое имя очереди — отказ (и по URL, и при загрузке).
+    const r9 = await app.inject({
+      method: 'POST', url: '/api/print',
+      headers: { 'x-test-role': 'PM', 'x-test-user': '8' },
+      payload: { url: '/api/files/download/test.txt', printer: 'EvilQueue' },
+    });
+    ok('чужой printer по URL → 400', r9.statusCode === 400, `code=${r9.statusCode} body=${r9.body.slice(0, 120)}`);
+
+    // 10. Загрузка файла с устройства.
+    const jpeg = Buffer.from([0xFF, 0xD8, 0xFF, 0xD9, 0x00, 0x01, 0x02, 0x03]);
+    const origNorm = printSvc.normalizeToPdf;
+    printSvc.normalizeToPdf = async (buf, name, mime, opts) => {
+      if (/\.jpe?g$/i.test(String(name || '')) || String(mime || '').startsWith('image/')) {
+        return { buffer: Buffer.from('%PDF-1.4\njpeg-mock\n'), kind: 'image', pages: 1 };
+      }
+      return origNorm(buf, name, mime, opts);
+    };
+    try {
+      const emptyMp = multipartBody({ printer: 'CanonMF750C' }, null);
+      const rEmpty = await app.inject({
+        method: 'POST', url: '/api/print/upload',
+        headers: { 'x-test-role': 'PM', 'x-test-user': '99', 'content-type': emptyMp.contentType },
+        payload: emptyMp.payload,
+      });
+      ok('upload без файла → 400', rEmpty.statusCode === 400, `code=${rEmpty.statusCode} body=${rEmpty.body.slice(0, 120)}`);
+
+      const pendingMp = multipartBody({ printer: 'CanonMF750C' }, { name: 'photo.jpg', type: 'image/jpeg', buf: jpeg });
+      const rPend = await app.inject({
+        method: 'POST', url: '/api/print/upload',
+        headers: { 'x-test-role': 'PENDING', 'content-type': pendingMp.contentType },
+        payload: pendingMp.payload,
+      });
+      ok('upload PENDING → 403', rPend.statusCode === 403, `code=${rPend.statusCode}`);
+
+      const badPr = multipartBody({ printer: 'NoSuchPrinter' }, { name: 'photo.jpg', type: 'image/jpeg', buf: jpeg });
+      const rBad = await app.inject({
+        method: 'POST', url: '/api/print/upload',
+        headers: { 'x-test-role': 'PM', 'x-test-user': '99', 'content-type': badPr.contentType },
+        payload: badPr.payload,
+      });
+      ok('upload чужой printer → 400', rBad.statusCode === 400, `code=${rBad.statusCode} body=${rBad.body.slice(0, 120)}`);
+
+      const jpegMp = multipartBody(
+        { printer: 'CanonMF750C', title: 'Фото с телефона' },
+        { name: 'photo.jpg', type: 'image/jpeg', buf: jpeg }
+      );
+      const rJpeg = await app.inject({
+        method: 'POST', url: '/api/print/upload',
+        headers: { 'x-test-role': 'PM', 'x-test-user': '99', 'content-type': jpegMp.contentType },
+        payload: jpegMp.payload,
+      });
+      const bJpeg = rJpeg.json();
+      ok('upload JPEG → 200', rJpeg.statusCode === 200 && bJpeg.ok === true, `code=${rJpeg.statusCode} body=${rJpeg.body.slice(0, 200)}`);
+      ok('upload пишет очередь CanonMF750C', bJpeg.job && bJpeg.job.printer === 'CanonMF750C', JSON.stringify(bJpeg.job || {}));
+      const stored = jobs.find((j) => j.id === (bJpeg.job && bJpeg.job.id));
+      ok('upload source_url = local:photo.jpg', stored && stored.source_url === 'local:photo.jpg', stored && stored.source_url);
+    } finally {
+      printSvc.normalizeToPdf = origNorm;
+    }
   } finally {
     await app.close();
   }

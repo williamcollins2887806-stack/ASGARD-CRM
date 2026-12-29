@@ -185,6 +185,7 @@ console.log('[ASGARD] Global period functions loaded');
 
   const MOTTOS={
     "/home":"Сталь и порядок. Пусть каждый день приносит добычу.",
+    "/feed":"Всё в одном месте: ввёл слово — видно, чья заявка и на кого перевести.",
     "/tenders":"Видим цель. Берём след. Ведём до победы.",
     "/pm-calcs":"Сроки видны. Силы рассчитаны. Риск под контролем.",
     "/approvals":"Слово Ярла — закон. Счёт должен быть чист.",
@@ -273,6 +274,9 @@ console.log('[ASGARD] Global period functions loaded');
   const NAV=[
     // ── ГЛАВНАЯ ──
     {r:"/home",l:"Зал Ярла",d:"Порталы и сводка",roles:ALL_ROLES,i:"home",p:"home",g:"home"},
+    // D-586: «Все заявки и тендеры» — общая лента для всех ролей (диспетчер,
+    // офис, РП, ТО, склад). Видна всем без исключений, живёт первой после Зала.
+    {r:"/feed",l:"Все заявки и тендеры",d:"Поиск по заявкам, тендерам и задачам",roles:ALL_ROLES,i:"requests",p:"feed",g:"home"},
     {r:"/dashboard",l:"Дашборд руководителя",d:"Тендеры · заявки · работы · команда",roles:["ADMIN",...DIRECTOR_ROLES],i:"dashboard",p:"dashboard",g:"home"},
     {r:"/my-dashboard",l:"Мой дашборд",d:"Настраиваемые виджеты",roles:["ADMIN","PM","TO","HR","OFFICE_MANAGER","BUH",...DIRECTOR_ROLES,...HEAD_ROLES],i:"dashboard",p:"my_dashboard",g:"home"},
     {r:"/big-screen",l:"Большой Экран",d:"Авто-ротация KPI для монитора",roles:["ADMIN",...DIRECTOR_ROLES,...HEAD_ROLES],i:"dashboard",p:"big_screen",g:"home"},
@@ -358,6 +362,7 @@ console.log('[ASGARD] Global period functions loaded');
     // Общая папка офиса: \\192.168.22.10\WorkFolder через FUSE-мост asgard-share.
     // Доступ всем авторизованным (решение владельца), запись — ADMIN/OFFICE_MANAGER.
     {r:"/shared-drive",l:"Общая папка",d:"Файлы офиса: тендеры, проекты, документы",roles:ALL_ROLES,i:"backup",p:"shared_drive",g:"resources"},
+    {r:"/print",l:"Печать",d:"Файл с компьютера на офисный принтер",roles:ALL_ROLES,i:"backup",p:"shared_drive",g:"resources"},
 
     // ── ПЕРСОНАЛ ──
     {r:"/personnel",l:"Дружина",d:"Сотрудники",roles:["ADMIN","HR","HR_MANAGER","PM","HEAD_PM","TO","HEAD_TO","OFFICE_MANAGER",...DIRECTOR_ROLES],i:"workers",p:"personnel",g:"personnel"},
@@ -1243,6 +1248,12 @@ try{
     // Сигнал для подсказок Мимира: лейаут готов
     window.dispatchEvent(new CustomEvent('asgard:layout-ready'));
   }
+
+  // D-595: экспорт layout для страниц, которые перерисовывают себя сами
+  // (office_academy, contracts, bonus_approval и др. читают window.layout).
+  // Раньше присваивание было внутри placeholder(), которую никто не вызывал →
+  // глобал не появлялся и refresh падал с «layout is not a function».
+  window.layout = layout;
 
   async function pageWelcome(){
     if (shouldUseMobileV2Entry()) {
@@ -2329,9 +2340,6 @@ var _setupPinKeypad = null;
       <div class="help">Ближайшее: реестр, карточки, переходы статусов, документы (ссылки), Гантт и аналитика.</div>
     </div>`;
     await layout(body, {title});
-  // Export layout as a global for page modules
-  window.layout = layout;
-
   }
 
   async function boot({startRouter=true}={}){
@@ -2366,6 +2374,8 @@ var _setupPinKeypad = null;
     AsgardRouter.add("/login", pageLogin, {auth:false});
     AsgardRouter.add("/register", pageRegister, {auth:false});
     AsgardRouter.add("/home", pageHome, {auth:true, roles:ALL_ROLES});
+    // D-586: общая лента «Все заявки и тендеры» — всем ролям, без ограничений.
+    AsgardRouter.add("/feed", ({query})=>AsgardUnifiedFeedPage.render({layout, title:"Все заявки и тендеры", query}), {auth:true, roles:ALL_ROLES});
     AsgardRouter.add("/dashboard", ()=>AsgardDirectorAnalyticsPage.render({layout, title:"Дашборд руководителя"}), {auth:true, roles:["ADMIN",...DIRECTOR_ROLES]});
     AsgardRouter.add("/director-analytics", ()=>{ location.hash = "#/dashboard"; }, {auth:true, roles:["ADMIN",...DIRECTOR_ROLES]});
     AsgardRouter.add("/pm-prizes", ()=>AsgardPmPrizesPage.render({layout, title:"Призы рабочих"}), {auth:true, roles:["ADMIN","PM","HEAD_PM",...DIRECTOR_ROLES]});
@@ -2427,6 +2437,7 @@ var _setupPinKeypad = null;
     AsgardRouter.add("/proxies", ()=>AsgardProxiesPage.render({layout, title:"Доверенности"}), {auth:true, roles:["ADMIN","OFFICE_MANAGER",...DIRECTOR_ROLES]});
     // Общая папка офиса — проводник (FUSE-мост asgard-share → /api/shared-drive).
     AsgardRouter.add("/shared-drive", ({query})=>AsgardSharedDrivePage.render({layout, title:"Общая папка", query}), {auth:true, roles:ALL_ROLES});
+    AsgardRouter.add("/print", ()=>AsgardPrintPage.render({layout, title:"Печать"}), {auth:true, roles:ALL_ROLES});
     AsgardRouter.add("/travel", ()=>AsgardTravelPage.render({layout, title:"Логистика дружины"}), {auth:true, roles:["ADMIN","OFFICE_MANAGER","HR","HR_MANAGER","PM",...DIRECTOR_ROLES]});
     AsgardRouter.add("/user-requests", ()=>AsgardUserRequestsPage.render({layout, title:"Заявки на регистрацию"}), {auth:true, roles:["ADMIN"]});
     AsgardRouter.add("/analytics", ()=>{ location.hash = "#/kpi-works"; }, {auth:true, roles:["ADMIN",...DIRECTOR_ROLES]});

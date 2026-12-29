@@ -137,7 +137,7 @@ async function precheck({quiet = false, db: existingDb = null} = {}) {
   if (!daemonDry) issues.push('демон: VOICE_REALTIME_DRY_RUN != 1 в окружении процесса');
   if (daemon && daemon.env.VOICE_REALTIME_PHONE !== PHONE) issues.push(`демон: VOICE_REALTIME_PHONE=${daemon.env.VOICE_REALTIME_PHONE || 'не задан'} (нужен ${PHONE})`);
   if (daemon && (daemon.env.VOICE_REALTIME_DIRECTION || 'outbound') !== 'outbound') issues.push('демон: направление не outbound');
-  if (daemon && daemon.env.VOICE_REALTIME_SCENARIO && daemon.env.VOICE_REALTIME_SCENARIO !== 'ov-invoices') issues.push('демон: сценарий не ov-invoices');
+  if (daemon && daemon.env.VOICE_REALTIME_SCENARIO && !['ov-invoices', 'friend-call'].includes(daemon.env.VOICE_REALTIME_SCENARIO)) issues.push('демон: сценарий не ov-invoices/friend-call');
 
   // CRM: окружение процесса ГЛАВНЕЕ .env (dotenv не перезаписывает уже заданные
   // переменные). Если VOICE_REALTIME_DRY_RUN задан в /proc/environ — требуем '1'

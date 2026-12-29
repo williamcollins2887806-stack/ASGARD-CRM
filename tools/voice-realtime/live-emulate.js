@@ -22,6 +22,10 @@ async function run(id, sc, dir) {
   }};
   const onFrame=(buf,meta)=>frames.push({at:Date.now(),playback_id:meta?.playback_id,item:meta?.item_id,local:meta?.local===true,rms:Math.round(frameRms(buf))});
   const {client,session,playback,feed} = createDialog({sock,scenario,ctx,logger,callId,fixture:sc.profile,onFrame});
+  // Стенд сценариев 29 подаёт АБСТРАКТНЫЕ реплики без «алло». Пилот ждёт «алло»
+  // (pickupWaitMs=1500 → «Меня слышно?» → повтор → сброс), поэтому в этом стенде
+  // отключаем ожидание поднятия: pickup-ветка покрыта hybrid/live-dialog тестами.
+  session.policy.pickupWaitMs = 0;
   session.on('user_text',s=>users.push(s));
   session.on('played',p=>played.push(p));
   session.on('tool_exchange',e=>calls.push({...e,turn:users.length}));
@@ -61,14 +65,16 @@ async function run(id, sc, dir) {
         if (!playback.speaking || f.rms<=120 || interrupt.injected-f.at>20 || !f.playback_id || (!f.local && !f.item)) issues.push('not audible');
       }
       const pcm=Buffer.concat([audio[i],Buffer.alloc(16000*1.4)]);
-      const start=Date.now();
+      let start=Date.now();
       const pauseAt=sc.pauseMs && i===sc.turns.length-1 ? Math.round(audio[i].length*0.45) : -1;
       for(let off=0;off<pcm.length;off+=320) {
         if (session.ended) break;
         stage='feed'+i;
         if (!feed(pcm.subarray(off,off+320))) throw Error('feed');
-        // «Пауза внутри фразы»: 900 мс тишины посреди реплики.
-        if (pauseAt>0 && off>=pauseAt && off<pauseAt+320) await sleep(sc.pauseMs);
+        // «Пауза внутри фразы»: 900 мс тишины посреди реплики. После паузы сдвигаем
+        // расписание на её длину, иначе остаток фразы досылается залпом (реальный
+        // звук в линии идёт ровно 1 кадр / 20 мс, а не пачкой).
+        if (pauseAt>0 && off>=pauseAt && off<pauseAt+320) { await sleep(sc.pauseMs); start += sc.pauseMs; }
         await sleep(Math.max(0,start+off/16+20-Date.now()));
       }
       // «Пауза внутри фразы»: во время ответа агента вход должен оставаться тишиной,

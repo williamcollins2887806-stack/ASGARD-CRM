@@ -13,7 +13,9 @@
  * внутри одного «универсального» обработчика: так их нельзя обойти, забыв флаг.
  */
 
+const crypto = require('crypto');
 const brigade = require('../services/attendance/brigade');
+const { isValidGeofencePoint } = require('../services/attendance/core');
 
 async function routes(fastify) {
   const db = fastify.db;
@@ -276,11 +278,38 @@ async function routes(fastify) {
 
   fastify.get('/geo/:workId', auth, async (req, reply) => {
     const workId = Number(req.params.workId);
-    const works = await allowedWorks(req.user);
-    assertWorkAllowed(works, workId);
+    // Планшет читает ту же геозону, что сохранил админ или РП,
+    // но только своим действующим токеном.
+    const tablet = String(req.headers['x-attendance-client'] || '') === 'tablet'
+      || !!req.headers['x-device-token'];
+    if (tablet) {
+      const raw = String(req.headers['x-device-token'] || '').trim();
+      if (!raw) return reply.code(401).send({ error: 'Планшет не привязан: нет токена устройства' });
+      if (!/^\d{6}$/.test(raw)) return reply.code(401).send({ error: 'Токен планшета недействителен' });
+      const hash = crypto.createHash('sha256').update(raw).digest('hex');
+      const { rows: dev } = await db.query(
+        `SELECT id, work_id, revoked_at FROM attendance_devices WHERE token_hash = $1`,
+        [hash]
+      );
+      if (!dev.length) return reply.code(401).send({ error: 'Токен планшета недействителен' });
+      if (dev[0].revoked_at) return reply.code(403).send({ error: 'Планшет отозван' });
+      if (Number(dev[0].work_id) !== workId) {
+        return reply.code(403).send({ error: 'Планшет привязан к другому объекту' });
+      }
+      await db.query(
+        `UPDATE attendance_devices SET last_sync_at = NOW() WHERE id = $1`,
+        [dev[0].id]
+      );
+    }
+    // Мастер планшета может не быть РП этого объекта. Действующий токен
+    // устройства уже привязал планшет к workId — геозону читать можно.
+    if (!tablet) {
+      const works = await allowedWorks(req.user);
+      assertWorkAllowed(works, workId);
+    }
 
     const { rows } = await db.query(
-      `SELECT g.work_id, g.lat, g.lng, g.radius_m, g.address, g.updated_at,
+      `SELECT w.id AS work_id, g.lat, g.lng, g.radius_m, g.address, g.updated_at,
               w.work_title, s.address AS site_address, s.lat AS site_lat, s.lng AS site_lng
          FROM works w
          LEFT JOIN attendance_geofences g ON g.work_id = w.id
@@ -291,10 +320,13 @@ async function routes(fastify) {
     if (!rows.length) return reply.code(404).send({ error: 'Работа не найдена' });
 
     const r = rows[0];
+    // Нулевую точку (0, 0) из старой записи не отдаём как геозону: это океан,
+    // карта покажет пустую гладь. Пусть фронт возьмёт suggested из sites.
+    const geofenceValid = r.lat !== null && isValidGeofencePoint(Number(r.lat), Number(r.lng));
     return {
       work_id: r.work_id,
       work_title: r.work_title,
-      geofence: r.lat !== null ? { lat: Number(r.lat), lng: Number(r.lng), radius_m: r.radius_m, address: r.address, updated_at: r.updated_at } : null,
+      geofence: geofenceValid ? { lat: Number(r.lat), lng: Number(r.lng), radius_m: r.radius_m, address: r.address, updated_at: r.updated_at } : null,
       // Если зоны нет — показываем координаты объекта из sites как подсказку:
       // РП не должен искать точку вручную, если она уже есть в CRM.
       suggested: r.site_lat !== null ? { lat: Number(r.site_lat), lng: Number(r.site_lng), address: r.site_address } : null,
@@ -309,13 +341,18 @@ async function routes(fastify) {
     const b = req.body || {};
     const lat = Number(b.lat);
     const lng = Number(b.lng);
-    const radius = Number(b.radius_m || 100);
+    const radius = Number(b.radius_m || 500);
 
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
       return reply.code(400).send({ error: 'lat и lng обязательны' });
     }
-    if (!(radius > 0 && radius <= 100)) {
-      return reply.code(422).send({ error: 'Радиус должен быть от 1 до 100 метров' });
+    if (!isValidGeofencePoint(lat, lng)) {
+      return reply.code(422).send({
+        error: 'Координаты центра геозоны некорректны (0, 0 — это не объект). Кликните по карте.',
+      });
+    }
+    if (!(radius > 0 && radius <= 1000)) {
+      return reply.code(422).send({ error: 'Радиус должен быть от 1 до 1000 метров' });
     }
 
     const { rows } = await db.query(

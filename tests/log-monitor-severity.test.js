@@ -162,7 +162,7 @@ for (const [line, label] of ignores) {
     ['Dec 19 10:00:00 host node[1]: {"level":40,"time":1,"msg":"[field-checkin] Academy check failed (non-fatal):"}', 'normal', 'warn non-fatal field-checkin — не срочный'],
     ['Dec 19 10:00:00 host node[1]: {"level":40,"time":1,"msg":"[MimirLive] отказ шлюза"}', 'medium', 'MimirLive отказ шлюза — medium'],
     ['Dec 19 10:00:00 host node[1]: {"level":50,"time":1,"msg":"[MimirLive] сбой сокета шлюза"}', 'medium', 'MimirLive сбой сокета — medium'],
-    ['Dec 19 10:00:00 host node[1]: [IMAP] Connection failed for account #112. Check IMAP_HOST and network access.', 'medium', 'IMAP Connection failed — medium (не шум)'],
+    ['Dec 19 10:00:00 host node[1]: [IMAP] Connection failed for account #112. Check IMAP_HOST and network access.', 'ignore', 'IMAP Connection failed — сетевой шум (D-588)'],
     ['Dec 19 10:00:00 host node[1]: [Data API] GET [users]: boom', 'medium', 'Data API console.error — medium'],
     // 3-й раунд верификатора
     ['Dec 19 10:00:00 host node[1]: {"level":30,"time":1,"res":{"statusCode":500},"req":{"method":"GET","url":"/api/files/download/uuid.png"},"msg":"request completed"}', 'urgent', '5xx /api/files/*.png — API, срочный'],

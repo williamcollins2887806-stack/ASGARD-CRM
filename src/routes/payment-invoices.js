@@ -3135,21 +3135,30 @@ async function routes(fastify) {
       && Number(pay.created_by) === Number(req.user.id)
       && ['draft', 'awaiting_dir', 'pending_payment'].includes(String(pay.status || ''));
     /* D-576 (16.12.2026, заказчик): «Согласовать до» и «Срочный счёт» —
-       инициатор может поставить/снять их и после отправки, пока директор
-       ещё не решил (статус `awaiting_dir`). Это нейтральные поля: денег не
-       касаются, сумму/НДС не меняют. */
+       инициатор может поставить/снять их и после отправки. Это нейтральные
+       поля: денег не касаются, сумму/НДС не меняют.
+       D-589 (26.12.2026): раньше разрешалось только в `awaiting_dir` — и
+       карточка реестра, которая ВСЕГДА шлёт PATCH этих двух полей при
+       сохранении, получала 409 для счетов уже согласованных (pending_payment)
+       или возвращённых (rework/rejected). Правило: менять можно там, где
+       согласование ещё впереди или счёт возвращён на доработку; счета с уже
+       пошедшими деньгами (hasPaymentFacts) и счета на паузе — закрыты (это
+       проверяется ниже/выше отдельными гейтами). */
     const INTENT_KEYS = ['approval_deadline', 'is_urgent'];
     const intentOnly = bodyKeys.length > 0 && bodyKeys.every((k) => INTENT_KEYS.includes(k));
     const canFixIntent = intentOnly
       && Number(pay.created_by) === Number(req.user.id)
-      && pay.status === 'awaiting_dir';
+      && ['draft', 'awaiting_dir', 'pending_payment', 'rejected', 'rework'].includes(String(pay.status || ''))
+      && !hasPaymentFacts(pay)
+      && !isInvoicePaused(pay)
+      && !(await hasInvoiceMoney(db, pay));
     /* D-560l (седьмой L3-аудит 13.12.2026): черновик с уже выданными деньгами.
        `submit` такие счета не подаёт и оставляет в `draft`, а PATCH для черновика
        разрешал ПОЛНУЮ правку — включая `amount`. На клоне: черновик с
        `payment_status='cash_issued'` → PATCH amount → касса списана по старой
        сумме, счёт показывает новую. Деньги двигались — денежные поля закрыты;
        остаются только нейтральные «доставка» и комментарий инициатора. */
-    if (hasPaymentFacts(pay) && !deliveryOnly && !noteOnly && !intentOnly) {
+    if (hasPaymentFacts(pay) && !deliveryOnly && !noteOnly) {
       return reply.code(409).send({
         error: 'По счёту уже двигались деньги — правка недоступна',
         hint: 'Сумма, позиции и реквизиты оплаченного счёта не меняются. '

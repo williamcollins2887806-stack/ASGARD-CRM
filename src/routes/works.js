@@ -4,6 +4,7 @@
 
 const { notClosedSql, closedSql } = require('../helpers/work-status');
 const { logError } = require('../lib/log-error');
+const receiptPlansSvc = require('../services/receipt-plans');
 
 // SECURITY: Allowlist of columns for works
 // 23.06.2026 KNOWN ISSUES (🟡 S8/S9):
@@ -168,7 +169,8 @@ async function routes(fastify, options) {
              lc.postpay_day_type AS linked_contract_postpay_day_type,
              lc.is_framework AS linked_contract_is_framework,
              lc.customer_name AS linked_contract_customer_name,
-             lc.amount AS linked_contract_amount
+             lc.amount AS linked_contract_amount,
+             lc.vat_pct AS linked_contract_vat_pct
       FROM works w
       LEFT JOIN works pw ON pw.id = w.parent_work_id
       LEFT JOIN contracts lc ON lc.id = w.contract_id
@@ -205,7 +207,8 @@ async function routes(fastify, options) {
   async function loadWorkForReceiptPlans(workId, user, reply) {
     const { rows } = await db.query(
       `SELECT id, pm_id, work_title, work_number, work_status, customer_name,
-              contract_value, end_plan, end_fact, delay_workdays, deleted_at
+              contract_value, vat_pct, advance_received, balance_received,
+              end_plan, end_fact, delay_workdays, deleted_at
          FROM works WHERE id = $1`,
       [workId]
     );
@@ -229,29 +232,175 @@ async function routes(fastify, options) {
     if (!work) return;
     const { rows } = await db.query(
       `SELECT id, work_id, seq, title, amount, due_date, anchor_note,
-              linked_act_id, is_active, created_by, updated_by, created_at, updated_at
+              linked_act_id, is_active, created_by, updated_by, created_at, updated_at,
+              paid_amount, paid_date, vat_pct
          FROM work_receipt_plans
         WHERE work_id = $1 AND is_active = TRUE
         ORDER BY seq ASC, id ASC`,
       [workId]
     );
-    const plans = rows.map((r) => ({
-      ...r,
-      amount: r.amount != null ? Number(r.amount) : 0,
-      due_date: r.due_date ? String(r.due_date).slice(0, 10) : null
-    }));
-    const plansSum = plans.reduce((s, p) => s + (Number(p.amount) || 0), 0);
-    const contractValue = work.contract_value != null ? Number(work.contract_value) : null;
+    const todayIso = receiptPlansSvc.todayLocalIso();
+    const plans = rows.map((r) => receiptPlansSvc.mapPlan(r, work.vat_pct, todayIso));
+    const add = await receiptPlansSvc.loadAddendaValue(db, workId);
+    const summary = receiptPlansSvc.buildReceiptSummary(work, plans, add.addenda_value);
     return {
       work_id: workId,
       work_title: work.work_title,
       work_number: work.work_number,
       work_status: work.work_status,
       customer_name: work.customer_name,
-      contract_value: contractValue,
-      plans_sum: plansSum,
-      over_contract: contractValue != null && plansSum > contractValue + 0.009,
+      vat_pct: work.vat_pct != null ? Number(work.vat_pct) : null,
+      addenda_count: add.addenda_count,
+      ...summary,
       plans
+    };
+  });
+
+  /**
+   * PATCH /:id/receipt-plans/:planId/pay — отметить оплату этапа.
+   * Body: { amount?, paid_date?, comment? } — amount по умолчанию = остаток этапа.
+   * works.balance_received пересчитывается как Σ paid_amount активных этапов.
+   */
+  fastify.patch('/:id/receipt-plans/:planId/pay', {
+    preHandler: [fastify.requireRoles(RECEIPT_PLAN_WRITE)]
+  }, async (request, reply) => {
+    const workId = Number(request.params.id);
+    const planId = Number(request.params.planId);
+    if (!workId || !planId) return reply.code(400).send({ error: 'bad ids' });
+    const work = await loadWorkForReceiptPlans(workId, request.user, reply);
+    if (!work) return;
+    const body = request.body || {};
+    const { rows: planRows } = await db.query(
+      `SELECT id, work_id, amount, due_date, paid_amount, paid_date, vat_pct
+         FROM work_receipt_plans
+        WHERE id = $1 AND work_id = $2 AND is_active = TRUE`,
+      [planId, workId]
+    );
+    const plan = planRows[0];
+    if (!plan) return reply.code(404).send({ error: 'Этап плана не найден' });
+    const planAmount = Number(plan.amount) || 0;
+    const already = Number(plan.paid_amount) || 0;
+    const left = Math.max(0, planAmount - already);
+    const hasAmount = body.amount != null && body.amount !== '';
+    const amount = hasAmount ? Number(body.amount) : left;
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return reply.code(400).send({ error: 'Сумма оплаты должна быть > 0' });
+    }
+    if (left <= 0.009) {
+      return reply.code(400).send({ error: 'Этап уже оплачен полностью' });
+    }
+    if (amount > left + 0.009) {
+      return reply.code(400).send({ error: `Сумма больше остатка этапа (${left.toFixed(2)})` });
+    }
+    let paidDate = body.paid_date ? String(body.paid_date).slice(0, 10) : null;
+    if (paidDate && !/^\d{4}-\d{2}-\d{2}$/.test(paidDate)) {
+      return reply.code(400).send({ error: 'Некорректная дата оплаты' });
+    }
+    if (!paidDate) paidDate = receiptPlansSvc.todayLocalIso();
+    const newPaid = Math.min(planAmount, already + amount);
+    await db.query(
+      `UPDATE work_receipt_plans
+          SET paid_amount = $2,
+              paid_date = $3::date,
+              updated_by = $4,
+              updated_at = NOW()
+        WHERE id = $1`,
+      [plan.id, newPaid, paidDate, request.user.id]
+    );
+    // Агрегат по работе: balance_received = Σ факт. оплат по этапам.
+    const { rows: sumRows } = await db.query(
+      `SELECT COALESCE(SUM(COALESCE(paid_amount, 0)), 0) AS paid
+         FROM work_receipt_plans
+        WHERE work_id = $1 AND is_active = TRUE`,
+      [workId]
+    );
+    const balanceTotal = Number(sumRows[0]?.paid) || 0;
+    const lastPaid = await db.query(
+      `SELECT MAX(paid_date) AS d FROM work_receipt_plans
+        WHERE work_id = $1 AND is_active = TRUE AND COALESCE(paid_amount, 0) > 0`,
+      [workId]
+    );
+    const paymentDateFact = lastPaid.rows[0]?.d ? String(lastPaid.rows[0].d).slice(0, 10) : null;
+    await db.query(
+      `UPDATE works
+          SET balance_received = $2,
+              payment_date_fact = COALESCE($3::date, payment_date_fact),
+              updated_at = NOW()
+        WHERE id = $1`,
+      [workId, balanceTotal, paymentDateFact]
+    );
+    const contractValue = work.contract_value != null ? Number(work.contract_value) : null;
+    const receivedTotal = (Number(work.advance_received) || 0) + balanceTotal;
+    const { rows: planRows2 } = await db.query(
+      `SELECT id, work_id, seq, title, amount, due_date, anchor_note, linked_act_id,
+              is_active, created_by, updated_by, created_at, updated_at,
+              paid_amount, paid_date, vat_pct
+         FROM work_receipt_plans WHERE work_id = $1 AND is_active = TRUE ORDER BY seq ASC, id ASC`,
+      [workId]
+    );
+    const plansOut = planRows2.map((r) => receiptPlansSvc.mapPlan(r, work.vat_pct, receiptPlansSvc.todayLocalIso()));
+    const add = await receiptPlansSvc.loadAddendaValue(db, workId);
+    const summary = receiptPlansSvc.buildReceiptSummary(work, plansOut, add.addenda_value);
+    const updatedPlan = plansOut.find((p) => Number(p.id) === Number(plan.id)) || null;
+    return {
+      success: true,
+      work_id: workId,
+      plan_id: plan.id,
+      paid_amount: newPaid,
+      paid_date: paidDate,
+      plan_left: updatedPlan ? updatedPlan.left_amount : Math.max(0, planAmount - newPaid),
+      plan: updatedPlan,
+      balance_received: balanceTotal,
+      received_total: receivedTotal,
+      contract_left: contractValue != null ? Math.max(0, contractValue - receivedTotal) : null,
+      ...summary
+    };
+  });
+
+  fastify.get('/:id/addenda', {
+    preHandler: [fastify.requireRoles(RECEIPT_PLAN_READ)]
+  }, async (request, reply) => {
+    const workId = Number(request.params.id);
+    const work = await loadWorkForReceiptPlans(workId, request.user, reply);
+    if (!work) return;
+    const { rows } = await db.query(
+      `SELECT id, work_number, work_title, work_status, contract_value, vat_pct,
+              addendum_number, addendum_signed_date, addendum_reason,
+              start_plan, end_plan, created_at
+         FROM works
+        WHERE parent_work_id = $1 AND COALESCE(work_kind, 'addendum') = 'addendum'
+          AND deleted_at IS NULL
+        ORDER BY addendum_number ASC, id ASC`,
+      [workId]
+    );
+    const vatOf = (amount, pct) => {
+      const a = Number(amount) || 0;
+      const p = Number(pct) || 0;
+      return p > 0 ? Math.round(a * p / (100 + p) * 100) / 100 : 0;
+    };
+    const items = rows.map((r) => ({
+      id: r.id,
+      work_number: r.work_number,
+      work_title: r.work_title,
+      work_status: r.work_status,
+      addendum_number: r.addendum_number,
+      addendum_signed_date: r.addendum_signed_date ? String(r.addendum_signed_date).slice(0, 10) : null,
+      addendum_reason: r.addendum_reason || null,
+      contract_value: r.contract_value != null ? Number(r.contract_value) : 0,
+      vat_pct: r.vat_pct != null ? Number(r.vat_pct) : null,
+      vat_amount: vatOf(r.contract_value, r.vat_pct),
+      start_plan: r.start_plan ? String(r.start_plan).slice(0, 10) : null,
+      end_plan: r.end_plan ? String(r.end_plan).slice(0, 10) : null
+    }));
+    const mainValue = work.contract_value != null ? Number(work.contract_value) : 0;
+    const addendaValue = items.reduce((s, a) => s + a.contract_value, 0);
+    const totalValue = mainValue + addendaValue;
+    return {
+      work_id: workId,
+      main_value: mainValue,
+      addenda_value: addendaValue,
+      total_value: totalValue,
+      items
     };
   });
 
@@ -286,19 +435,39 @@ async function routes(fastify, options) {
       if (linked != null && !Number.isFinite(linked)) {
         return reply.code(400).send({ error: `Некорректный linked_act_id в этапе #${i + 1}` });
       }
+      // V588: ставка НДС этапа. null/'' = как у работы; 0 = без НДС; 20/22 = своя.
+      let vatPct = null;
+      if (p.vat_pct != null && p.vat_pct !== '') {
+        const n = Number(p.vat_pct);
+        if (!Number.isFinite(n) || n < 0 || n > 99) {
+          return reply.code(400).send({ error: `Некорректный НДС в этапе #${i + 1}` });
+        }
+        vatPct = Math.round(n);
+      }
       normalized.push({
+        id: p.id != null && Number.isFinite(Number(p.id)) ? Number(p.id) : null,
         seq: Number.isFinite(Number(p.seq)) ? Math.trunc(Number(p.seq)) : (i + 1),
         title: String(p.title || `Этап ${i + 1}`).trim().slice(0, 200) || `Этап ${i + 1}`,
         amount,
         due_date: due,
         anchor_note: p.anchor_note != null ? String(p.anchor_note).trim().slice(0, 500) : null,
-        linked_act_id: linked
+        linked_act_id: linked,
+        vat_pct: vatPct
       });
     }
 
     const client = await db.connect();
     try {
       await client.query('BEGIN');
+      // V587: сохраняем факт оплаты этапов при пересохранении плана.
+      const { rows: oldRows } = await client.query(
+        `SELECT id, seq, title, amount, due_date, paid_amount, paid_date, vat_pct
+           FROM work_receipt_plans
+          WHERE work_id = $1 AND is_active = TRUE`,
+        [workId]
+      );
+      const oldById = new Map(oldRows.map((r) => [Number(r.id), r]));
+      const oldBySeq = new Map(oldRows.map((r) => [Number(r.seq), r]));
       await client.query(
         `UPDATE work_receipt_plans
             SET is_active = FALSE, updated_by = $2, updated_at = NOW()
@@ -307,32 +476,48 @@ async function routes(fastify, options) {
       );
       const saved = [];
       for (const p of normalized) {
+        const prev = (p.id != null && oldById.get(p.id)) || oldBySeq.get(p.seq) || null;
+        const keptPaid = prev ? Math.min(Number(prev.paid_amount) || 0, p.amount) : 0;
+        const keptDate = prev && keptPaid > 0 ? prev.paid_date : null;
         const { rows } = await client.query(
           `INSERT INTO work_receipt_plans
              (work_id, seq, title, amount, due_date, anchor_note, linked_act_id,
-              is_active, created_by, updated_by)
-           VALUES ($1,$2,$3,$4,$5::date,$6,$7, TRUE, $8, $8)
+              paid_amount, paid_date, vat_pct, is_active, created_by, updated_by)
+           VALUES ($1,$2,$3,$4,$5::date,$6,$7,$8,$9::date,$10, TRUE, $11, $11)
            RETURNING id, work_id, seq, title, amount, due_date, anchor_note,
-                     linked_act_id, is_active, created_by, updated_by, created_at, updated_at`,
+                     linked_act_id, paid_amount, paid_date, vat_pct, is_active,
+                     created_by, updated_by, created_at, updated_at`,
           [workId, p.seq, p.title, p.amount, p.due_date, p.anchor_note, p.linked_act_id,
-            request.user.id]
+            keptPaid, keptDate, p.vat_pct, request.user.id]
         );
         const r = rows[0];
-        saved.push({
-          ...r,
-          amount: r.amount != null ? Number(r.amount) : 0,
-          due_date: r.due_date ? String(r.due_date).slice(0, 10) : null
-        });
+        saved.push(r);
       }
+      // Синхронизировать агрегат «получено» по этапам в works.balance_received.
+      const savedPlans = saved.map((r) => receiptPlansSvc.mapPlan(r, work.vat_pct, receiptPlansSvc.todayLocalIso()));
+      const plansPaid = savedPlans.reduce((s, p) => s + (Number(p.paid_amount) || 0), 0);
+      const lastPaidDate = savedPlans
+        .filter((p) => p.paid_date && (Number(p.paid_amount) || 0) > 0)
+        .map((p) => p.paid_date)
+        .sort()
+        .pop() || null;
+      await client.query(
+        `UPDATE works
+            SET balance_received = $2,
+                payment_date_fact = COALESCE($3::date, payment_date_fact),
+                updated_at = NOW()
+          WHERE id = $1`,
+        [workId, plansPaid, lastPaidDate]
+      );
       await client.query('COMMIT');
-      const plansSum = saved.reduce((s, p) => s + (Number(p.amount) || 0), 0);
-      const contractValue = work.contract_value != null ? Number(work.contract_value) : null;
+      const add = await receiptPlansSvc.loadAddendaValue(db, workId);
+      const summary = receiptPlansSvc.buildReceiptSummary(work, savedPlans, add.addenda_value);
       return {
         work_id: workId,
-        contract_value: contractValue,
-        plans_sum: plansSum,
-        over_contract: contractValue != null && plansSum > contractValue + 0.009,
-        plans: saved
+        vat_pct: work.vat_pct != null ? Number(work.vat_pct) : null,
+        addenda_count: add.addenda_count,
+        ...summary,
+        plans: savedPlans
       };
     } catch (e) {
       await client.query('ROLLBACK');
@@ -1008,7 +1193,9 @@ async function routes(fastify, options) {
                 start_plan, end_plan, start_fact, end_fact,
                 started_at, completed_at, start_in_work_date,
                 customer_name, customer_inn, pm_id, city, object_name,
-                work_status, tender_id, work_number
+                work_status, tender_id, work_number,
+                advance_pct, advance_received, advance_date_fact,
+                balance_received, payment_date_fact, act_signed_date_fact
          FROM works WHERE id = $1 AND deleted_at IS NULL`,
         [workId]
       );
@@ -1106,7 +1293,9 @@ async function routes(fastify, options) {
         }
       } catch (_) {}
 
-      const vatPct = parseFloat(work.vat_pct) || defaultVatPct;
+      // V588: у работы может быть явный 0 % (без НДС) — не подменять дефолтом.
+      const vatPct = work.vat_pct != null && work.vat_pct !== ''
+        ? parseFloat(work.vat_pct) : defaultVatPct;
       const contractValue = parseFloat(work.contract_value) || 0;
 
       // === Revenue ===
@@ -1175,6 +1364,23 @@ async function routes(fastify, options) {
         totalExpensesNet += resolved.net;
 
         if (resolved.inconsistent) {
+          // D-597: ставка НДС есть, а НДС не выделен (vat_amount=0 при vat_basis='net').
+          // Это не «округление», а потерянный вычет: у счёта в реестре НДС может быть.
+          if (resolved.vatMissing) {
+            dataIssues.push({
+              expense_id: exp.id,
+              category: cat,
+              supplier: exp.supplier || null,
+              date: exp.date || null,
+              amount: vatCalc.money(exp.amount),
+              vat_amount: 0,
+              amount_net: vatCalc.money(exp.amount),
+              diff: 0,
+              severity: 'material',
+              reason: 'vat_missing_with_rate',
+              detail: 'указана ставка НДС ' + resolved.rate + '%, но НДС не выделен — проверьте вычет по счёту'
+            });
+          } else {
           // Расхождение считаем по ИСХОДНЫМ данным строки, а не по resolved:
           // resolveExpense в противоречивом случае сам возвращает net = amount - vat,
           // из-за чего diff всегда получался 0 и severity всегда был 'rounding'
@@ -1200,6 +1406,7 @@ async function routes(fastify, options) {
               ? 'расхождение в пределах округления'
               : 'сумма не равна нетто + НДС; база не определена'
           });
+          }
         }
 
         // Подкатегория-аггрегат (если задана)
@@ -1273,13 +1480,114 @@ async function routes(fastify, options) {
       const margin = revenueExVat > 0 ? Math.round(netProfit / revenueExVat * 1000) / 10 : 0;
 
       // === Payment summary ===
-      const today = new Date().toISOString().slice(0, 10);
+      const today = receiptPlansSvc.todayLocalIso();
       const totalIncome = incomes.reduce((s, i) => s + (parseFloat(i.amount) || 0), 0);
       const confirmedIncome = incomes.filter(i => i.confirmed).reduce((s, i) => s + (parseFloat(i.amount) || 0), 0);
       const pendingIncome = Math.round((totalIncome - confirmedIncome) * 100) / 100;
-      const receivables = Math.round((contractValue - confirmedIncome) * 100) / 100;
-      const paymentPct = contractValue > 0 ? Math.round(confirmedIncome / contractValue * 1000) / 10 : 0;
-      const overdueItems = incomes.filter(i => !i.confirmed && i.date && i.date < today);
+      const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+
+      // V587: фактические поступления из карточки работы (аванс + оплаченные этапы плана).
+      // Раньше отчёт брал деньги только из incomes: у #424 аванс 14,6 млн в incomes не попадал,
+      // и отчёт показывал «получено 0, дебиторка 49,7 млн».
+      // V588: этапы и НДС считаются общим сервисом receipt-plans (сумма этапа — С НДС).
+      const advanceReceived = round2(work.advance_received);
+      const balanceReceivedAgg = round2(work.balance_received);
+      let receiptPlans = [];
+      let plansPaidFallback = 0;
+      try {
+        const { rows: planRows } = await db.query(
+          `SELECT id, seq, title, amount, due_date, paid_amount, paid_date,
+                  linked_act_id, anchor_note, vat_pct
+             FROM work_receipt_plans
+            WHERE work_id = $1 AND is_active = TRUE
+            ORDER BY seq ASC, id ASC`,
+          [workId]
+        );
+        receiptPlans = planRows.map((r) => receiptPlansSvc.mapPlan(r, work.vat_pct, today));
+        plansPaidFallback = round2(receiptPlans.reduce((s, p) => s + p.paid_amount, 0));
+      } catch (e) {
+        // До миграции V587 / таблицы нет — план просто пустой, остальной отчёт работает.
+        if (!/work_receipt_plans|paid_amount|paid_date|vat_pct/i.test(String(e.message || ''))) throw e;
+      }
+      // Если этапы оплачены, но агрегат в works ещё не пересобран — берём максимум.
+      const balanceFromPlans = round2(Math.max(balanceReceivedAgg, plansPaidFallback));
+      const addendaInfo = await receiptPlansSvc.loadAddendaValue(db, workId);
+      const receiptSummary = receiptPlansSvc.buildReceiptSummary(
+        { ...work, advance_received: advanceReceived },
+        receiptPlans,
+        addendaInfo.addenda_value
+      );
+
+      // Строки для таблицы «Оплата заказчиком» из карточки работы.
+      const paymentItems = [];
+      if (advanceReceived > 0) {
+        paymentItems.push({
+          id: 'work-advance',
+          source: 'work_card',
+          type: 'advance',
+          description: `Аванс${work.advance_pct != null ? ' ' + Number(work.advance_pct) + '%' : ''} (карточка работы)`,
+          comment: `Аванс${work.advance_pct != null ? ' ' + Number(work.advance_pct) + '%' : ''} (карточка работы)`,
+          amount: advanceReceived,
+          date: work.advance_date_fact ? String(work.advance_date_fact).slice(0, 10) : null,
+          confirmed: true
+        });
+      }
+      for (const p of receiptPlans) {
+        if (p.paid_amount > 0.009) {
+          paymentItems.push({
+            id: 'plan-paid-' + p.id,
+            source: 'receipt_plan',
+            plan_id: p.id,
+            type: 'postpay',
+            description: p.title,
+            comment: p.title + (p.paid_date ? ` · оплачено ${p.paid_date}` : ''),
+            amount: p.paid_amount,
+            date: p.paid_date,
+            confirmed: true
+          });
+        }
+        if (p.left_amount > 0.009) {
+          paymentItems.push({
+            id: 'plan-left-' + p.id,
+            source: 'receipt_plan',
+            plan_id: p.id,
+            type: 'postpay',
+            description: p.title,
+            comment: p.title + (p.due_date ? ` · срок ${p.due_date}` : '') + (p.paid_amount > 0.009 ? ' · остаток' : ''),
+            amount: p.left_amount,
+            date: p.due_date,
+            confirmed: false
+          });
+        }
+      }
+      // Старые incomes: не дублируем аванс/остаток, уже учтённые в карточке.
+      for (const inc of incomes) {
+        if (!inc.confirmed && String(inc.type || '').toLowerCase() === 'advance' && advanceReceived > 0) continue;
+        paymentItems.push({
+          id: inc.id,
+          source: 'income',
+          type: inc.type,
+          description: inc.comment || inc.description || inc.type || '',
+          comment: inc.comment || inc.description || '',
+          amount: round2(inc.amount),
+          date: inc.date ? String(inc.date).slice(0, 10) : null,
+          confirmed: !!inc.confirmed
+        });
+      }
+      // Факт полученного: карточка работы (аванс + этапы), иначе incomes.confirmed.
+      const cardReceived = round2(advanceReceived + balanceFromPlans);
+      const confirmedTotal = cardReceived > 0.009
+        ? round2(Math.max(cardReceived, confirmedIncome))
+        : round2(confirmedIncome);
+      const pendingPlan = round2(receiptPlans.reduce((s, p) => s + p.left_amount, 0));
+      const pendingIncomes = round2(paymentItems.filter((i) => i.source !== 'receipt_plan' && !i.confirmed).reduce((s, i) => s + i.amount, 0));
+      const pendingIncomeTotal = round2(Math.max(pendingPlan, pendingIncomes));
+      // V588: остаток к получению — от полной суммы (договор + ДС), а не только основного договора.
+      const totalContract = receiptSummary.total_contract || contractValue;
+      const receivables = round2(Math.max(0, totalContract - confirmedTotal));
+      const paymentPct = totalContract > 0 ? Math.round(confirmedTotal / totalContract * 1000) / 10 : 0;
+      const overduePlans = receiptPlans.filter((p) => p.status === 'overdue').length
+        + paymentItems.filter((i) => i.source === 'income' && !i.confirmed && i.date && i.date < today).length;
 
       // === Timeline ===
       const timeline = {
@@ -1370,13 +1678,30 @@ async function routes(fastify, options) {
         timeline: timeline,
 
         payments: {
-          items: incomes,
-          total: Math.round(totalIncome * 100) / 100,
-          confirmed: Math.round(confirmedIncome * 100) / 100,
-          pending: pendingIncome,
+          items: paymentItems,
+          total: round2(paymentItems.reduce((s, i) => s + i.amount, 0)),
+          confirmed: confirmedTotal,
+          pending: pendingIncomeTotal,
           receivables: receivables,
           payment_pct: paymentPct,
-          overdue: overdueItems.length,
+          overdue: overduePlans,
+          advance_received: advanceReceived,
+          balance_received: balanceFromPlans,
+          plans_sum: receiptSummary.plans_sum,
+          plans_left: receiptSummary.plans_left,
+          plans_vat: receiptSummary.plans_vat,
+          plans_net: receiptSummary.plans_net,
+        },
+
+        // V587/V588: фактические поступления из карточки работы — для /work-report и KPI.
+        received: confirmedTotal,
+        due_to_customer: receivables,
+        receipt_plans: receiptPlans,
+        // V588: полная сводка по деньгам (договор + ДС, получено, осталось, НДС этапов).
+        receipt_summary: {
+          ...receiptSummary,
+          vat_pct: vatPct,
+          addenda_count: addendaInfo.addenda_count
         },
 
         // deprecated, use payments
@@ -1454,8 +1779,8 @@ module.exports = async function worksWithAddendum(fastify, options) {
         contract_value, customer_name, customer_inn, site_id, vat_pct,
         start_plan, end_plan,
         work_kind, parent_work_id, addendum_number, addendum_signed_date, addendum_reason,
-        created_by
-      ) VALUES ($1,$2,$3,$4,'Новая',$5,$6,$7,$8,$9,$10,$11,'addendum',$12,$13,$14,$15,$16)
+        contract_id, created_by
+      ) VALUES ($1,$2,$3,$4,'Новая',$5,$6,$7,$8,$9,$10,$11,'addendum',$12,$13,$14,$15,$17,$16)
       RETURNING *
     `, [
       parent.tender_id,
@@ -1466,14 +1791,15 @@ module.exports = async function worksWithAddendum(fastify, options) {
       parent.customer_name,
       parent.customer_inn || null,
       parent.site_id || null,
-      vat_pct != null ? Number(vat_pct) : (parent.vat_pct || 20),
+      vat_pct != null ? Number(vat_pct) : (parent.vat_pct != null ? Number(parent.vat_pct) : 20),
       start_plan || null,
       end_plan || null,
       parent_work_id,
       addNumber,
       addendum_signed_date || null,
       addendum_reason || null,
-      request.user.id
+      request.user.id,
+      parent.contract_id || null
     ]);
 
     // Аудит

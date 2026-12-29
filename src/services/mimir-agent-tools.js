@@ -266,7 +266,10 @@ async function readFromCatalog(db, user, a, source) {
 
   const text = String(got.text || '');
   const offset = Math.max(0, Number(a.offset) || 0);
-  const limit = Number(a.limit) > 0 ? Number(a.limit) : MAX_DOC_OUT;
+  // D-580 (WP2-2.7): зажимаем limit сервером до MAX_DOC_OUT — модель просила
+  // limit=3 500 000 и тащила в контекст документ целиком (класс «3,5 млн
+  // символов»). Читать так — только постранично по offset.
+  const limit = Math.min(MAX_DOC_OUT, Number(a.limit) > 0 ? Number(a.limit) : MAX_DOC_OUT);
   const page = sliceWithCursor(text, offset, limit);
   const label = got.name || entry.name || 'файл';
 
@@ -1013,10 +1016,33 @@ async function readLocatedFile(abs, label, a, opts) {
     }
   }
 
+  // ── XLSX: значения с адресами ячеек (27.12.2026) ────────────────────
+  // Плоский текст Excel не давал модели увидеть A1/B2 — правка cells/range
+  // была невозможна. mode=xlsx (или адреса по умолчанию для .xlsx) отдаёт
+  // адреса, формулы `=…`, даты dd.mm.yyyy.
+  if (ext === '.xlsx' || ext === '.xlsm' || ext === '.xls') {
+    const office = require('./office-edit');
+    const xl = await office.readXlsx(abs, {
+      sheet: a && a.sheet, range: a && a.range, limit: (a && a.limit) || 200
+    });
+    if (!xl.ok) return 'не удалось: ' + xl.error;
+    return JSON.stringify({
+      mode: 'xlsx',
+      name,
+      sheet: xl.sheet,
+      sheets: xl.sheets,
+      rows_total: xl.rows_total,
+      truncated: xl.truncated,
+      cells: xl.cells.slice(0, 200),
+      text: xl.text.slice(0, MAX_LIST_OUT)
+    });
+  }
+
   // ── Текст ────────────────────────────────────────────────────────────
   {
     const offset = Math.max(0, Number(a && a.offset) || 0);
-    const limit = Number(a && a.limit) > 0 ? Number(a.limit) : MAX_DOC_OUT;
+    // D-580 (WP2-2.7): clamp limit до MAX_DOC_OUT (см. комментарий у readLocatedFile).
+    const limit = Math.min(MAX_DOC_OUT, Number(a && a.limit) > 0 ? Number(a.limit) : MAX_DOC_OUT);
     // Пагинация вместо молчаливой обрезки на 20 000 символов (15.12.2026):
     // модель может дочитать файл по offset, а не остаётся с обрывком.
     const paged = (text, label) => {
@@ -4477,6 +4503,99 @@ async function attachChangedAgentFile(db, user, args, res) {
   return JSON.stringify(Object.assign({}, parsed, chatFile));
 }
 
+/**
+ * Правка xlsx, присланного в карточку/чат (uploads/) — на копии в рабочей
+ * папке агента (27.12.2026). Оригинал в uploads/ не трогаем: возвращаем
+ * новый файл через контракт write_agent_file (SSE file + привязка к карточке).
+ *
+ * @param {object} db
+ * @param {object} user
+ * @param {object} args — {path|file_path, document_id, cells?, range?+values?,
+ *   cell?+replace?, sheet?, output_name?, tender_id?, pre_tender_id?}
+ * @returns {Promise<string>}
+ */
+async function editUploadedXlsx(db, user, args) {
+  const a = args || {};
+  const uid = Number(user && user.id) || 0;
+  if (!uid) return fail('NO_ACCESS', 'не удалось: не определён пользователь');
+
+  // Источник: явный путь внутри uploads/ или документ карточки по document_id.
+  let rel = String(a.path || a.file_path || '').trim();
+  if (!rel && Number(a.document_id) > 0) {
+    const r = await db.query(
+      'SELECT file_path, storage_path, original_name FROM documents WHERE id = $1',
+      [Number(a.document_id)]
+    ).catch(() => ({ rows: [] }));
+    const row = r.rows[0];
+    if (!row) return fail('NOT_FOUND', 'не найдено: документа #' + a.document_id + ' нет');
+    rel = String(row.file_path || row.storage_path || '').trim();
+  }
+  if (!rel) return fail('NO_ARG', 'не удалось: нужен path внутри uploads/ (или document_id)');
+
+  const safe = safeUploadPath(rel, { roots: ['uploads', 'agent_files'] });
+  if (!safe.ok) return fail('NO_ACCESS', 'нельзя: ' + safe.error);
+  const acc = await assertFilePathAccess(db, user, safe.rel || rel);
+  if (!acc.ok) return fail('NO_ACCESS', 'нельзя: ' + (acc.error || 'нет доступа к файлу'));
+
+  const pathMod = require('path');
+  const ext = pathMod.extname(safe.abs).toLowerCase();
+  if (ext !== '.xlsx' && ext !== '.xlsm' && ext !== '.xls') {
+    return fail('BAD_ARG', 'не удалось: правка по ячейкам поддерживается только для .xlsx (это ' + (ext || 'без расширения') + '). '
+      + 'Для docx/pdf используй edit_shared_file без source=upload_path');
+  }
+  if (ext === '.xlsm') {
+    return fail('BAD_ARG', 'нельзя: книга .xlsm содержит макросы — при правке они потеряются. Сохраните как .xlsx и повторите');
+  }
+  if (ext === '.xls') {
+    return fail('BAD_ARG', 'нельзя: формат .xls не поддерживается — сохраните книгу как .xlsx и повторите');
+  }
+
+  // Копия в рабочую папку агента: <исходное>_правленый.xlsx.
+  const af = require('./agent-files');
+  const fsp = require('fs').promises;
+  const baseName = pathMod.basename(safe.abs).replace(/\.xlsx$/i, '');
+  const outRel = String(a.output_name || (baseName + '_правленый.xlsx')).trim()
+    .replace(/[\\/:*?"<>|]+/g, '_').slice(0, 160);
+  const outSafe = await af.safePath(uid, outRel.endsWith('.xlsx') ? outRel : (outRel + '.xlsx'));
+  if (!outSafe.ok) return fail('BAD_ARG', 'не удалось: ' + outSafe.error);
+
+  try {
+    await af.ensureUserDir(uid);
+    await fsp.mkdir(pathMod.dirname(outSafe.abs), { recursive: true });
+    await fsp.copyFile(safe.abs, outSafe.abs);
+  } catch (e) {
+    return fail('FILE_IO', 'не удалось: копия не создана — ' + String(e && e.message || '').slice(0, 140));
+  }
+
+  const office = require('./office-edit');
+  const res = await office.editXlsx(outSafe.abs, a);
+  if (!res || !res.ok) {
+    await fsp.rm(outSafe.abs, { force: true }).catch(() => {});
+    return fail('FILE_IO', 'не удалось: ' + String((res && res.error) || 'правка не выполнена').slice(0, 300));
+  }
+  let st = null;
+  try { st = await fsp.stat(outSafe.abs); } catch (_) { st = null; }
+  if (!st || !st.size) return fail('FILE_IO', 'не удалось: после правки файл пуст или пропал');
+
+  const payload = JSON.stringify({
+    ok: true,
+    path: outSafe.rel || outRel,
+    file: pathMod.basename(outSafe.abs),
+    kind: 'xlsx',
+    ext: '.xlsx',
+    size: st.size,
+    count: res.count,
+    what: res.what,
+    changed: res.changed || [],
+    backup: res.backup || null,
+    sheets: res.sheets || [],
+    source_path: String(safe.rel || rel).replace(/^\/+/, ''),
+    message: 'Файл «' + pathMod.basename(outSafe.abs) + '» создан из «' + pathMod.basename(safe.abs)
+      + '»: ' + res.what + '. Оригинал не изменён.',
+  });
+  return attachChangedAgentFile(db, user, a, payload);
+}
+
 async function saveArtifact(db, card, doc) {
   const docGen = require('./document-generator');
   try {
@@ -5336,7 +5455,9 @@ const DEFS = [
         + '(сначала найди путь через list_shared_drive). '
         + 'mode=text — распознанный текст: отдаётся частями по limit символов, документ длиннее — '
         + 'дочитывай offset, пока не придёт «[документ прочитан полностью]». '
-        + 'mode=pages — страницы картинками для схем и чертежей: PDF (до 10 страниц) и сканы PNG/JPG/WEBP/TIF.',
+        + 'mode=pages — страницы картинками для схем и чертежей: PDF (до 10 страниц) и сканы PNG/JPG/WEBP/TIF. '
+        + 'mode=xlsx (или файл .xlsx) — значения ячеек с АДРЕСАМИ (A1, B2), формулы как =…, даты dd.mm.yyyy; '
+        + 'параметры sheet/range/limit — чтобы потом править через edit_agent_file(cells/range) или edit_shared_file.',
       parameters: {
         type: 'object',
         properties: {
@@ -5351,8 +5472,11 @@ const DEFS = [
           name: { type: 'string', description: 'Имя файла ровно как в list_documents (если source/id не заданы)' },
           tender_id: { type: 'integer', description: 'ID тендера' },
           pre_tender_id: { type: 'integer', description: 'ID заявки' },
-          mode: { type: 'string', enum: ['text', 'pages'], description: 'text по умолчанию' },
-          pages: { type: 'array', items: { type: 'integer' }, description: 'Номера страниц для mode=pages (с 1)' }
+          mode: { type: 'string', enum: ['text', 'pages', 'xlsx'], description: 'text по умолчанию; pages — картинки страниц; xlsx — значения с адресами ячеек' },
+          pages: { type: 'array', items: { type: 'integer' }, description: 'Номера страниц для mode=pages (с 1)' },
+          sheet: { type: 'string', description: 'Для xlsx: имя листа (по умолчанию первый)' },
+          range: { type: 'string', description: 'Для xlsx: диапазон вида A1:D50' },
+          limit: { type: 'integer', description: 'Для xlsx: сколько строк показать (по умолчанию 200)' }
         }
       }
     }
@@ -5425,7 +5549,7 @@ const DEFS = [
       parameters: {
         type: 'object',
         properties: { session_uid: { type: 'string', description: 'UID сессии tkp_quick_sessions' } },
-        required: ['session_uid']
+        required: []
       }
     }
   },
@@ -5437,7 +5561,7 @@ const DEFS = [
       parameters: {
         type: 'object',
         properties: { session_uid: { type: 'string' } },
-        required: ['session_uid']
+        required: []
       }
     }
   },
@@ -5696,7 +5820,7 @@ const DEFS = [
     type: 'function',
     function: {
       name: 'query_data',
-      description: "SELECT-запрос по БД: только чтение, RBAC по роли, LIMIT 50, таймаут 5 с. В чат отдаёт до 40 строк (обрезано). Для Excel на 50+ строк НЕ листай query_data страницами — сразу export_query_xlsx(sql=…). ФОТ/табель: field_checkins только status='completed'; field_trip_stages — status IN ('active','completed','approved','adjusted'), cancelled/rejected не суммировать.",
+      description: "SELECT-запрос по БД: только чтение, RBAC по роли, LIMIT 50, таймаут 5 с. В чат отдаёт до 40 строк (обрезано). Для Excel на 50+ строк НЕ листай query_data страницами — сразу export_query_xlsx(sql=…). ФОТ/табель: field_checkins только status='completed'; field_trip_stages — status IN ('active','completed','approved','adjusted'), cancelled/rejected не суммировать. Допуски сотрудников — employee_permits + permit_types (не employees.permits).",
       parameters: {
         type: 'object',
         properties: {
@@ -5790,7 +5914,7 @@ const DEFS = [
       parameters: {
         type: 'object',
         properties: {
-          session_uid: { type: 'string' },
+          session_uid: { type: 'string', description: 'UID сессии просчёта; можно не указывать — сервер подставит из контекста чата (или передай tender_id/pre_tender_id/work_id)' },
           position_id: {
             type: 'string',
             description: 'p1 / 1 / поз.1 / имя позиции — число нормализуется в pN'
@@ -5809,7 +5933,7 @@ const DEFS = [
               + 'дата_начала, дата_конца, гарант.'
           }
         },
-        required: ['session_uid', 'position_id', 'patch']
+        required: ['position_id', 'patch']
       }
     }
   },
@@ -5824,7 +5948,7 @@ const DEFS = [
       parameters: {
         type: 'object',
         properties: {
-          session_uid: { type: 'string' },
+          session_uid: { type: 'string', description: 'UID сессии просчёта; можно не указывать — сервер подставит из контекста чата (или передай tender_id/pre_tender_id/work_id)' },
           patches: {
             type: 'array',
             description: 'Список правок: [{position_id, patch}]. Максимум 100.',
@@ -5838,7 +5962,7 @@ const DEFS = [
             }
           }
         },
-        required: ['session_uid', 'patches']
+        required: ['patches']
       }
     }
   },
@@ -5850,10 +5974,10 @@ const DEFS = [
       parameters: {
         type: 'object',
         properties: {
-          session_uid: { type: 'string' },
+          session_uid: { type: 'string', description: 'UID сессии просчёта; можно не указывать — сервер подставит из контекста чата (или передай tender_id/pre_tender_id/work_id)' },
           date_window: { type: 'integer', description: 'Срок заказчика в днях' }
         },
-        required: ['session_uid']
+        required: []
       }
     }
   },
@@ -5928,7 +6052,7 @@ const DEFS = [
             }
           }
         },
-        required: ['session_uid', 'patch']
+        required: ['patch']
       }
     }
   },
@@ -6497,12 +6621,15 @@ const DEFS = [
     type: 'function',
     function: {
       name: 'read_agent_file',
-      description: 'Прочитать файл из рабочей папки агента. Вызывай, когда РП говорит «покажи, что в файле», «прочитай отчёт, который ты создал». Текстовые — содержимым, бинарные (xlsx/docx/pdf) — только сведения (создан, размер), их надо прикладывать к карточке. Только чтение.',
+      description: 'Прочитать файл из рабочей папки агента. Вызывай, когда РП говорит «покажи, что в файле», «прочитай отчёт, который ты создал». Текстовые — содержимым; xlsx — значениями с АДРЕСАМИ ячеек (A1, B2), формулами =… и датами dd.mm.yyyy (параметры sheet/range/limit), чтобы потом править через edit_agent_file(cells/range); docx/pdf — только сведения (создан, размер), их надо прикладывать к карточке. Только чтение.',
       parameters: {
         type: 'object',
         properties: {
           path: { type: 'string', description: 'Путь файла внутри рабочей папки' },
-          lines: { type: 'integer', description: 'Сколько строк показать (по умолчанию 400)' }
+          lines: { type: 'integer', description: 'Сколько строк показать (по умолчанию 400)' },
+          sheet: { type: 'string', description: 'Для xlsx: имя листа' },
+          range: { type: 'string', description: 'Для xlsx: диапазон вида A1:D50' },
+          limit: { type: 'integer', description: 'Для xlsx: сколько строк показать (по умолчанию 200)' }
         },
         required: ['path']
       }
@@ -6536,15 +6663,37 @@ const DEFS = [
     type: 'function',
     function: {
       name: 'edit_agent_file',
-      description: 'Изменить текстовый файл в рабочей папке: заменить текст (find+replace) или дописать в конец (append). Вызывай, когда РП говорит «допиши в отчёт», «замени в файле цену». Для бинарных файлов — пересоздать через write_agent_file. Требует подтверждения РП.',
+      description: 'Изменить файл в рабочей папке. Текст: заменить текст (find+replace) или дописать в конец (append). '
+        + 'Excel (.xlsx): записать несколько ячеек (cells=[{cell:"B5", value:250}]), диапазон (range="A1:C3" + values=[[...]]), '
+        + 'одну ячейку (cell+replace) или заменить текст по листу (find+replace); строки с «=» — формулы, null/"" — очистить; '
+        + 'стили, формулы и ширины сохраняются, перед правкой .bak. Сначала прочитай адреса: read_agent_file(path). '
+        + 'Вызывай на «поправь в файле цену», «допиши в отчёт». Требует подтверждения РП.',
       parameters: {
         type: 'object',
         properties: {
           path: { type: 'string', description: 'Путь файла' },
-          find: { type: 'string', description: 'Что заменить' },
+          find: { type: 'string', description: 'Что заменить (текст или текст в xlsx)' },
           replace: { type: 'string', description: 'На что заменить' },
           all: { type: 'boolean', description: 'Заменить все вхождения, а не первое' },
-          append: { type: 'string', description: 'Дописать в конец' }
+          append: { type: 'string', description: 'Дописать в конец' },
+          cells: {
+            type: 'array',
+            description: 'Для xlsx: несколько ячеек [{cell:"B5", value:250}, {cell:"C5", value:"=B5*2"}]',
+            items: {
+              type: 'object',
+              properties: {
+                cell: { type: 'string', description: 'Адрес, например B5' },
+                value: { description: 'Число, строка, формула «=…» или null (очистить)' }
+              }
+            }
+          },
+          range: { type: 'string', description: 'Для xlsx: диапазон вида A1:C3 (вместе с values)' },
+          values: {
+            type: 'array',
+            description: 'Для xlsx: 2D-массив значений для range (строки × колонки)',
+            items: { type: 'array', items: {} }
+          },
+          sheet: { type: 'string', description: 'Для xlsx: имя листа (по умолчанию первый)' }
         },
         required: ['path']
       }
@@ -6657,7 +6806,7 @@ const DEFS = [
           length_m: { type: 'number', description: 'Длина, м' },
           mh: { type: 'number', description: 'Часы по норме, если известны' }
         },
-        required: ['session_uid', 'name']
+        required: ['name']
       }
     }
   },
@@ -6673,7 +6822,7 @@ const DEFS = [
           session_uid: { type: 'string', description: 'Сессия просчёта' },
           position_id: { type: 'string', description: 'ID позиции: p1, p2 или номер с 1' }
         },
-        required: ['session_uid', 'position_id']
+        required: ['position_id']
       }
     }
   },
@@ -6711,7 +6860,7 @@ const DEFS = [
             description: 'true — только показать, что будет удалено, без записи'
           }
         },
-        required: ['session_uid']
+        required: []
       }
     }
   },
@@ -6759,7 +6908,7 @@ const DEFS = [
             description: 'true — показать, что изменится, без записи'
           }
         },
-        required: ['session_uid', 'positions']
+        required: ['positions']
       }
     }
   },
@@ -6778,7 +6927,7 @@ const DEFS = [
           answer: { type: 'string', description: 'Ответ РП на вопрос пробела' },
           waive: { type: 'boolean', description: 'Пропустить пробел, продолжить без него' }
         },
-        required: ['session_uid', 'gap_id']
+        required: ['gap_id']
       }
     }
   },
@@ -6804,7 +6953,7 @@ const DEFS = [
             }
           }
         },
-        required: ['session_uid', 'mtr_id', 'patch']
+        required: ['mtr_id', 'patch']
       }
     }
   },
@@ -6829,7 +6978,7 @@ const DEFS = [
             }
           }
         },
-        required: ['session_uid', 'patch']
+        required: ['patch']
       }
     }
   },
@@ -6845,7 +6994,7 @@ const DEFS = [
         properties: {
           session_uid: { type: 'string', description: 'Сессия просчёта' }
         },
-        required: ['session_uid']
+        required: []
       }
     }
   },
@@ -6876,7 +7025,7 @@ const DEFS = [
             }
           }
         },
-        required: ['session_uid', 'action']
+        required: ['action']
       }
     }
   },
@@ -6892,7 +7041,7 @@ const DEFS = [
           session_uid: { type: 'string', description: 'Сессия просчёта' },
           mtr_id: { type: 'string', description: 'ID строки МТР' }
         },
-        required: ['session_uid', 'mtr_id']
+        required: ['mtr_id']
       }
     }
   },
@@ -6917,7 +7066,7 @@ const DEFS = [
           session_uid: { type: 'string', description: 'Сессия просчёта' },
           limit: { type: 'integer', description: 'Сколько позиций обработать (1–20, по умолчанию 10)' }
         },
-        required: ['session_uid']
+        required: []
       }
     }
   },
@@ -6933,7 +7082,7 @@ const DEFS = [
           session_uid: { type: 'string', description: 'Сессия просчёта' },
           rate_id: { type: 'integer', description: 'ID нормы из ответа expert_norms' }
         },
-        required: ['session_uid', 'rate_id']
+        required: ['rate_id']
       }
     }
   },
@@ -6954,7 +7103,7 @@ const DEFS = [
           },
           comment: { type: 'string', description: 'Комментарий для ТО' }
         },
-        required: ['session_uid']
+        required: []
       }
     }
   },
@@ -6969,7 +7118,7 @@ const DEFS = [
         properties: {
           session_uid: { type: 'string', description: 'Сессия анализа' }
         },
-        required: ['session_uid']
+        required: []
       }
     }
   },
@@ -6995,7 +7144,7 @@ const DEFS = [
           },
           comment: { type: 'string', description: 'Текст заметки (для kind=comment)' }
         },
-        required: ['session_uid', 'kind']
+        required: ['kind']
       }
     }
   },
@@ -7010,7 +7159,7 @@ const DEFS = [
         properties: {
           session_uid: { type: 'string', description: 'Сессия просчёта' }
         },
-        required: ['session_uid']
+        required: []
       }
     }
   },
@@ -7060,7 +7209,7 @@ const DEFS = [
           shift_hours: { type: 'number' },
           reset: { type: 'boolean', description: 'Вернуть автоподбор Мимира' }
         },
-        required: ['session_uid']
+        required: []
       }
     }
   },
@@ -7091,7 +7240,7 @@ const DEFS = [
           mode: { type: 'string', enum: ['visits', 'continuous'] },
           trip_count: { type: 'integer', description: 'Число выездов, если режим visits' }
         },
-        required: ['session_uid']
+        required: []
       }
     }
   },
@@ -7141,7 +7290,7 @@ const DEFS = [
         properties: {
           session_uid: { type: 'string', description: 'Сессия анализа/просчёта' }
         },
-        required: ['session_uid']
+        required: []
       }
     }
   },
@@ -7339,7 +7488,7 @@ const DEFS = [
             }
           }
         },
-        required: ['session_uid']
+        required: []
       }
     }
   },
@@ -7355,7 +7504,7 @@ const DEFS = [
           session_uid: { type: 'string', description: 'Сессия' },
           to: { type: 'string', description: 'На какой этап: intake, read, clarify, dv, tech, decision, calc_plan, calc_smeta' }
         },
-        required: ['session_uid']
+        required: []
       }
     }
   },
@@ -7370,7 +7519,7 @@ const DEFS = [
         properties: {
           session_uid: { type: 'string', description: 'Сессия' }
         },
-        required: ['session_uid']
+        required: []
       }
     }
   },
@@ -7568,6 +7717,291 @@ const DEFS = [
       }
     }
   },
+  // ── D-580 (WP10): глубокий интернет-ресёрч ────────────────────────────────
+  {
+    type: 'function',
+    function: {
+      name: 'web_search_multi',
+      description: 'Батч-поиск в интернете (3–8 запросов параллельно) для глубокого ресёрча: '
+        + 'возвращает СПИСОК источников {title,url,snippet,domain}, а не готовую сводку. '
+        + 'Дальше читай нужные страницы через web_fetch. Только чтение.',
+      parameters: {
+        type: 'object',
+        properties: {
+          queries: { type: 'array', items: { type: 'string' }, description: '3–8 поисковых запросов' },
+          max_results: { type: 'integer', description: 'Результатов на запрос (3–15, по умолчанию 8)' },
+          limit: { type: 'integer', description: 'Сколько источников вернуть всего (по умолчанию 30)' }
+        },
+        required: ['queries']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'web_fetch',
+      description: 'Реально прочитать веб-страницу или PDF по URL и вернуть текст/заголовок/ссылки/таблицы. '
+        + 'Соблюдает robots.txt, лимит размера, SSRF-guard. Только чтение. Используй после web_search_multi.',
+      parameters: {
+        type: 'object',
+        properties: {
+          url: { type: 'string', description: 'http/https URL страницы или PDF' },
+          max_chars: { type: 'integer', description: 'Сколько символов текста вернуть (по умолчанию 20000)' }
+        },
+        required: ['url']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'start_research',
+      description: 'Запустить фоновое задание глубокого ресёрча (20–30 мин, десятки источников, '
+        + 'закрытые+открытые источники, отчёт с источниками). Для закупки/поставщиков/цен/рынка. Только чтение.',
+      parameters: {
+        type: 'object',
+        properties: {
+          topic: { type: 'string', description: 'Тема/цель ресёрча' },
+          time_budget_sec: { type: 'integer', description: 'Горизонт в секундах (600–3600, по умолчанию 1800)' },
+          max_sources: { type: 'integer', description: 'Максимум источников (10–80, по умолчанию 50)' }
+        },
+        required: ['topic']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'research_job_status',
+      description: 'Статус/прогресс задания глубокого ресёрча (фаза, источники, отчёт). Только чтение.',
+      parameters: {
+        type: 'object',
+        properties: { job_id: { type: 'integer', description: 'id задания' } },
+        required: ['job_id']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'cancel_research',
+      description: 'Отменить задание глубокого ресёрча. Только чтение/управление заданием.',
+      parameters: {
+        type: 'object',
+        properties: { job_id: { type: 'integer', description: 'id задания' } },
+        required: ['job_id']
+      }
+    }
+  },
+  // ── D-580 (WP8): субагенты Мимира (изолированный контекст, только чтение) ──
+  {
+    type: 'function',
+    function: {
+      name: 'spawn_agent',
+      description: 'Запустить агента-помощника с изолированным контекстом и только read-инструментами '
+        + '(researcher/reader/cross-checker/pricer/analyst/saga/web-scout/registries + ad hoc). '
+        + 'Делегируй часть сложной задачи (поиск/чтение/проверку/цены) и продолжай сам; потом wait_agent. '
+        + 'Агент НЕ видит историю чата — передай context (вопрос, id объекта, ключевые цифры).',
+      parameters: {
+        type: 'object',
+        properties: {
+          type: { type: 'string', description: 'Тип агента (researcher/reader/cross-checker/pricer/analyst/saga/web-scout/registries)' },
+          goal: { type: 'string', description: 'Задача агенту (что найти/проверить/прочитать)' },
+          instructions: { type: 'string', description: 'Доп. инструкции' },
+          context: { type: 'string', description: 'Что дать агенту из родителя: id объекта, вопрос, цифры/фрагменты' },
+          model: { type: 'string', description: 'Модель (по умолчанию быстрая)' },
+          allowed_tools: { type: 'array', items: { type: 'string' }, description: 'Для ad hoc: белый список read-инструментов' }
+        },
+        required: ['goal']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'wait_agent',
+      description: 'Дождаться завершения субагента(ов) и вернуть их summary/facts/sources/gaps. Только чтение.',
+      parameters: {
+        type: 'object',
+        properties: {
+          ids: { type: 'array', items: { type: 'integer' }, description: 'id агентов' },
+          timeout_ms: { type: 'integer', description: 'Сколько ждать (по умолчанию 60000)' }
+        },
+        required: ['ids']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'send_to_agent',
+      description: 'Отправить уточнение работающему субагенту (вклинится на следующем шаге). Только чтение.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer', description: 'id агента' },
+          message: { type: 'string', description: 'Уточнение' }
+        },
+        required: ['id', 'message']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_agents',
+      description: 'Список субагентов текущей беседы (статусы, результаты). Только чтение.',
+      parameters: {
+        type: 'object',
+        properties: { limit: { type: 'integer', description: 'Сколько вернуть (по умолчанию 20)' } }
+      }
+    }
+  },
+  // ── D-580 (WP7): личная память пользователя между чатами ─────────────────
+  {
+    type: 'function',
+    function: {
+      name: 'remember',
+      description: 'Запомнить устойчивый факт/предпочтение/правило пользователя между чатами '
+        + '(D-580, WP7). Вызывай на «запомни, что…». НЕ пиши разовые цифры/статусы тендеров '
+        + 'и секреты. scope=object — заметка для текущего объекта (tender-2272), user — личная (везде). Только своя память.',
+      parameters: {
+        type: 'object',
+        properties: {
+          text: { type: 'string', description: 'Короткий факт (до 600 символов)' },
+          kind: { type: 'string', enum: ['preference', 'rule', 'fact'], description: 'Вид записи' },
+          scope: { type: 'string', enum: ['user', 'object'], description: 'Где помнить (по умолчанию user)' }
+        },
+        required: ['text']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'recall_memory',
+      description: 'Найти в личной памяти пользователя факты по запросу (или всё, если запрос пуст). Только чтение.',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Слова для поиска' },
+          scope: { type: 'string', enum: ['user', 'object'], description: 'Фильтр области' }
+        }
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'forget',
+      description: 'Забыть факт из личной памяти пользователя по id (по просьбе «забудь…»). Только своя память.',
+      parameters: {
+        type: 'object',
+        properties: {
+          memory_id: { type: 'integer', description: 'id записи из recall_memory' }
+        },
+        required: ['memory_id']
+      }
+    }
+  },
+  // ── D-580 (WP3-3.2): сотрудники по ФИО для голоса и чата ─────────────────
+  {
+    type: 'function',
+    function: {
+      name: 'search_employees',
+      description: 'Найти сотрудника по ФИО или должности (D-580, WP3). Возвращает до 10 человек '
+        + 'с ФИО, должностью и id. В ответе РП называй ФИО, а не id. Только чтение.',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Фамилия/имя/отчество или должность (от 2 символов)' },
+          limit: { type: 'integer', description: 'Сколько вернуть (1–10, по умолчанию 5)' }
+        },
+        required: ['query']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_employee',
+      description: 'Карточка сотрудника по id: ФИО, должность, телефон, статус. Только чтение.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer', description: 'id сотрудника из search_employees' }
+        },
+        required: ['id']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_user_activity',
+      description: 'Активность пользователя (входы/действия). Если источник не ведётся — честно '
+        + 'скажи «данные об активности не ведутся», не выдумывай цифры. Только чтение.',
+      parameters: {
+        type: 'object',
+        properties: {
+          user_id: { type: 'integer', description: 'id пользователя' }
+        },
+        required: ['user_id']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_office_schedule',
+      description: 'Кто был в офисе / статусы графика офиса (staff_plan) и часы по СКУД '
+        + '(office_hours_daily) за дату; по умолчанию — сегодня по МСК. Один вызов вместо '
+        + 'describe_schema → query_data: на голосе укладывается в тайминг. Только чтение.',
+      parameters: {
+        type: 'object',
+        properties: {
+          date: { type: 'string', description: 'Дата YYYY-MM-DD; по умолчанию сегодня МСК. «Вчера» считай от даты МСК в промпте' },
+          mode: { type: 'string', enum: ['board', 'hours', 'both'], description: 'board — кто где (статусы), hours — часы по СКУД, both — всё (по умолчанию)' }
+        }
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'calc_check',
+      description: 'Посчитать и проверить арифметику (D-580, WP2-2.3): суммы строк/разделов/процентов/выражений '
+        + 'в целых копейках. Режимы: '
+        + '(1) mode="tender" — себестоимость тендера по блокам {personnel, current_costs, travel, transport, chemistry} '
+        + 'и настройкам (ФОТ-налог 55%, накладные 15% от прямых, расходные 3% от прямых, непредвиденные 12% от прямых+накладных+расходных); '
+        + '(2) mode="items" — суммы строк [{"name","qty","price"}] с проверкой qty*price и итога; '
+        + '(3) mode="expr" — арифметическое выражение или список равенств вида "1200*350+15000=435000" для проверки. '
+        + 'Никогда не считай итоги, проценты и НДС в голове — сначала calc_check, потом пиши цифры РП. Только чтение.',
+      parameters: {
+        type: 'object',
+        properties: {
+          mode: { type: 'string', enum: ['tender', 'items', 'expr'], description: 'Что считаем' },
+          blocks: {
+            type: 'object',
+            description: 'mode=tender: {personnel, current_costs, travel, transport, chemistry} в рублях'
+          },
+          settings: {
+            type: 'object',
+            description: 'mode=tender: {fot_tax_pct, overhead_pct, consumables_pct, contingency_pct, vat_pct} — по умолчанию 55/15/3/12/20'
+          },
+          markup_multiplier: { type: 'number', description: 'mode=tender: наценка (×), минимум 2.0' },
+          items: {
+            type: 'array',
+            description: 'mode=items: строки [{name?, qty, price}] (цена за единицу)',
+            items: { type: 'object' }
+          },
+          expr: { type: 'string', description: 'mode=expr: выражение или равенства через ";" / перевод строки' },
+          expected: { type: 'number', description: 'mode=expr: ожидаемый итог (если один)' }
+        },
+        required: ['mode']
+      }
+    }
+  },
   {
     type: 'function',
     function: {
@@ -7645,16 +8079,19 @@ const DEFS = [
     type: 'function',
     function: {
       name: 'edit_shared_file',
-      description: 'Изменить файл в общей папке офиса. '
-        + 'docx/xlsx — замена текста (find+replace) или ячейки (cell+replace) с сохранением стилей; '
+      description: 'Изменить файл в общей папке офиса (или, с source=upload_path, — xlsx из карточки/чата: копия в рабочей папке, оригинал не меняется). '
+        + 'docx/xlsx — замена текста (find+replace), ячейки (cell+replace), несколько ячеек (cells=[{cell,value}]) или диапазон (range+values) с сохранением стилей; '
         + 'текст/CSV — find+replace, append или полная замена content; '
         + 'PDF — пересборка из content (текст) или замена байтов base64 (построчно PDF не правится). '
         + 'Перед правкой кладётся копия .bak. Вызывай на «поправь в файле на шаре», '
-        + '«замени цену в договоре». Требует подтверждения РП.',
+        + '«замени цену в договоре», «поправь присланный xlsx». Требует подтверждения РП.',
       parameters: {
         type: 'object',
         properties: {
-          path: { type: 'string', description: 'Путь файла в общей папке' },
+          path: { type: 'string', description: 'Путь файла в общей папке (или в uploads/ при source=upload_path)' },
+          source: { type: 'string', enum: ['upload_path'], description: 'upload_path — править xlsx из карточки/чата (копия в рабочей папке, оригинал не меняется)' },
+          document_id: { type: 'integer', description: 'При source=upload_path: id документа карточки (альтернатива path)' },
+          output_name: { type: 'string', description: 'При source=upload_path: имя новой копии (по умолчанию <исходное>_правленый.xlsx)' },
           find: { type: 'string', description: 'Что заменить' },
           replace: { type: 'string', description: 'На что заменить' },
           all: { type: 'boolean', description: 'Заменить все вхождения, а не первое' },
@@ -7662,9 +8099,73 @@ const DEFS = [
           content: { type: 'string', description: 'Заменить содержимое целиком (текст/PDF)' },
           base64: { type: 'string', description: 'Заменить файл целиком готовыми байтами (PDF и др.)' },
           cell: { type: 'string', description: 'Ячейка для xlsx, например B5' },
+          cells: {
+            type: 'array',
+            description: 'Для xlsx: несколько ячеек [{cell:"B5", value:250}, {cell:"C5", value:"=B5*2"}]',
+            items: {
+              type: 'object',
+              properties: {
+                cell: { type: 'string', description: 'Адрес, например B5' },
+                value: { description: 'Число, строка, формула «=…» или null (очистить)' }
+              }
+            }
+          },
+          range: { type: 'string', description: 'Для xlsx: диапазон вида A1:C3 (вместе с values)' },
+          values: {
+            type: 'array',
+            description: 'Для xlsx: 2D-массив значений для range',
+            items: { type: 'array', items: {} }
+          },
           sheet: { type: 'string', description: 'Лист для xlsx' }
         },
         required: ['path']
+      }
+    }
+  },
+  // ── ФСНБ / ФГИС ЦС (27.12.2026): проверка шифров и сметных цен ──────────
+  {
+    type: 'function',
+    function: {
+      name: 'fsnb_lookup',
+      description: 'ФСНБ: проверка шифров ГЭСН/ФЕР и поиск норм. ОБЯЗАТЕЛЬНО проверяй шифры через этот инструмент и НЕ выдумывай их. '
+        + 'action=search — поиск нормы по наименованию (например «разборка покрытий кровель»); '
+        + 'rate_get — норма по шифру (work_code; укажи base_type: ГЭСН-2022 для ресурсного метода, ФЕР-2020 для базисно-индексного); '
+        + 'resolve — устаревший/короткий шифр (напр. 58-3-1) → действующая редакция по наименованию; '
+        + 'composition — состав ресурсов нормы (труд/машины/материалы); '
+        + 'bases — какие базы загружены и их редакции. Только чтение.',
+      parameters: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['search', 'rate_get', 'resolve', 'composition', 'bases'], description: 'Что сделать' },
+          query: { type: 'string', description: 'Для search: наименование работы' },
+          work_code: { type: 'string', description: 'Для rate_get/resolve/composition: шифр нормы (fer:12-01-004-04, ГЭСНм 15-04-002-01, 58-3-1)' },
+          base_type: { type: 'string', description: 'Явная база: ГЭСН-2022, ГЭСНр-2022, ГЭСНм-2022, ФЕР-2020, ФЕРм-2020 и т.д.' },
+          limit: { type: 'integer', description: 'Для search: сколько результатов (до 20)' }
+        },
+        required: ['action']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'fsnb_index_get',
+      description: 'Индексы и сметные цены ФГИС ЦС (Минстрой России): сметная цена = base_price × index_value. '
+        + 'action=meta — ценовые зоны и периоды (Кировская обл. — price_zone_id 157; актуальный период — первый); '
+        + 'action=indices — индексы по price_zone_id и period_id, или по query/resource_code/group_number. '
+        + 'Цены НЕ выдумывай — только из ответа; в ответе с ценами указывай источник «ФГИС ЦС (Минстрой России)». Только чтение.',
+      parameters: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['meta', 'indices'], description: 'meta — зоны и периоды; indices — сами индексы' },
+          price_zone_id: { type: 'integer', description: 'Ценовая зона (Кировская обл. — 157)' },
+          period_id: { type: 'integer', description: 'Период из action=meta (актуальный — первый)' },
+          group_number: { type: 'integer', description: 'Номер группы однородных ресурсов' },
+          resource_code: { type: 'string', description: 'Код ресурса (частичное совпадение)' },
+          query: { type: 'string', description: 'Поиск по наименованию ресурса/группы' },
+          limit: { type: 'integer', description: 'Сколько строк (до 50)' }
+        },
+        required: ['action']
       }
     }
   }
@@ -8737,7 +9238,8 @@ const HANDLERS = {
     // 500 000 символов модель видела 0,6 %. Теперь отдаём кусками по limit
     // с явным адресом продолжения — «не обрезать» стало требованием.
     const offset = Math.max(0, Number(a.offset) || 0);
-    const limit = Number(a.limit) > 0 ? Number(a.limit) : MAX_DOC_OUT;
+    // D-580 (WP2-2.7): clamp limit до MAX_DOC_OUT.
+    const limit = Math.min(MAX_DOC_OUT, Number(a.limit) > 0 ? Number(a.limit) : MAX_DOC_OUT);
     const paged = (text, label) => {
       const page = sliceWithCursor(text, offset, limit);
       let out = '«' + label + '», текст: всего ' + page.total + ' символов, '
@@ -9659,6 +10161,8 @@ const HANDLERS = {
     const out = [];
     out.push('Работа #' + w.id + (w.work_number ? ' · ' + w.work_number : ''));
     out.push(line('Название', w.work_title));
+    out.push(line('Описание', w.description ? String(w.description).slice(0, 2000) : null));
+    out.push(line('Заметки', w.notes ? String(w.notes).slice(0, 1200) : null));
     out.push(line('Статус', w.work_status));
     out.push(line('Объект', firstOf(w.object_name, w.object_address)));
     out.push(line('Город', w.city));
@@ -9679,6 +10183,7 @@ const HANDLERS = {
     out.push(line('Тендер', w.tender_id ? '#' + w.tender_id : null));
     out.push(line('Доп. соглашение', w.work_kind && w.work_kind !== 'main'
       ? firstOf(w.work_kind, '') + (w.addendum_number ? ' ' + w.addendum_number : '') : null));
+    out.push(line('ID работы', '#' + w.id));
     return clip(out.filter(Boolean).join('\n'));
   },
 
@@ -10587,6 +11092,14 @@ const HANDLERS = {
    */
   async describe_schema(db, user, args) {
     const like = String((args && args.table_like) || '').trim();
+    // D-580 (WP2-2.4): фильтр по ролям — модель не должна видеть структуру
+    // таблиц, которые роли не разрешены (закрытые/чужие данные).
+    const roleAllowed = async (table) => {
+      try {
+        const acc = await mimirSchema.tableAllowedForRole(db, user, table);
+        return !!(acc && acc.ok);
+      } catch (_) { return true; }
+    };
 
     if (!like) {
       const r = await db.query(
@@ -10594,8 +11107,11 @@ const HANDLERS = {
           WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
           ORDER BY table_name`
       );
-      const names = r.rows.map((x) => x.table_name);
-      return clip('Таблиц в public: ' + names.length + '\n' + names.join(', ')
+      const all = r.rows.map((x) => x.table_name);
+      const names = [];
+      for (const t of all) if (await roleAllowed(t)) names.push(t);
+      return clip('Таблиц в public: ' + names.length + ' (разрешены вашей роли; всего в схеме '
+        + all.length + ')\n' + names.join(', ')
         + '\n\nКолонки: вызови describe_schema с table_like');
     }
 
@@ -10608,9 +11124,17 @@ const HANDLERS = {
       const table = l.split(':')[0] || '';
       return table.toLowerCase().includes(needle);
     });
-
     if (lines.length) {
-      return clip('Колонки таблиц по «' + like + '» (' + lines.length + '):\n' + lines.join('\n'));
+      const kept = [];
+      for (const l of lines) {
+        const t = String(l.split(':')[0] || '').trim();
+        if (await roleAllowed(t)) kept.push(l);
+      }
+      if (kept.length) {
+        return clip('Колонки таблиц по «' + like + '» (' + kept.length + '):\n' + kept.join('\n'));
+      }
+      // Таблицы нашлись, но роли не разрешены — не раскрываем их состав.
+      return 'не найдено: таблиц по «' + like + '», доступных вашей роли, нет';
     }
 
     // Кэш мимира исключает служебные таблицы — если таблица есть в БД,
@@ -10624,9 +11148,11 @@ const HANDLERS = {
         LIMIT 20`,
       ['%' + like + '%']
     );
-    if (!r.rows.length) return 'не найдено: таблиц по «' + like + '» нет';
-    return clip('Колонки таблиц по «' + like + '» (' + r.rows.length + '):\n'
-      + r.rows.map((x) => x.table_name + ': ' + x.cols).join('\n'));
+    const rows = [];
+    for (const x of (r.rows || [])) if (await roleAllowed(x.table_name)) rows.push(x);
+    if (!rows.length) return 'не найдено: таблиц по «' + like + '» нет';
+    return clip('Колонки таблиц по «' + like + '» (' + rows.length + '):\n'
+      + rows.map((x) => x.table_name + ': ' + x.cols).join('\n'));
   },
 
   /**
@@ -14318,6 +14844,8 @@ const HANDLERS = {
     const uid = Number(user && user.id) || 0;
     if (!uid) return 'не удалось: не определён пользователь';
 
+    // xlsx: после правки возвращаем актуальные значения (changed) — РП и модель
+    // видят, что именно изменилось (27.12.2026).
     const res = await files.editAgentFile(uid, a);
     // ── Та же автопривязка, что у write_agent_file (01.12.2026) ──────────
     // Правка файла в песочнице сама по себе бесполезна: РП правку не увидит,
@@ -17562,6 +18090,15 @@ const HANDLERS = {
       ).catch(() => ({ rows: [] }))).rows[0];
       if (w) workId = Number(w.id);
     }
+    // D-580 (WP2-2.5): NO_ARG только когда не передан НИ ОДИН id. Если
+    // передан tender_id, а работы по нему ещё нет — это NOT_FOUND с
+    // объяснением, а не «нужен work_id» (раньше модель ходила по кругу,
+    // пытаясь создать работу).
+    if (!workId && !onlyEmp && tenderId) {
+      return fail('NOT_FOUND', 'по тендеру #' + tenderId
+        + ' работа ещё не создана — допусков и бригады нет; передай employee_id '
+        + 'или дождись создания работы', hintForCode('NOT_FOUND'));
+    }
     if (!workId && !onlyEmp) {
       return fail('NO_ARG', 'не удалось: нужен work_id, tender_id или employee_id');
     }
@@ -17728,6 +18265,13 @@ const HANDLERS = {
          ORDER BY id DESC LIMIT 1`, [tenderId]
       ).catch(() => ({ rows: [] }))).rows[0];
       if (w) workId = Number(w.id);
+    }
+    // D-580 (WP2-2.5): при переданном tender_id без работы — NOT_FOUND, а не
+    // NO_ARG (модель не должна думать, что забыла аргумент).
+    if (!workId && tenderId) {
+      return fail('NOT_FOUND', 'по тендеру #' + tenderId
+        + ' работа ещё не создана — бригады и допусков нет; дождись создания работы',
+        hintForCode('NOT_FOUND'));
     }
     if (!workId) {
       return fail('NO_ARG', 'не удалось: нужен work_id или tender_id');
@@ -18249,6 +18793,461 @@ const HANDLERS = {
       + (r.cached ? ' (из кэша)' : '') + ':\n\n' + r.text;
   },
 
+  /**
+   * D-580 (WP3-3.2): поиск сотрудников по ФИО (для голоса Олава и чата).
+   * Возвращает ФИО + id + должность, чтобы модель называла человека, а не id.
+   */
+  async search_employees(db, user, args) {
+    const people = require('./mimir-people');
+    const a = args || {};
+    const r = await people.searchEmployees(db, a.query, a.limit);
+    if (!r.ok) return fail('NO_ARG', 'не удалось: ' + r.error);
+    if (!r.rows.length) {
+      return 'не найдено: сотрудников по «' + String(a.query || '').trim()
+        + '» нет. Попробуй варианты написания (Гажилиев/Гажелиев) или должность.';
+    }
+    const lines = r.rows.map((x) => '#' + x.id + ' ' + (x.full_name || 'Без ФИО')
+      + (x.position ? ' — ' + x.position : '')
+      + (x.is_active === false ? ' (неактивен)' : ''));
+    return clip('Найдено ' + r.rows.length + ':\n' + lines.join('\n')
+      + '\n\nВ ответе человеку называй ФИО и должность (не id). Подробнее — get_employee(id).');
+  },
+
+  async get_employee(db, user, args) {
+    const people = require('./mimir-people');
+    const a = args || {};
+    const r = await people.getEmployee(db, a.id);
+    if (!r.ok) return r.notFound ? fail('NOT_FOUND', 'не найдено: ' + r.error) : fail('DB_QUERY', 'не удалось: ' + r.error);
+    const x = r.row;
+    const parts = ['ФИО: ' + (x.full_name || 'не указано')];
+    for (const [k, label] of [['position', 'Должность'], ['phone', 'Телефон'], ['email', 'Почта'],
+      ['role_tag', 'Роль'], ['is_active', 'Активен'], ['readiness_status', 'Готовность']]) {
+      if (x[k] != null && x[k] !== '') parts.push(label + ': ' + x[k]);
+    }
+    return clip('Сотрудник #' + x.id + '\n' + parts.join('\n'));
+  },
+
+  async get_user_activity(db, user, args) {
+    const people = require('./mimir-people');
+    const a = args || {};
+    const r = await people.getUserActivity(db, a.user_id);
+    if (!r.ok) return fail('NO_ARG', 'не удалось: ' + r.error);
+    return clip(r.message);
+  },
+
+  /**
+   * Кто был в офисе / график офиса и часы по СКУД за дату (26.12.2026).
+   *
+   * Зачем: в голосе и в чате на «кто сегодня был в офисе» модель шла по пути
+   * describe_schema → query_data (2+ шагов) и на 12-секундном дедлайне
+   * отвечала «данных нет». Один вызов даёт статусы staff_plan и часы
+   * office_hours_daily с ФИО/должностью; пусто за дату — так и говорит с датой.
+   * Права — через tableAllowedForRole (модуль office_schedule), как в UI.
+   */
+  async get_office_schedule(db, user, args) {
+    const { mskDay, hhmmWallClock } = require('../lib/msk');
+    const a = args || {};
+    const today = mskDay();
+    // Дата: явная YYYY-MM-DD или сегодня МСК; «вчера» считай от даты МСК в промпте.
+    let date = String(a.date || '').trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = today;
+    const mode = ['board', 'hours', 'both'].includes(String(a.mode || '')) ? String(a.mode) : 'both';
+
+    const acc = await mimirSchema.tableAllowedForRole(db, user, 'office_hours_daily');
+    if (!acc || !acc.ok) {
+      return 'нельзя [NO_ACCESS]: нет доступа к графику офиса у вашей роли ('
+        + (acc && acc.why ? acc.why : 'нет права модуля') + ').';
+    }
+
+    const STATUS_LABELS = {
+      'оф': 'в офисе', 'уд': 'удалёнка', 'об': 'на объекте', 'км': 'командировка',
+      'пг': 'встреча/переговоры', 'уч': 'учёба', 'ск': 'склад', 'бн': 'больничный',
+      'сс': 'за свой счёт', 'вх': 'выходной', 'отп': 'отпуск', 'нп': 'не подтверждён'
+    };
+
+    let planRows = [];
+    let hourRows = [];
+    try {
+      if (mode !== 'hours') {
+        const r = await db.query(
+          `SELECT COALESCE(NULLIF(btrim(u.name),''), NULLIF(btrim(s.name),''), NULLIF(btrim(sp.fio),'')) AS name,
+                  u.role, s.position, sp.status_code, sp.note, sp.work_id, w.work_title
+             FROM staff_plan sp
+             JOIN staff s ON s.id = sp.staff_id
+             LEFT JOIN users u ON u.id = s.user_id
+             LEFT JOIN works w ON w.id = sp.work_id
+            WHERE sp.date = $1::date
+              AND sp.status_code IS NOT NULL AND sp.status_code <> ''
+            ORDER BY sp.status_code, name`, [date]
+        );
+        planRows = r.rows || [];
+      }
+      if (mode !== 'board') {
+        const r = await db.query(
+          `SELECT COALESCE(NULLIF(btrim(u.name),''), NULLIF(btrim(s.name),'')) AS name,
+                  s.position,
+                  COALESCE(oh.manual_minutes, oh.office_minutes)::int AS minutes,
+                  oh.manual_minutes, oh.office_minutes, oh.first_in, oh.last_out,
+                  COALESCE(NULLIF(btrim(sp.status_code),''), NULL) AS status_code
+             FROM office_hours_daily oh
+             JOIN staff s ON s.id = oh.staff_id
+             LEFT JOIN users u ON u.id = s.user_id
+             LEFT JOIN LATERAL (
+               SELECT status_code FROM staff_plan p
+                WHERE p.staff_id = oh.staff_id AND p.date = oh.date
+                ORDER BY p.id DESC LIMIT 1
+             ) sp ON true
+            WHERE oh.date = $1::date
+            ORDER BY name`, [date]
+        );
+        hourRows = r.rows || [];
+      }
+    } catch (e) {
+      return fail('DB_QUERY', 'не удалось получить график офиса за ' + date + ': ' + (e && e.message ? e.message : 'ошибка БД'));
+    }
+
+    // Сводим по ФИО: статус из board, часы из hours.
+    const byName = new Map();
+    for (const x of planRows) {
+      const n = String(x.name || 'Без ФИО').trim();
+      const cur = byName.get(n) || { name: n, position: x.position || '', status: '', work: '' };
+      cur.position = cur.position || x.position || '';
+      cur.status = STATUS_LABELS[x.status_code] || x.status_code || '';
+      if (x.work_title) cur.work = x.work_title;
+      byName.set(n, cur);
+    }
+    for (const x of hourRows) {
+      const n = String(x.name || 'Без ФИО').trim();
+      const cur = byName.get(n) || { name: n, position: x.position || '', status: '', work: '' };
+      cur.position = cur.position || x.position || '';
+      if (!cur.status && x.status_code) cur.status = STATUS_LABELS[x.status_code] || x.status_code;
+      cur.minutes = Number(x.minutes) || 0;
+      cur.hours = Math.round((cur.minutes / 60) * 10) / 10;
+      // first_in/last_out — timestamp without time zone: `pg` отдаёт Date,
+      // String(Date).slice(0,5) давал «Wed D» (дефект на проде 27.12.2026).
+      // hhmmWallClock берёт локальные компоненты (см. src/lib/msk.js).
+      cur.in = x.first_in ? (hhmmWallClock(x.first_in) || '') : '';
+      cur.out = x.last_out ? (hhmmWallClock(x.last_out) || '') : '';
+      byName.set(n, cur);
+    }
+    const people = [...byName.values()];
+    if (!people.length) {
+      return JSON.stringify({
+        date, count: 0,
+        note: 'За ' + date + ' записей в графике офиса нет (ни статусов staff_plan, ни часов office_hours_daily). '
+          + 'Посмотри соседнюю дату через get_office_schedule(date=…).',
+      });
+    }
+    const inOffice = planRows.filter((x) => x.status_code === 'оф').length;
+    const lines = people.slice(0, 60).map((p) => {
+      const bits = [p.position, p.status, (p.hours != null ? p.hours + ' ч' : ''), (p.in ? p.in + '–' + p.out : ''), p.work].filter(Boolean);
+      return '- ' + p.name + (bits.length ? ' — ' + bits.join(' · ') : '');
+    });
+    return clip(JSON.stringify({
+      date, count: people.length, in_office: inOffice,
+      people: people.slice(0, 60),
+      text: 'За ' + date + ' в графике офиса ' + people.length + ' чел.'
+        + (inOffice ? ' (в офисе — ' + inOffice + ')' : '') + ':\n' + lines.join('\n'),
+      note: people.length > 60 ? 'Показаны первые 60 из ' + people.length + '. Уточни дату.' : undefined,
+    }));
+  },
+
+  // ── D-580 (WP10): глубокий интернет-ресёрч ──────────────────────────────
+  async web_search_multi(db, user, args) {
+    const ws = require('./mimir-web-search');
+    const a = args || {};
+    const queries = Array.isArray(a.queries) ? a.queries : (a.query ? [a.query] : []);
+    const r = await ws.searchMulti(queries, {
+      maxResults: a.max_results, limit: a.limit,
+      includeDomains: a.include_domains, excludeDomains: a.exclude_domains,
+    });
+    if (!r.ok) return fail('NO_ARG', 'не удалось: ' + (r.warning || 'нет запросов'));
+    const lines = r.sources.map((s, i) => (i + 1) + '. ' + s.title + '\n   ' + s.url
+      + (s.snippet ? '\n   ' + s.snippet.slice(0, 200) : ''));
+    return clip(JSON.stringify({
+      ok: true, queries: r.queries, count: r.sources.length,
+      sources: r.sources.slice(0, 40),
+      warning: r.warning || null, errors: r.errors.slice(0, 5),
+      text: lines.join('\n') || 'поиск не дал ссылок',
+    }));
+  },
+
+  async web_fetch(db, user, args) {
+    const wf = require('./mimir-web-fetch');
+    const a = args || {};
+    const url = String(a.url || '').trim();
+    if (!url) return fail('NO_ARG', 'не удалось: нужен url');
+    const r = await wf.fetchUrl(url, { maxChars: a.max_chars });
+    if (!r.ok) {
+      const code = r.status === 'robots' || r.status === 'ssrf' ? 'NO_ACCESS'
+        : (r.status === '404' || r.status === 'blocked' ? 'NOT_FOUND' : 'PROVIDER');
+      return fail(code, 'не удалось прочитать страницу: ' + (r.error || r.status) + ' (' + url + ')');
+    }
+    return clip(JSON.stringify({
+      ok: true, url: r.url, final_url: r.finalUrl, title: r.title, kind: r.kind,
+      chars: r.chars, truncated: r.truncated, hash: r.hash,
+      text: r.text, links: (r.links || []).slice(0, 20), tables: (r.tables || []).slice(0, 5),
+      pdf_pages: r.pdf_pages || 0,
+    }));
+  },
+
+  async start_research(db, user, args) {
+    const jobs = require('./mimir-research-job');
+    const a = args || {};
+    const convId = Number(a.__conversationId || a.conversation_id) || 0;
+    const r = await jobs.createJob(db, user, {
+      topic: a.topic, conversationId: convId, timeBudgetSec: a.time_budget_sec,
+      maxSources: a.max_sources, contextRef: a.__contextRef || null,
+    });
+    if (!r.ok) return fail('BAD_ARG', 'не удалось создать задание ресёрча: ' + r.error);
+    return clip(JSON.stringify({
+      ok: true, job_id: r.job.id, status: r.job.status, phase: r.job.phase,
+      time_budget_sec: r.job.time_budget_sec, max_sources: r.job.max_sources,
+      message: 'Глубокий ресёрч запущен в фоне. Прогресс — research_job_status(job_id). '
+        + 'Следи за ним и по завершении пришли РП отчёт с источниками.',
+    }));
+  },
+
+  async research_job_status(db, user, args) {
+    const jobs = require('./mimir-research-job');
+    const a = args || {};
+    const job = await jobs.getJob(db, user, a.job_id);
+    if (!job) return fail('NOT_FOUND', 'задание ресёрча #' + Number(a.job_id || 0) + ' не найдено');
+    return clip(JSON.stringify({
+      ok: true, id: job.id, topic: job.topic, status: job.status, phase: job.phase,
+      progress: job.progress, sources_found: job.sources_found, sources_read: job.sources_read,
+      sources_verified: job.sources_verified, queries_done: job.queries_done,
+      report_summary: job.report_summary || null,
+      report_chars: job.report_md ? String(job.report_md).length : 0,
+      report_md: job.report_md ? String(job.report_md).slice(0, 20000) : null,
+      error: job.error_text || null,
+    }));
+  },
+
+  async cancel_research(db, user, args) {
+    const jobs = require('./mimir-research-job');
+    const a = args || {};
+    const r = await jobs.cancelJob(db, user, a.job_id);
+    if (!r.ok) return fail('NOT_FOUND', 'не удалось отменить задание: ' + r.error);
+    return JSON.stringify({ ok: true, job_id: r.job_id, status: r.status, message: 'Задание ресёрча остановлено.' });
+  },
+
+  // ── D-580 (WP8): субагенты Мимира ────────────────────────────────────────
+  async spawn_agent(db, user, args) {
+    const sub = require('./mimir-subagents');
+    const a = args || {};
+    const convId = Number(a.__conversationId || a.conversation_id) || 0;
+    if (!convId) return fail('NO_ARG', 'не удалось: нет conversation_id для субагента');
+    const r = await sub.spawn(db, user, {
+      type: a.type, goal: a.goal, instructions: a.instructions, context: a.context,
+      model: a.model, allowed_tools: a.allowed_tools, turnId: a.__turnId || null,
+    }, {
+      conversationId: convId, runId: a.__runId || null,
+      contextRef: a.__contextRef || null, log: null,
+    });
+    if (!r.ok) return fail('BAD_ARG', 'не удалось запустить агента: ' + r.error);
+    return clip(JSON.stringify({
+      ok: true, agent_id: r.id, type: r.type, status: 'running',
+      message: 'Агент #' + r.id + ' запущен (' + r.type + '). Продолжай свой анализ и потом wait_agent(['
+        + r.id + ']). Результат: summary/facts/sources/gaps.',
+    }));
+  },
+
+  async wait_agent(db, user, args) {
+    const sub = require('./mimir-subagents');
+    const a = args || {};
+    const ids = Array.isArray(a.ids) ? a.ids : (a.id ? [a.id] : []);
+    if (!ids.length) return fail('NO_ARG', 'не удалось: нужен ids агентов');
+    const convId = Number(a.__conversationId || a.conversation_id) || 0;
+    const r = await sub.wait(db, ids, a.timeout_ms, convId);
+    if (!r.ok) return fail('NO_ARG', 'не удалось: ' + r.error);
+    return clip(JSON.stringify({ ok: true, agents: r.agents }));
+  },
+
+  async send_to_agent(db, user, args) {
+    const sub = require('./mimir-subagents');
+    const a = args || {};
+    const r = await sub.send(db, user, a.id, a.message);
+    if (!r.ok) return fail('BAD_ARG', 'не удалось: ' + r.error);
+    return JSON.stringify({ ok: true, agent_id: r.id, queued: true, message: 'Уточнение передано агенту.' });
+  },
+
+  async list_agents(db, user, args) {
+    const sub = require('./mimir-subagents');
+    const a = args || {};
+    const convId = Number(a.__conversationId || a.conversation_id) || 0;
+    if (!convId) return fail('NO_ARG', 'не удалось: нет conversation_id');
+    const rows = await sub.list(db, user, convId, a.limit);
+    if (!rows.length) return 'Субагентов в этой беседе ещё не было.';
+    return clip(rows.map((r) => '#' + r.id + ' [' + r.type + '] ' + r.status + ' — '
+      + String(r.goal || '').slice(0, 100)
+      + (r.facts_count ? ' · фактов ' + r.facts_count : '')
+      + (r.error_text ? ' · ошибка: ' + String(r.error_text).slice(0, 100) : '')).join('\n'));
+  },
+
+  // ── D-580 (WP7): личная память пользователя ────────────────────────────
+  async remember(db, user, args) {
+    const mem = require('./mimir-memory');
+    const a = args || {};
+    const uid = Number(user && user.id) || 0;
+    if (!uid) return fail('NO_ACCESS', 'нельзя: не удалось определить пользователя');
+    const scope = String(a.scope || 'user').toLowerCase() === 'object'
+      ? (a.__objectKey ? 'object:' + String(a.__objectKey) : 'user')
+      : 'user';
+    const r = await mem.remember(db, uid, {
+      text: a.text, kind: a.kind, scopeKey: scope,
+      sourceMessageId: a.__messageId || null,
+    });
+    if (!r.ok) return fail('NO_ARG', 'не удалось: ' + r.error);
+    return JSON.stringify({
+      ok: true, id: r.id, duplicate: !!r.duplicate,
+      message: r.duplicate ? 'Уже помню этот факт' : 'Запомнил: ' + mem.cleanText(a.text).slice(0, 200),
+      scope,
+    });
+  },
+
+  async recall_memory(db, user, args) {
+    const mem = require('./mimir-memory');
+    const a = args || {};
+    const uid = Number(user && user.id) || 0;
+    if (!uid) return fail('NO_ACCESS', 'нельзя: не удалось определить пользователя');
+    const scopeKey = String(a.scope || '').toLowerCase() === 'object' && a.__objectKey
+      ? 'object:' + String(a.__objectKey) : undefined;
+    const rows = await mem.recall(db, uid, a.query, { scopeKey });
+    if (!rows.length) return 'В памяти по этому запросу ничего нет.';
+    return clip(rows.map((r) => '#' + r.id + ' [' + r.kind + (r.scope_key && r.scope_key !== 'user' ? ' · ' + r.scope_key : '') + '] '
+      + r.text).join('\n'));
+  },
+
+  async forget(db, user, args) {
+    const mem = require('./mimir-memory');
+    const a = args || {};
+    const uid = Number(user && user.id) || 0;
+    if (!uid) return fail('NO_ACCESS', 'нельзя: не удалось определить пользователя');
+    const r = await mem.forget(db, uid, a.memory_id);
+    if (!r.ok) return r.notFound ? fail('NOT_FOUND', 'не найдено: ' + r.error) : fail('DB_QUERY', 'не удалось: ' + r.error);
+    return 'Забыл запись #' + Number(a.memory_id) + '.';
+  },
+
+  /**
+   * D-580 (WP2-2.3): проверка арифметики в целых копейках.
+   * Модель регулярно ошибается в суммах (200 051 при слагаемых 210 051),
+   * считает накладные не от той базы и путает 15%/5%/12%. Инструмент — не
+   * write, считает по единой формуле tender-cost-formula.js.
+   */
+  async calc_check(db, user, args) {
+    const f = require('./tender-cost-formula');
+    const a = args || {};
+    const mode = String(a.mode || '').trim();
+    const out = (obj) => JSON.stringify(obj);
+
+    if (mode === 'tender') {
+      const r = f.computeTenderCost({
+        blocks: a.blocks || {},
+        settings: a.settings || {},
+        markup_multiplier: a.markup_multiplier,
+      });
+      return out({ ok: true, mode: 'tender', ...r });
+    }
+
+    if (mode === 'items') {
+      const items = Array.isArray(a.items) ? a.items : [];
+      if (!items.length) return fail('NO_ARG', 'не удалось: для mode=items нужен непустой массив items [{qty, price}]');
+      let total = 0;
+      const rows = [];
+      let issues = 0;
+      for (const it of items) {
+        const qty = Number(it && it.qty);
+        const price = Number(it && it.price);
+        const claimed = (it && it.sum != null) ? Number(it.sum) : (it && it.amount != null ? Number(it.amount) : null);
+        if (!Number.isFinite(qty) || !Number.isFinite(price)) {
+          rows.push({ name: (it && it.name) || '', error: 'qty/price не числа' });
+          issues++;
+          continue;
+        }
+        const sumC = Math.round(qty * f.cents(price));
+        total += sumC;
+        const okRow = claimed == null || Math.abs(sumC - f.cents(claimed)) < 1;
+        if (!okRow) issues++;
+        rows.push({
+          name: (it && it.name) || '', qty, price,
+          sum: f.rub(sumC),
+          ...(claimed != null ? { claimed: claimed, match: okRow, diff: f.rub(sumC - f.cents(claimed)) } : {}),
+        });
+      }
+      const expected = a.expected != null ? Number(a.expected) : null;
+      const totalRub = f.rub(total);
+      const match = expected == null ? null : Math.abs(total - f.cents(expected)) < 1;
+      return out({
+        ok: issues === 0 && (match !== false),
+        mode: 'items', rows, total: totalRub,
+        ...(expected != null ? { expected, match, diff: f.rub(total - f.cents(expected)) } : {}),
+        issues,
+      });
+    }
+
+    if (mode === 'expr') {
+      const raw = String(a.expr || '').trim();
+      if (!raw) return fail('NO_ARG', 'не удалось: для mode=expr нужна строка expr');
+      // Безопасный разбор выражений: только числа, + - * / ( ) и проценты «N% от X».
+      const calcOne = (line) => {
+        // «210 051» — разряды пробелом: склеиваем пробелы ВНУТРИ числа
+        // (210 051 → 210051), иначе выражение «210 051 + 15 000» непарсится.
+        const s = String(line || '').trim().replace(/[,.](?=\d)/g, '.').replace(/(\d)\s+(?=\d)/g, '$1').replace(/\s+/g, ' ');
+        if (!s) return null;
+        // Форма «X = выражение» или «выражение = X» — проверяем равенство.
+        let expr = s;
+        let claimed = null;
+        const eq = s.match(/^(.+?)\s*=\s*(.+)$/);
+        if (eq) {
+          const left = eq[1].trim(); const right = eq[2].trim();
+          const leftHasOp = /[+\-*/()%]/.test(left.replace(/^\s*-?\d+(\.\d+)?\s*$/, ''));
+          const rightHasOp = /[+\-*/()%]/.test(right.replace(/^\s*-?\d+(\.\d+)?\s*$/, ''));
+          if (leftHasOp && !rightHasOp) { expr = left; claimed = right; }
+          else if (rightHasOp && !leftHasOp) { expr = right; claimed = left; }
+          else { expr = right; claimed = left; }
+        }
+        // «10% от 5000» → (5000*10/100)
+        expr = expr.replace(/(\d+(?:\.\d+)?)\s*%\s*от\s*(\d+(?:\.\d+)?)/giu, '(($2)*($1)/100)');
+        if (!/^[0-9+\-*/().\s]+$/.test(expr)) {
+          return { line: s, error: 'недопустимые символы в выражении (только числа и + - * / ( ))' };
+        }
+        let val;
+        try {
+          // eslint-disable-next-line no-new-func
+          val = Function('"use strict"; return (' + expr + ');')();
+        } catch (e) {
+          return { line: s, error: 'выражение не посчитано: ' + e.message };
+        }
+        if (!Number.isFinite(val)) return { line: s, error: 'результат не число' };
+        const vc = f.cents(val);
+        const row = { line: s, expr, value: f.rub(vc) };
+        if (claimed != null && /^-?\d+(\.\d+)?$/.test(String(claimed).replace(/\s+/g, ''))) {
+          const cc = f.cents(Number(String(claimed).replace(/\s+/g, '')));
+          row.claimed = f.rub(cc);
+          row.match = Math.abs(vc - cc) < 1;
+          if (!row.match) row.diff = f.rub(vc - cc);
+        }
+        return row;
+      };
+      const lines = raw.split(/[;\n]+/).map((x) => x.trim()).filter(Boolean);
+      const rows = lines.map(calcOne).filter(Boolean);
+      let ok = rows.every((r) => !r.error && r.match !== false);
+      let expected = a.expected != null ? Number(a.expected) : null;
+      let expectedMatch = null;
+      if (expected != null && rows.length === 1 && rows[0].value != null) {
+        expectedMatch = Math.abs(f.cents(rows[0].value) - f.cents(expected)) < 1;
+        if (!expectedMatch) ok = false;
+      }
+      return out({
+        ok, mode: 'expr', rows,
+        ...(expected != null && rows.length === 1 ? { expected, match: expectedMatch, diff: f.rub(f.cents(rows[0].value) - f.cents(expected)) } : {}),
+      });
+    }
+
+    return fail('NO_ARG', 'не удалось: mode должен быть tender, items или expr');
+  },
+
   // ═════════════════════════════════════════════════════════════════════════
   // ОБЩАЯ ПАПКА ОФИСА (17.12.2026)
   // ═════════════════════════════════════════════════════════════════════════
@@ -18274,8 +19273,53 @@ const HANDLERS = {
   },
 
   async edit_shared_file(db, user, args) {
+    const a = args || {};
+    // ── Правка xlsx из карточки/чата (27.12.2026) ─────────────────────────
+    // Файл в uploads/ не перезаписываем: копируем в рабочую папку агента,
+    // правим копию (cells/range/cell+replace, стили/формулы сохраняются) и
+    // отдаём её в ленту через тот же контракт, что write_agent_file.
+    if (String(a.source || '').toLowerCase() === 'upload_path') {
+      return editUploadedXlsx(db, user, a);
+    }
     const ops = require('./shared-drive-ops');
-    return ops.editFile(user, args);
+    return ops.editFile(user, a);
+  },
+
+  // ── ФСНБ / ФГИС ЦС (27.12.2026): read-only через python3-прослойку ───────
+  async fsnb_lookup(db, user, args) {
+    const fsnb = require('./mimir-fsnb');
+    const a = args || {};
+    const action = String(a.action || '').trim();
+    if (!['search', 'rate_get', 'resolve', 'composition', 'bases'].includes(action)) {
+      return fail('NO_ARG', 'не удалось: action должен быть search | rate_get | resolve | composition | bases');
+    }
+    const r = await fsnb.runBridge(action, {
+      query: a.query, work_code: a.work_code || a.code, base_type: a.base_type, limit: a.limit
+    });
+    // Отказ прослойки отдаём как JSON {ok:false,error}: модель видит подсказку
+    // («норма не найдена — ищи по наименованию»), а не плоскую строку.
+    if (!r || !r.ok) return clip(JSON.stringify({ ok: false, action, error: String((r && r.error) || 'ФСНБ не ответила').slice(0, 400) }));
+    return clip(JSON.stringify(r));
+  },
+
+  async fsnb_index_get(db, user, args) {
+    const fsnb = require('./mimir-fsnb');
+    const a = args || {};
+    const action = String(a.action || '').trim();
+    if (action === 'meta') {
+      const r = await fsnb.runBridge('index_meta', {});
+      if (!r || !r.ok) return clip(JSON.stringify({ ok: false, action, error: String((r && r.error) || 'индексы ФГИС ЦС не ответили').slice(0, 400) }));
+      return clip(JSON.stringify(r));
+    }
+    if (action !== 'indices') {
+      return fail('NO_ARG', 'не удалось: action должен быть meta | indices');
+    }
+    const r = await fsnb.runBridge('index_get', {
+      price_zone_id: a.price_zone_id, period_id: a.period_id, group_number: a.group_number,
+      resource_code: a.resource_code, query: a.query, limit: a.limit
+    });
+    if (!r || !r.ok) return clip(JSON.stringify({ ok: false, action, error: String((r && r.error) || 'индексы ФГИС ЦС не ответили').slice(0, 400) }));
+    return clip(JSON.stringify(r));
   }
 };
 
@@ -18303,7 +19347,90 @@ function getToolDefinitions() {
  */
 const OBJECT_FREE_TOOLS = new Set(['web_search', 'describe_schema', 'show_preview', 'search_files', 'read_contract',
   'list_shared_drive', 'write_shared_file', 'edit_shared_file',
-  'research_plan', 'research_note', 'research_status', 'research_finish', 'load_skill']);
+  'research_plan', 'research_note', 'research_status', 'research_finish', 'load_skill',
+  'calc_check', 'search_employees', 'get_employee', 'get_user_activity', 'get_office_schedule',
+  'fsnb_lookup', 'fsnb_index_get',
+  'remember', 'recall_memory', 'forget',
+  'web_search_multi', 'web_fetch', 'start_research', 'research_job_status', 'cancel_research',
+  'spawn_agent', 'wait_agent', 'send_to_agent', 'list_agents']);
+
+/**
+ * D-580 (20.12.2026): инструменты, для которых сервер ВПРАВЕ подставить
+ * `session_uid` из доверенного контекста беседы (`ctx.chain.session_uid`),
+ * если модель не указала его сама.
+ *
+ * Зачем: в чате по тендеру/заявке РП уже открыл карточку, сессия просчёта
+ * известна серверу (`ctx.chain.session_uid`), но модель регулярно забывает
+ * передать `session_uid` в write-инструменты (run 440 — единственная ошибка
+ * недели, `set_positions` без uid). Просить модель угадывать uid — неверно:
+ * доверенный источник — контекст беседы, а не аргументы модели.
+ *
+ * Правила:
+ *  - подставляем ТОЛЬКО если модель не передала `session_uid` и не указала
+ *    другой объект (`tender_id`/`pre_tender_id`/`work_id`) в аргументах;
+ *  - для инструментов, где автофолбэк опасен (удаление/сброс/откат), —
+ *    запрещён: лучше честный NO_ARG/вопрос, чем удалить не ту сессию;
+ *  - автосоздание сессии — только у `run_analysis`/`create_analysis_session`
+ *    (они сами умеют создавать); для остальных без сессии — честный NOT_FOUND
+ *    с подсказкой.
+ */
+const SESSION_FALLBACK_TOOLS = new Set([
+  'patch_position', 'patch_positions', 'run_calc', 'edit_finance',
+  'add_position', 'delete_position', 'set_positions', 'answer_gap',
+  'edit_mtr', 'edit_plan', 'edit_estimate', 'remove_mtr',
+  'finalize_calc', 'approve_all', 'apply_expert_norm',
+  'request_docs', 'cancel_analysis', 'save_to_card', 'verify_card_write',
+  'make_excel', 'make_report', 'edit_crew', 'edit_visits', 'refine_file',
+  'get_analysis', 'get_smeta', 'preview_tkp', 'preview_calc', 'expert_norms',
+  'diff_customer_xlsx',
+]);
+
+/** Инструменты, где фолбэк session_uid ЗАПРЕЩЁН (необратимые/разрушительные). */
+const SESSION_NO_FALLBACK_TOOLS = new Set([
+  'delete_session', 'reset_stage', 'undo_last', 'delete_positions',
+]);
+
+/** Инструменты, которые сами умеют создать сессию по объекту. */
+const SESSION_CREATE_TOOLS = new Set(['run_analysis', 'create_analysis_session']);
+
+/**
+ * Доверенный `session_uid` из контекста беседы или поиск существующей
+ * сессии по объекту (для write-инструментов). Возвращает:
+ *   { uid, source: 'context'|'lookup'|null, error?, notFound? }
+ */
+async function resolveSessionUidForTool(db, user, tool, args, contextRef) {
+  const a = args || {};
+  const explicit = String(a.session_uid || '').trim();
+  if (explicit) return { uid: explicit, source: 'explicit' };
+  if (!SESSION_FALLBACK_TOOLS.has(tool) || SESSION_NO_FALLBACK_TOOLS.has(tool)) {
+    return { uid: null, source: null };
+  }
+  // Модель указала ДРУГОЙ объект — не подменяем его сессией из контекста:
+  // иначе write ушёл бы не в тот тендер.
+  const argTender = Number(a.tender_id) || 0;
+  const argPre = Number(a.pre_tender_id) || 0;
+  const argWork = Number(a.work_id) || 0;
+  const ctxHasOther = contextRef && (Number(contextRef.tender_id) || Number(contextRef.pre_tender_id) || Number(contextRef.work_id));
+  if (argTender || argPre || argWork) {
+    // Если аргумент совпадает с контекстом — можно подставить uid контекста.
+    const sameAsCtx = contextRef && (
+      (argTender && Number(contextRef.tender_id) === argTender)
+      || (argPre && Number(contextRef.pre_tender_id) === argPre)
+      || (argWork && Number(contextRef.work_id) === argWork)
+    );
+    if (!sameAsCtx) return { uid: null, source: null };
+  } else if (!ctxHasOther) {
+    return { uid: null, source: null };
+  }
+  // 1) Доверенный uid из цепочки беседы.
+  const ctxUid = contextRef && String(contextRef.session_uid || '').trim();
+  if (ctxUid) return { uid: ctxUid, source: 'context' };
+  // 2) Ищем существующую сессию по объекту (без автосоздания).
+  const found = await sessionForArgs(db, a.tender_id || a.pre_tender_id || a.work_id
+    ? a : { tender_id: a.tender_id || (contextRef && contextRef.tender_id), pre_tender_id: a.pre_tender_id || (contextRef && contextRef.pre_tender_id), work_id: a.work_id || (contextRef && contextRef.work_id) }, user).catch(() => null);
+  if (found && found.ok && found.sess) return { uid: found.sess.session_uid, source: 'lookup' };
+  return { uid: null, source: null };
+}
 
 async function executeTool(db, user, name, args, opts) {
   const tool = String(name || '').trim();
@@ -18348,6 +19475,51 @@ async function executeTool(db, user, name, args, opts) {
     args = Object.assign({}, args, {
       __conversationId: Number(runtime.conversationId || runtime.conversation_id) || 0
     });
+  }
+
+  // ── D-580 (WP7): ключ объекта для памяти (scope=object) ──────────────────
+  if (runtime && runtime.contextRef && runtime.contextRef.objectKey) {
+    args = Object.assign({}, args, { __objectKey: String(runtime.contextRef.objectKey) });
+  }
+  // ── D-580 (WP8/WP10): контекст для субагентов/ресёрча ────────────────────
+  if (runtime && runtime.contextRef) {
+    args = Object.assign({}, args, { __contextRef: runtime.contextRef });
+  }
+  if (runtime && runtime.runId) {
+    args = Object.assign({}, args, { __runId: Number(runtime.runId) || null });
+  }
+
+  // ── D-580: серверный фолбэк session_uid из доверенного контекста ───────
+  // Модель забывает uid (26 write-инструментов требуют его в аргументах).
+  // Берём uid из ctx.chain (передан роутом как opts.contextRef) или ищем
+  // существующую сессию по объекту; для разрушительных инструментов фолбэк
+  // запрещён; если сессии нет — не вызываем хендлер, отдаём NOT_FOUND с
+  // понятной подсказкой (а не «нужен session_uid»).
+  if (SESSION_FALLBACK_TOOLS.has(tool) || SESSION_NO_FALLBACK_TOOLS.has(tool)) {
+    const argsHasUid = String((args || {}).session_uid || '').trim();
+    if (!argsHasUid && !SESSION_NO_FALLBACK_TOOLS.has(tool)) {
+      const resolved = await resolveSessionUidForTool(db, user, tool, args, runtime && runtime.contextRef);
+      if (resolved && resolved.uid) {
+        args = Object.assign({}, args || {}, { session_uid: resolved.uid });
+      } else if (!SESSION_CREATE_TOOLS.has(tool)) {
+        // Сессии по объекту нет — и это НЕ инструмент создания. Не даём
+        // хендлеру сказать «нужен session_uid»: модель уйдёт в цикл повторов.
+        const cr = runtime && runtime.contextRef;
+        // Объект берём ИЗ АРГУМЕНТОВ, если модель его указала (она могла
+        // указать tender_id, отличный от беседы), иначе из контекста чата.
+        const objTender = Number((args || {}).tender_id) || (cr && cr.tender_id);
+        const objPre = Number((args || {}).pre_tender_id) || (cr && cr.pre_tender_id);
+        const objWork = Number((args || {}).work_id) || (cr && cr.work_id);
+        const objDesc = objPre ? 'заявке #' + objPre
+          : objTender ? 'тендеру #' + objTender
+            : objWork ? 'работе #' + objWork : null;
+        if (objDesc) {
+          return clip(fail('NOT_FOUND',
+            'по ' + objDesc + ' сессии разбора ещё нет — вызови create_analysis_session (или run_analysis), затем повтори',
+            hintForCode('NOT_FOUND')));
+        }
+      }
+    }
   }
 
   // ── Честный отказ для нереализованных write-инструментов (F-3) ─────────
@@ -18452,7 +19624,11 @@ async function executeTool(db, user, name, args, opts) {
     // → NOT_FOUND, «нет доступа/нельзя» → NO_ACCESS, «не собран/шаблон» →
     // TEMPLATE/CONVERTER и так далее. Так у каждого отказа появляется
     // машиночитаемый признак, по которому легко найти место в коде.
-    return clip(normalizeToolOutput(String(out)));
+    // crm_call сам режет ответ до MIMIR_CRM_MAX_CHARS (60 тыс.), а здесь
+    // повторный clip до 12 тыс. резал длинные справочники (например,
+    // /api/permits/types — 34 КБ). Для crm_call даём MAX_DOC_OUT.
+    const clipLimit = tool === 'crm_call' ? MAX_DOC_OUT : MAX_LIST_OUT;
+    return clip(normalizeToolOutput(String(out)), clipLimit);
   } catch (e) {
     // ── Единый формат ошибки (01.12.2026) ───────────────────────────────
     // Требование заказчика: «ошибка должна быть понятная и с кодом, чтобы
@@ -18464,10 +19640,72 @@ async function executeTool(db, user, name, args, opts) {
     // Код ставится по типу исключения (DB_SCHEMA, DB_QUERY, FILE_IO, …).
     // Плюс имя инструмента — по нему сразу видно, где искать.
     const terr = require('./tool-error');
+    const code = terr.codeFromError(e);
     const detail = (e && e.message ? e.message : 'неизвестная ошибка')
       + ' (инструмент: ' + tool + ')';
-    return clip(terr.fromError({ message: detail }, hintForCode(terr.codeFromError(e))));
+    // ── D-580 (WP2-2.4): DB_SCHEMA для query_data/export_query_xlsx ──────
+    // 15 из 21 ошибок недели — DB_SCHEMA (несуществующая колонка/таблица).
+    // Модель после такой ошибки вызывала describe_schema заново и всё равно
+    // ошибалась. Возвращаем РЕАЛЬНЫЕ колонки таблиц из SQL (только тех,
+    // что разрешены роли!) и короткую подсказку — модель исправляется с
+    // первого раза, без повторного describe_schema.
+    let schemaHint = '';
+    if (code === 'DB_SCHEMA' && (tool === 'query_data' || tool === 'export_query_xlsx')) {
+      try {
+        const ms = String((e && e.message) || '');
+        const sqlArg = String((args && args.sql) || '');
+        const mimirSchema = require('./mimir-schema');
+        const tables = mimirSchema.extractTableNames(sqlArg).slice(0, 6);
+        const cols = await columnsHintForTables(db, user, tables, mimirSchema);
+        const colMatch = ms.match(/column\s+["']?([a-z0-9_.]+)["']?\s+does not exist/i);
+        const tblMatch = ms.match(/relation\s+["']?([a-z0-9_.]+)["']?\s+does not exist/i);
+        const parts = [];
+        if (tblMatch) parts.push('Таблицы «' + tblMatch[1] + '» нет. ');
+        if (colMatch) parts.push('Колонки «' + colMatch[1] + '» нет. ');
+        if (cols) parts.push('\nРеальные колонки (только разрешённые вашей роли):\n' + cols);
+        parts.push('\nИсправь SQL по этим колонкам и повтори query_data; describe_schema заново не нужен.');
+        schemaHint = '\n' + parts.join('');
+      } catch (_) { /* подсказка не критична */ }
+    }
+    if (!schemaHint && tool === 'describe_schema') {
+      // describe_schema сам кинул ошибку — просто общая подсказка.
+      schemaHint = '';
+    }
+    return clip(terr.fromError({ message: detail }, hintForCode(code)) + schemaHint);
   }
+}
+
+/**
+ * D-580 (WP2-2.4): реальные колонки таблиц для подсказки при DB_SCHEMA.
+ * Только таблицы, разрешённые роли (tableAllowedForRole); чужие не
+ * раскрываем — иначе ошибка схемы стала бы способом разведать структуру
+ * чужих таблиц.
+ */
+async function columnsHintForTables(db, user, tables, mimirSchema) {
+  if (!Array.isArray(tables) || !tables.length) return '';
+  const role = String((user && user.role) || '');
+  const out = [];
+  for (const t of tables) {
+    let allowed = false;
+    try {
+      const acc = await mimirSchema.tableAllowedForRole(db, user, t);
+      allowed = !!(acc && acc.ok);
+    } catch (_) { allowed = false; }
+    if (!allowed) continue;
+    try {
+      const r = await db.query(
+        `SELECT column_name, data_type
+           FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = $1
+          ORDER BY ordinal_position LIMIT 80`,
+        [t]
+      );
+      if (r.rows && r.rows.length) {
+        out.push(t + ': ' + r.rows.map((x) => x.column_name + ' ' + x.data_type).join(', '));
+      }
+    } catch (_) { /* нет доступа к information_schema — пропускаем */ }
+  }
+  return out.join('\n');
 }
 
 /**
@@ -18480,7 +19718,7 @@ function hintForCode(code) {
   switch (code) {
     case 'DB_SCHEMA': return 'имя таблицы или колонки не совпало со схемой — проверь describe_schema';
     case 'DB_QUERY': return 'SQL не выполнился — проверь имена колонок и типы в describe_schema';
-    case 'BAD_ARG': return 'аргумент пришёл неверного вида — проверь тип (число/строка/массив)';
+    case 'BAD_ARG': return 'аргумент пришёл неверного вида — проверь тип (число/строка/массив); jsonb_array_elements требует массив: проверь jsonb_typeof(...) = \'array\'';
     case 'NOT_FOUND': return 'объекта нет в базе — проверь id через list_documents / get_history';
     case 'FILE_IO': return 'файл не записался — проверь права на uploads/ и свободное место';
     case 'CONVERTER': return 'документ не собрался — проверь шаблон в templates/ и libreoffice';
@@ -18512,6 +19750,10 @@ module.exports = {
   WRITE_TOOLS,
   IMPLEMENTED_WRITE_TOOLS,
   NOT_IMPLEMENTED_WRITE_TOOLS,
+  // D-580: для юнит-теста серверного резолва session_uid.
+  __resolveSessionUidForTool: resolveSessionUidForTool,
+  SESSION_FALLBACK_TOOLS,
+  SESSION_NO_FALLBACK_TOOLS,
   // Для тестов прав отчётов (01.12.2026): фильтр строк по области видимости.
   __scopeReportRows: scopeReportRows,
   // Для теста «файл приходит в чат без объекта» (02.12.2026).

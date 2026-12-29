@@ -5663,8 +5663,19 @@ window.AsgardDocHubPage = (function () {
               <div class="dh-section__b">
                 <div class="dh-grid2">
                   <div class="dh-field"><label>Срок оплаты</label><input type="date" id="drPayDue" value="${esc(String(row.payment_due_at || '').slice(0, 10))}"/></div>
-                  <div class="dh-field"><label>Согласовать до</label><input type="date" id="drApprovalDeadline" value="${esc(String(row.approval_deadline || '').slice(0, 10))}"/></div>
-                  <div class="dh-field"><label class="dh-check"><input type="checkbox" id="drUrgent" ${row.is_urgent ? 'checked' : ''}/> ⚡ Срочный счёт</label></div>
+                  ${(() => {
+                    /* D-589 (26.12.2026): поля «Согласовать до»/«Срочный» живут в
+                       ЗАЯВКЕ на оплату (payment_invoices), а не в реестре. Править их
+                       может автор заявки, пока счёт можно согласовывать/переподать.
+                       Сервер отдаёт payment_intent_editable: для оплаченных/архивных/
+                       на паузе — false, тогда поля показываем только для чтения и НЕ
+                       шлём PATCH (раньше карточка всегда слала его и получала 409). */
+                    const canEditIntent = row.payment_invoice_id && row.payment_intent_editable !== false;
+                    if (!row.payment_invoice_id) return '';
+                    return `<div class="dh-field"><label>Согласовать до <span class="dh-help">(дата у директора)</span></label>`
+                      + `<input type="date" id="drApprovalDeadline" value="${esc(String(row.approval_deadline || '').slice(0, 10))}" ${canEditIntent ? '' : 'disabled title="Поле меняет инициатор заявки, пока её можно править"'}/></div>`
+                      + `<div class="dh-field"><label class="dh-check"><input type="checkbox" id="drUrgent" ${row.is_urgent ? 'checked' : ''} ${canEditIntent ? '' : 'disabled title="Поле меняет инициатор заявки, пока её можно править"'}/> ⚡ Срочный счёт</label></div>`;
+                  })()}
                   <div class="dh-field"><label>Срок СФ</label><input type="date" id="drSfDue" value="${esc(String(row.sf_due_at || '').slice(0, 10))}"/></div>
                 </div>
                 <div class="dh-field"><label>Примечание сверки</label><textarea id="drRecNote" rows="2" placeholder="Акт сверки, расхождения…">${esc(row.reconciliation_note || '')}</textarea></div>
@@ -6189,11 +6200,15 @@ window.AsgardDocHubPage = (function () {
           const keepBody = bodyEl ? bodyEl.scrollTop : 0;
           await api('/' + id, { method: 'PUT', body: JSON.stringify(patch) });
           // D-576: дедлайн согласования и «Срочный» живут в заявке
-          // (payment_invoices), а не в doc_registry. Если заявка связана —
-          // пишем их туда отдельным PATCH.
-          if (row.payment_invoice_id) {
+          // (payment_invoices), а не в doc_registry. Если заявка связана и её
+          // ещё можно править (сервер отдал payment_intent_editable) — пишем
+          // туда отдельным PATCH. D-589 (26.12.2026): раньше PATCH уходил ВСЕГДА
+          // и для оплаченных/уже согласованных заявок сервер отвечал 409, а
+          // ошибка молча гасилась — теперь проверяем право и ответ, чтобы не
+          // было ложных «Сохранено» и лишних 409 в логах.
+          if (row.payment_invoice_id && row.payment_intent_editable !== false) {
             try {
-              await fetch(`/api/payment-invoices/${row.payment_invoice_id}`, {
+              const resp = await fetch(`/api/payment-invoices/${row.payment_invoice_id}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json', ...authHeaders(true) },
                 body: JSON.stringify({
@@ -6201,6 +6216,10 @@ window.AsgardDocHubPage = (function () {
                   is_urgent: patch.is_urgent === true,
                 }),
               });
+              if (!resp.ok) {
+                const j = await resp.json().catch(() => ({}));
+                toast('Срок согласования', (j && j.error) || 'не сохранён в заявке', 'err');
+              }
             } catch (_) { /* поле заявки — не критично для сохранения реестра */ }
           }
           toast('Сохранено', 'Карточка обновлена', 'ok');

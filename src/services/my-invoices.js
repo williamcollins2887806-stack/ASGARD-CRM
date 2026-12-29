@@ -316,12 +316,21 @@ async function myInvoices(db, user, opts = {}) {
        LEFT JOIN users pmu ON pmu.id = w.pm_id
        ${where}
       ORDER BY
-        /* D-576 (16.12.2026): срочные счета — первыми в «Моих заявках»,
-           независимо от этапа. Раньше сортировка шла только по статусу,
-           и срочный счёт тонул среди остальных. ВАЖНО: COALESCE на ОБА
-           слагаемых — иначе false OR NULL = NULL, а в Postgres NULL при
-           DESC идёт ПЕРВЫМ и обычные счета обгоняли срочные. */
-        (COALESCE(pi.is_urgent, false) OR COALESCE(pi.initiator_intent, '') = 'urgent') DESC,
+        /* D-590 (26.12.2026, заказчик): срочные счета — первыми в «Моих заявках»,
+           но ТОЛЬКО пока счет ждёт действий (не оплачен и не в архиве).
+           Раньше флаг ставил оплаченный счёт навсегда наверх — «срочный»
+           висел первым даже после оплаты. Теперь после оплаты он уходит в
+           общий блок «Оплачен» (по стадии и id), как и остальные.
+           ВАЖНО: COALESCE на ОБА слагаемых — иначе false OR NULL = NULL,
+           а в Postgres NULL при DESC идёт ПЕРВЫМ. */
+        CASE WHEN pi.status NOT IN ('paid','archived','expired')
+                  AND COALESCE(pi.payment_status,'') NOT IN
+                      ('paid','cash_issued','cash_received','expense_reported')
+                  AND pi.pp_number IS NULL AND pi.pp_date IS NULL
+                  AND pi.payment_doc_id IS NULL
+                  AND (COALESCE(pi.is_urgent, false)
+                       OR COALESCE(pi.initiator_intent, '') = 'urgent')
+             THEN 0 ELSE 1 END,
         CASE pi.status WHEN 'awaiting_invoice' THEN 0 WHEN 'awaiting_dir' THEN 1
                        WHEN 'pending_payment' THEN 2 WHEN 'rejected' THEN 3
                        WHEN 'paid' THEN 4 ELSE 5 END,

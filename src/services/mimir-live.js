@@ -27,12 +27,14 @@
  */
 
 const WebSocket = require('ws');
+const { namePatronymic } = require('../lib/person-name');
 
 const DEFAULT_CONFIG = {
   live_url: 'wss://plusvibeapi.ru/v1/live/sessions',
   // Резервный адрес: 06.12.2026 основной перестал отвечать по 443, этот работал.
   live_url_fallback: 'wss://gw.plusvibeapi.ru/v1/live/sessions',
-  live_model: 'gpt-live-1',
+  // gpt-live-1.2 требует имя модели и в URL (?model=), и в session.start.
+  live_model: 'gpt-live-1.2',
   // Голос: в GPT-Live НЕТ русского голоса — язык задаётся инструкцией, а голос
   // даёт тембр. marin — женский; cedar — мягкий мужской.
   // ash — более грубый/низкий мужской (мудрец, замечание 07.12.2026 ночь).
@@ -91,11 +93,27 @@ async function loadConfig(db) {
  */
 let preferredUrl = null;
 
+/** Добавить ?model=<модель> к адресу шлюза: gpt-live-1.2 без этого не открывается. */
+function withModel(url, model) {
+  try {
+    const u = new URL(url);
+    u.searchParams.set('model', model || DEFAULT_CONFIG.live_model);
+    return u.toString();
+  } catch (_) {
+    return url;
+  }
+}
+
 function urlCandidates(cfg) {
   const main = cfg.live_url || DEFAULT_CONFIG.live_url;
   const alt = cfg.live_url_fallback || DEFAULT_CONFIG.live_url_fallback;
+  const model = cfg.live_model || DEFAULT_CONFIG.live_model;
   const list = preferredUrl ? [preferredUrl] : [];
-  for (const u of [main, alt]) if (u && !list.includes(u)) list.push(u);
+  for (const u of [main, alt]) {
+    if (!u) continue;
+    const full = withModel(u, model);
+    if (!list.includes(full)) list.push(full);
+  }
   return list;
 }
 
@@ -284,23 +302,25 @@ async function resolveSpeaker(db, user) {
   const fallbackName = String((user && (user.full_name || user.name)) || '').trim() || 'коллега';
   const fallbackRole = String((user && user.role) || '').trim();
   let name = fallbackName;
+  let speakerPatronymic = '';
   let role = fallbackRole;
   if (db && user && user.id) {
     try {
       const { rows } = await db.query(
         `SELECT
             TRIM(BOTH FROM COALESCE(NULLIF(TRIM(name), ''), login)) AS fio,
-            role
+            patronymic, role
            FROM users WHERE id = $1`,
         [user.id]
       );
       if (rows[0]) {
         if (rows[0].fio) name = String(rows[0].fio).trim();
+        if (rows[0].patronymic) speakerPatronymic = String(rows[0].patronymic).trim();
         if (rows[0].role) role = String(rows[0].role).trim();
       }
     } catch (_) { /* JWT-фолбэк */ }
   }
-  return { name, role, roleTitle: roleTitleOf(role) };
+  return { name, patronymic: speakerPatronymic, role, roleTitle: roleTitleOf(role) };
 }
 
 /**
@@ -316,16 +336,24 @@ function buildInstructions({ user, speaker }) {
   const sp = speaker || {};
   const name = String(sp.name || (user && (user.full_name || user.name)) || 'коллега').trim();
   const roleTitle = String(sp.roleTitle || roleTitleOf(user && user.role) || 'сотрудник').trim();
-  const firstName = name.split(/\s+/)[0] || name;
+  const firstName = namePatronymic(name, sp.patronymic || (user && user.patronymic)) || name;
+  // Актуальная дата МСК (26.12.2026): раньше Олав брал «вчера» из последней
+  // даты в данных («вчера = 23 декабря» при сессии 26.12 в 00:16).
+  const clockLine = require('../lib/msk').mskNowLine();
   // Политика делегирования — по канону OpenAI Live prompting:
   // голос сам болтает, факты из ASGARD всегда отдаёт бэкенду (Мимир).
   // Без явного списка capabilities Live отвечает «не знаю» и не зовёт мозг
   // (сеанс 20, 08.12.2026: delegation_count=0 при вопросах про людей/офис).
   return [
     'Ты Олав Мудрый — скальд и старый друг дома ASGARD. Не слуга и не подчинённый.',
+    'Ты Олав, а Мимир — твой помощник, который ищет данные. Ты НЕ Мимир и не говори «Мимир — это я и есть».',
+    'Факт: ты слышишь речь как текст, а говоришь голосом. Если реплика неполная — просто переспроси коротко; НЕ выдумывай объяснений про рассинхрон, API, звук или систему.',
     `Сейчас говоришь с человеком: ${name}, должность — ${roleTitle}.`,
+    `ВРЕМЯ: ${clockLine}`,
+    'Если человек говорит «сегодня», «вчера», «завтра» — считай от этой даты. Не бери «вчера» из последней даты в данных.',
     'Можешь кратко обратиться по имени или по должности, если к месту.',
     'Не повторяй должность в каждой фразе.',
+    'НЕ произноси английские слова и аббревиатуры: система, программа, сервер, API, CRM, модуль, id, URL, JSON.',
     '',
     'ТОН:',
     '- На равных, по-свойски. Тепло, можно лёгкая усмешка — без яда и без раболепия.',
@@ -374,6 +402,7 @@ function buildInstructions({ user, speaker }) {
     'Do not guess the result while waiting.',
     '',
     'ЖЁСТКО (запрет на отмазки):',
+    '- Пообещал «сейчас уточню / посмотрю / вытащу» — обязан делегировать в том же ходе, без пустых обещаний.',
     '- Мимир умеет смотреть людей, офис, тендеры, сметы, склад, документы.',
     '  Тебе эти факты самому не известны — только через бэкенд.',
     '- ЗАПРЕЩЕНО говорить пользователю до делегирования:',
@@ -412,6 +441,7 @@ module.exports = {
   canUseLive,
   loadConfig,
   resolveLiveUrl,
+  withModel,
   probeUrl,
   spentToday,
   openSessionRow,
@@ -420,5 +450,6 @@ module.exports = {
   buildInstructions,
   resolveSpeaker,
   roleTitleOf,
+  namePatronymicFor: namePatronymic,
   costFor,
 };

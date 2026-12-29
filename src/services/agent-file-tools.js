@@ -241,7 +241,27 @@ async function readAgentFile(uid, args) {
   if (st.isDirectory()) return 'это папка, а не файл — смотрите list_dir(path="' + rel + '")';
 
   const ext = path.extname(rel).toLowerCase();
-  const BINARY = ['.xlsx', '.xlsm', '.docx', '.pdf', '.png', '.jpg', '.jpeg', '.zip'];
+  // xlsx читаем с адресами ячеек (27.12.2026): плоский текст не давал модели
+  // увидеть A1/B2, и она не могла потом править через edit_agent_file(cells/range).
+  if (ext === '.xlsx' || ext === '.xlsm' || ext === '.xls') {
+    const office = require('./office-edit');
+    const r = await office.readXlsx(safe.abs, {
+      sheet: a.sheet, range: a.range, limit: a.limit || 200
+    });
+    if (!r.ok) return 'не удалось: ' + r.error;
+    return JSON.stringify({
+      name: rel,
+      size: st.size,
+      kind: 'xlsx',
+      sheet: r.sheet,
+      sheets: r.sheets,
+      rows_total: r.rows_total,
+      truncated: r.truncated,
+      cells: r.cells.slice(0, 200),
+      text: r.text.slice(0, 30000)
+    });
+  }
+  const BINARY = ['.docx', '.pdf', '.png', '.jpg', '.jpeg', '.zip'];
   if (BINARY.indexOf(ext) >= 0) {
     return 'Файл «' + rel + '» — бинарный (' + ext + ', ' + sizeRu(st.size) + '). '
       + 'Текстом его не прочитать. Он создан и лежит в рабочей папке; '
@@ -489,6 +509,8 @@ async function editAgentFile(uid, args) {
       what: res.what,
       backup: res.backup || null,
       samples: res.samples || [],
+      changed: res.changed || [],
+      sheets: res.sheets || [],
       message: 'Файл «' + path.basename(rel) + '» исправлен: ' + res.what
         + (res.backup ? '. Копия до правки: ' + res.backup : '')
     });

@@ -1751,7 +1751,10 @@ window.AsgardBillingPage = (function () {
   function openSend(kind, doc) {
     const isAct = kind === 'act';
     const number = isAct ? (doc.act_number || doc.id) : (doc.invoice_number || doc.id);
-    const greet = doc.contact_person ? 'Здравствуйте, ' + String(doc.contact_person).split(' ')[0] + '!' : 'Добрый день!';
+    const greetPerson = doc.contact_person && window.AsgardPersonName
+      ? AsgardPersonName.namePatronymic(doc.contact_person)
+      : (doc.contact_person ? String(doc.contact_person).split(' ')[0] : '');
+    const greet = greetPerson ? 'Здравствуйте, ' + greetPerson + '!' : 'Добрый день!';
     const bodyTxt = [
       greet, '',
       isAct ? 'Во вложении направляем акт выполненных работ № ' + number + '.' : 'Во вложении направляем счёт на оплату № ' + number + '.',

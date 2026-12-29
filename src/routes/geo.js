@@ -115,6 +115,19 @@ async function routes(fastify, options) {
   // SECURITY: Добавлен auth ко всем endpoints (HIGH-3)
   // ═══════════════════════════════════════════════════════════════════════════
 
+  // Публичная конфигурация карт для фронта. Ключ JavaScript API Яндекс.Карт
+  // ограничен HTTP referer'ом (asgard-crm.ru), поэтому его можно отдавать браузеру.
+  fastify.get('/config', {
+    preHandler: [fastify.authenticate]
+  }, async () => {
+    const key = process.env.YANDEX_MAPS_API_KEY || '';
+    return {
+      provider: key ? 'yandex' : 'none',
+      yandex_maps_api_key: key,
+      geocoder: process.env.YANDEX_GEOCODER_API_KEY ? 'yandex' : 'fallback',
+    };
+  });
+
   // Геокодирование города
   fastify.get('/geocode', {
     preHandler: [fastify.authenticate]
@@ -137,6 +150,14 @@ async function routes(fastify, options) {
     if (partial) {
       return { city, coords: KNOWN_CITIES[partial], source: 'partial', matched: partial };
     }
+
+    try {
+      const { geocodeAddress } = require('../helpers/yandex-geocode');
+      const geo = await geocodeAddress(city);
+      if (geo && geo.found) {
+        return { city, coords: [geo.lat, geo.lng], source: geo.source || 'yandex' };
+      }
+    } catch (_) { /* ниже ответ «не найден» */ }
 
     return { city, coords: null, error: 'Город не найден' };
   });
@@ -173,6 +194,23 @@ async function routes(fastify, options) {
       distance_direct_km: directDist,
       distance_road_km: roadDist
     };
+  });
+
+  // Обратное геокодирование: точка → регион (для ручной привязки объекта на карте)
+  fastify.get('/reverse', {
+    preHandler: [fastify.authenticate]
+  }, async (request, reply) => {
+    const lat = Number(request.query.lat);
+    const lng = Number(request.query.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return reply.code(400).send({ error: 'Нужны lat и lng', found: false });
+    }
+    try {
+      const { reverseGeocode } = require('../helpers/yandex-geocode');
+      return await reverseGeocode(lat, lng);
+    } catch (err) {
+      return { found: false, error: 'Geocoding service unavailable', detail: err.message };
+    }
   });
 
   // Список известных городов

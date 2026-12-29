@@ -24,6 +24,7 @@ const aiProvider = require('./ai-provider');
 const agentTools = require('./mimir-agent-tools');
 const mimirChat = require('./mimir-chat');
 const mimirArtifacts = require('./mimir-artifacts');
+const { namePatronymic } = require('../lib/person-name');
 
 /** Сколько шагов даём мозгу на один голосовой вопрос. */
 const VOICE_ITERATIONS = 8;
@@ -58,6 +59,7 @@ const TOOL_STAGE = Object.freeze({
   get_contracts: 'договоры',
   get_works: 'работы',
   get_field_checkins: 'отметки на объектах',
+  get_office_schedule: 'график офиса',
 });
 
 /** Краткая человеческая веха по инструменту — без внутренних имён и JSON. */
@@ -97,15 +99,34 @@ const VOICE_BLOCKED_WRITE = Object.freeze([
 ]);
 
 /**
+ * Долгие инструменты, которые в голосе не предлагаем: субагенты и фоновый
+ * ресёрч (120–180 с против 12-секундного дедлайна голоса). Набор read-фактов
+ * это не сужает — без них голос отвечает быстрее, а чат по-прежнему видит всё.
+ * 26.12.2026.
+ */
+const VOICE_SKIP_TOOLS = Object.freeze([
+  'spawn_agent', 'wait_agent', 'send_to_agent', 'list_agents',
+  'start_research', 'research_job_status', 'cancel_research', 'web_search_multi',
+]);
+
+/**
  * Голосовай промпт мозга. Отличается от чатового тем, что ответ должен
  * произноситься: без markdown, без списков, коротко.
  */
-function buildVoiceSystem({ userName, roleTitle, previewMode }) {
+function buildVoiceSystem({ userName, roleTitle, previewMode, voicePersona }) {
   const who = userName || 'коллега';
   const job = roleTitle ? `, ${roleTitle}` : '';
+  const personaName = voicePersona && voicePersona.agent ? voicePersona.agent : 'Олав Мудрый';
+  const listener = voicePersona && voicePersona.listener ? voicePersona.listener : who + job;
+  // Актуальная дата МСК (26.12.2026): без неё Олав брал «вчера» из последней
+  // даты в данных. Строка одна на весь промпт.
+  const clockLine = require('../lib/msk').mskNowLine();
+  const selfLine = voicePersona && voicePersona.agent
+    ? `Ты — Мимир, помощник голосового агента «${personaName}». Ты НЕ ${personaName} и НЕ говори «Мимир — это я».`
+    : 'Ты — мозг Олава Мудрого, голосового помощника ASGARD CRM.';
   return [
-    'Ты — мозг Олава Мудрого, голосового помощника ASGARD CRM.',
-    `Сейчас с Олавом говорит: ${who}${job}.`,
+    selfLine,
+    `Сейчас говорит ${personaName}, собеседник: ${listener}.`,
     'Ответ пойдёт в голос друга на равных — без раболепия и без канцелярита.',
     'Отвечай КОРОТКО: 1–3 предложения, максимум 60 слов. Без markdown, без списков.',
     'Числа, суммы, проценты и даты пиши СЛОВАМИ (прописью): Silero-синтез вырезает цифры. Пример: «двенадцать тысяч пятьсот рублей», а не «12 500 ₽».',
@@ -113,14 +134,28 @@ function buildVoiceSystem({ userName, roleTitle, previewMode }) {
     'Названия тендеров и контрагентов не сокращай.',
     '',
     'Правила:',
+    voicePersona && voicePersona.agent
+      ? `0. Кто ты: ты Мимир — помощник, который думает и ищет данные; голосовой агент «${personaName}» сам с человеком разговаривает. Ты НЕ ${personaName} и НЕ говори «Мимир — это я».`
+      : '0. Кто ты: ты Мимир — помощник, который думает и ищет данные; Олав — голос, который с человеком разговаривает. Ты НЕ Олав и НЕ говори «Мимир — это я».',
+    '0б. Если просят «кто из сотрудников…» — назови ФИО и должность (search_employees), а не id. Не выводи длинные списки людей — только тех, о ком спросили (до 5).',
+    '0в. Вопросы «кто в офисе / кто сегодня был / график офиса / часы» — через get_office_schedule (по умолчанию сегодня МСК). Про активность в системе — get_user_activity или query_data. НЕ отмахивайся «данных нет» до проверки: это ошибка.',
+    '0г. Если человек не расслышан/связь дрогнула — не выдумывай объяснения про систему; коротко попроси повторить.',
+    `0д. ${clockLine}`,
     '1. Не выдумывай данные. Всё о CRM получай инструментами.',
     '2. Если данных несколько и это таблица — короткое резюме и preview.',
     '3. Нужно уточнение — ОДИН короткий вопрос.',
     '4. Изменять данные нельзя. Скажи, что подтверждать нужно в чате.',
     '5. Отвечай быстро: минимум инструментов, без лишних шагов.',
+    '5а. На вопрос «что делать / что за работа / что ремонтируют» по работе сначала бери get_work — там есть Описание и Заметки. Не читай большие документы через read_file, если не просили дословную цитату: скан может занять двадцать секунд, и ты не успеешь ответить.',
+    '5б. Если за 2–3 шага данных в записях действительно нет — скажи «не нашёл в записях», и остановись, не уходи в глубокий поиск. Если не успел из-за времени — скажи «не успел заглянуть, спроси ещё раз», а не «данных нет».',
+    voicePersona && voicePersona.agent
+      ? `5в. Ответ читает голосом «${personaName}». Не произноси слова «карточка», «CRM», «Мимир», «Олав», «промпт», «модель», «инструмент», «база данных» — говори «в данных», «в системе», «по записи». Вместо «не нашёл», «не смог найти», «не удалось» говори «данных нет» или «по этому вопросу данных нет». Не говори, что ты помощник или ИИ.`
+      : '',
     '6. Люди: ищи по ФИО с вариантами написания (Гажилиев/Гажелиев и т.п.).',
-    '7. «Кто в офисе / график офиса» — не отмахивайся «нет учёта»: смотри',
-    '   схему (describe_schema) и query_data по офисному графику/табелю.',
+    '6б. Шифры ГЭСН/ФЕР и сметные цены не выдумывай: fsnb_lookup (rate_get/resolve/search) и fsnb_index_get (meta/indices) — один вызов, быстро.',
+    '7. «Кто в офисе / график офиса» — сначала get_office_schedule (один вызов,',
+    '   дата по МСК), при необходимости добираешь query_data по staff_plan/office_hours_daily.',
+    '   Не отмахивайся «нет учёта», пока не проверил; пусто за дату — скажи с датой.',
     '   Если таблицы нет — скажи честно после проверки, не до неё.',
     '',
     previewMode
@@ -245,10 +280,12 @@ async function saveVoicePreview(db, conversationId, preview, answer) {
  *                                  вопрос из истории беседы
  * @returns {{answer:string, preview:object|null, tools:string[]}}
  */
-async function runVoiceTurn({ db, user, conversationId, log, question, speaker, onProgress, fastify, token }) {
+async function runVoiceTurn({ db, user, conversationId, log, question, speaker, voicePersona, onProgress, fastify, token }) {
   const live = require('./mimir-live');
   const sp = speaker || (await live.resolveSpeaker(db, user).catch(() => null)) || {};
-  const userName = sp.name || (user && (user.full_name || user.name)) || 'коллега';
+  const userName = namePatronymic(sp.name, sp.patronymic)
+    || namePatronymic(user && (user.full_name || user.name), user && user.patronymic)
+    || 'коллега';
   const roleTitle = sp.roleTitle || live.roleTitleOf(user && user.role);
 
   const startedAt = Date.now();
@@ -274,7 +311,11 @@ async function runVoiceTurn({ db, user, conversationId, log, question, speaker, 
   await saveVoiceMessage(db, conversationId, 'user', lastUser);
   progress({ kind: 'brain_start' });
 
-  const tools = agentTools.getToolDefinitions();
+  // Голосом не запускаем долгие фоновые/агентские инструменты: таймаут
+  // субагента 120–180 с не влезает в VOICE_DEADLINE_MS = 12 с. Модель об
+  // этом не знает и звала бы их — фильтруем из набора (26.12.2026).
+  const tools = agentTools.getToolDefinitions()
+    .filter((d) => !VOICE_SKIP_TOOLS.includes(d && d.function && d.function.name));
   const messages = [
     ...history.map((m) => ({ role: m.role, content: m.content })),
     { role: 'user', content: lastUser },
@@ -287,7 +328,7 @@ async function runVoiceTurn({ db, user, conversationId, log, question, speaker, 
   const used = [];
   const execCtx = { conversationId, fastify, token, userId: user && user.id };
 
-  const system = buildVoiceSystem({ userName, roleTitle, previewMode: true });
+  const system = buildVoiceSystem({ userName, roleTitle, previewMode: true, voicePersona });
   // reasoning выключен: на голосе он даёт 2–4 с тишины до первого факта.
   const baseOpts = {
     system,
@@ -388,7 +429,7 @@ async function runVoiceTurn({ db, user, conversationId, log, question, speaker, 
   answer = (lastText || answer || '').trim();
   if (!answer) {
     answer = isDeadline()
-      ? 'Мимир копается дольше обычного. Скажи точнее — ФИО, объект или что именно нужно.'
+      ? 'Не успел заглянуть — время вышло. Спроси ещё раз, и я посмотрю внимательнее.'
       : 'Не нашёл ответа, попробуйте переформулировать.';
   }
   // Если голосом просили изменить данные, а модель забыла сказать про
@@ -410,6 +451,16 @@ async function runVoiceTurn({ db, user, conversationId, log, question, speaker, 
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 1200);
+  // D-580 (WP3-3.3): голосовой канон — до сохранения/возврата (термины,
+  // личность, латиница; числа словами — только для озвучки, не для истории).
+  try {
+    const vl = require('./mimir-voice-lint');
+    const lr = vl.lintVoiceText(answer, { numbers: false });
+    if (!lr.ok) {
+      log && log.warn && log.warn({ violations: lr.violations.slice(0, 3) }, '[brain] voice-lint');
+    }
+    answer = vl.sanitizeVoiceText(answer, { numbers: false });
+  } catch (_) { /* линтер не валит ответ */ }
 
   await saveVoiceMessage(db, conversationId, 'assistant', answer);
   progress({ kind: 'brain_done', ms: Date.now() - startedAt });
@@ -432,6 +483,7 @@ module.exports = {
   saveVoiceMessage,
   saveVoicePreview,
   VOICE_BLOCKED_WRITE,
+  VOICE_SKIP_TOOLS,
   VOICE_ITERATIONS,
   VOICE_DEADLINE_MS,
   VOICE_SLOW_MS,

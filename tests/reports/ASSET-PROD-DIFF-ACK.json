@@ -9,7 +9,7 @@
     "и его prod-only строки не находятся в git-истории. Такое состояние не доказуемо механически —",
     "поэтому нужна явная запись с разбором: содержит ли прод работу, которой нет локально."
   ],
-  "checked_at": "2026-12-16",
+  "checked_at": "2026-12-26",
   "method": "node tools/audit_silent_reverts.js + ручная сверка sed/md5 прод↔локально | 15.12.2026: добавлен разбор public/assets/js/mimir_chat_app.js (ответ на карточку-вопрос во время стрима). | 16.12.2026: разобраны 6 находок PROD_HANDEDIT (app.js, cr-select.js, contracts.js, office_schedule.js, pm_works.js, vacation_schedule.js) — все оказались старыми прод-редакциями при более новых локальных; потерь при заливке нет.",
   "files": {
     "public/assets/js/procurement-batch.js": {
@@ -198,6 +198,27 @@
       "reason": "Prod-only 7 строк — СТАРАЯ редакция блока «архивный год»: там `isArchiveYear()` без параметров и жёстко текущий год. Локально блок НОВЕЕ и ШИРЕ: `isArchiveYear(planYear)` (принимает планируемый год) + отдельный комментарий на строке 589 про остатки на 01.01.2027 (решение 07.12.2026 сохранено). То есть заливка не удаляет решение бухгалтерии, а заменяет прод-редакцию улучшенной локальной. Проверено чтением обеих версий 16.12.2026.",
       "checked_at": "2026-12-16",
       "evidence": "Прод: `function isArchiveYear() { var nowYear = new Date().getFullYear(); return Number(S.year) < nowYear; }`. Локально (строка 222): `function isArchiveYear(planYear) {` — принимает планируемый год, то есть редакция НОВЕЕ и ШИРЕ. Комментарий решения бухгалтерии от 07.12.2026 сохранён локально на строке 589: «Архивный год (2026): остатки на 01.01.2027 уже посчитала бухгалтерия». Вывод: заливка не удаляет решение, а заменяет прод-редакцию улучшенной локальной."
+    },
+    "public/assets/js/attendance-admin.js": {
+      "reason": "Prod-only строки — старая геокарта Leaflet + тайлы OpenStreetMap (`L.map('aa_geo_map')`, `L.tileLayer(...openstreetmap.org...)`, `L.circle`, `map.invalidateSize`). Локальная версия намеренно заменяет их Яндекс.Картами JS API 2.1 (`ymaps.Map`, `ymaps.Circle`, `AsgardYandexMaps.load`). Это цель выкладки карт, а не потеря прод-работы.",
+      "evidence": "Скачан прод-файл 24.12.2026: prod-only 26 непустых строк, все из Leaflet-геозоны/истории. Локально тех же вызовов нет, вместо них `new window.ymaps.Circle`, `new window.ymaps.Placemark`, `loadYandexMaps`. На localhost:3100 геозона работы 392 рисовала canvas Яндекса и подпись «Яндекс Карты». `node --check public/assets/js/attendance-admin.js` = OK. Файл в git без Leaflet уже в HEAD (`git show HEAD:public/assets/js/attendance-admin.js` не содержит `L.map`), прод стоял на промежуточной OSM-редакции, залитой мимо коммита.",
+      "verdict": "superseded_by_local",
+      "acked_at": "2026-12-24",
+      "acked_by": "деплой Яндекс.Карт по команде пользователя"
+    },
+    "public/assets/js/employee.js": {
+      "reason": "Prod-only строки — прод-новее блок бланка согласия (`blank_scan`, кнопки скачать/загрузить бланк). Эта выкладка employee.js НЕ везёт: restore plan помечает файл как differ_prod_newer, точечный tar его не включает. Прод-работа по бланку остаётся на сервере.",
+      "evidence": "restore_asset_sync plan 24.12.2026: `! public/assets/js/employee.js local 157817 B < prod 162099 B`. Скачанный прод-файл содержит `d.blank_scan`, `#empBioBlankDl`, `#empBioBlankUp`. Локальный файл этих строк не имеет. В список заливки карт employee.js не входит, md5 прода после выкладки должен остаться прежним.",
+      "verdict": "keep_prod_not_uploaded",
+      "acked_at": "2026-12-24",
+      "acked_by": "деплой Яндекс.Карт по команде пользователя"
+    },
+    "public/assets/js/attendance-tab.js": {
+      "reason": "Prod-only строки — прод-новее геозона объекта: радиус увеличен с 100 до 1000 м (по умолчанию 500 м), слайдер max=1000, подпись «До 1000 метров, по умолчанию 500», валидация <=1000 и вписание карты в границы круга (setBounds). Локальная версия — старая (100 м / 100 м / «не более 100»). Эта выкладка (D-589: печать и сроки согласования) файл attendance-tab.js НЕ везёт; restore_asset_sync plan помечает его как ПРОД НОВЕЕ (skip). Прод-работа по геозоне остаётся на сервере.",
+      "evidence": "Скачан прод-файл 26.12.2026 (md5 8cac7ab07d6b43c6227e63aa61f51e51, 24535 B, mtime 2026-12-24 14:36); локальный md5 cc2befe9f2d15411e4a8f6ad2790d39e (24353 B). Дифф по 5 хункам: `const radius = g ? g.radius_m : 500` vs 100; `max=\"1000\"` vs 100; «До 1000 метров, по умолчанию 500.» vs «Не более 100 метров — ограничение системы.»; `rV <= 1000` vs `<= 100`; `setBounds(circle.geometry.getBounds(), ...)` vs `setCenter(..., 15, ...)`. Бэкенд на проде подтверждает: `src/routes/attendance.js:1938` `Number(b.radius_m || 500)` и `attendance-review.js:343` `|| 500` с проверкой `<= 1000`; локальные attendance.js/attendance-review.js — старые (`|| 100`, `<= 100`). Значит, это единая прод-выкладка «геозоны до 1000 м», а не потеря. Файл в список заливки D-589 не входит, md5 прода после выкладки не меняется.",
+      "verdict": "prod_newer_not_in_deploy",
+      "acked_at": "2026-12-26",
+      "acked_by": "D-589: pre-deploy аудит (файл вне задачи, разобран по требованию гейта)"
     }
   }
 }

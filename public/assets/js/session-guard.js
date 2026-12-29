@@ -883,7 +883,9 @@
     _attempts = 0;
     _checking = false;
     _userId = auth.user.id;
-    _userName = auth.user.name || auth.user.login || '';
+    _userName = (window.AsgardPersonName
+      ? AsgardPersonName.namePatronymic(auth.user.name, auth.user.patronymic)
+      : auth.user.name) || auth.user.login || '';
     _userLogin = auth.user.login || localStorage.getItem('asgard_last_login') || '';
 
     injectStyles();
@@ -1049,7 +1051,9 @@
 
     _initialized = true;
     _userId = user.id;
-    _userName = user.name || user.login || '';
+    _userName = (window.AsgardPersonName
+      ? AsgardPersonName.namePatronymic(user.name, user.patronymic)
+      : user.name) || user.login || '';
     _userLogin = user.login || '';
 
     injectStyles();

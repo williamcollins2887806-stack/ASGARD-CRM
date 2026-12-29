@@ -14,9 +14,11 @@ import { useFieldAuthStore } from '@/stores/fieldAuthStore';
 import { useHaptic } from '@/hooks/useHaptic';
 import RankUpCeremony, { checkRankCeremony } from '@/components/field/RankUpCeremony';
 import { getLevel, getRank, rankIndex } from '@/lib/fieldRanks';
+import { namePatronymic } from '@/lib/personName';
 import { usePushSubscription } from '@/hooks/usePushSubscription';
 import { NornsPauseStrip, PAUSE_BADGE } from '@/components/field/NornsPauseBanner';
 import ConsentBanner, { useConsent } from '@/components/field/AttendanceConsent';
+import FacePhotoUpload from '@/components/field/FacePhotoUpload';
 import { IconTile } from '@/components/field/ui';
 import { useThemeStore } from '@/stores/themeStore';
 import './field-home.css';
@@ -252,6 +254,14 @@ export default function FieldHome() {
       .catch(() => { if (alive) setConsentStatus(null); });
     return () => { alive = false; };
   }, [employeeId, consentApi]);
+
+  const refreshConsentStatus = async () => {
+    try {
+      const r = await consentApi('/consent/me');
+      setConsentStatus(r);
+    } catch (_) { /* баннер фото останется, если статус не обновился */ }
+    await consent.reload();
+  };
 
   const [data, setData] = useState(null);
   const [currentStage, setCurrentStage] = useState(null);
@@ -557,13 +567,11 @@ export default function FieldHome() {
     setPulling(false);
   };
 
-  // fio = "Фамилия Имя Отчество" → берём второе слово (Имя)
-  // Если оно выглядит как инициал ("А.", "А.В.") или пустое — берём первое слово (Фамилия)
+  // fio = "Фамилия Имя Отчество" → единое обращение «Имя Отчество»
+  // (см. src/lib/person-name.js). Раньше здесь был только «Имя», а гейт
+  // присутствия брал «Отчество» — теперь один разбор на все экраны.
   const fio = employee?.fio || '';
-  const fioParts = fio.trim().split(/\s+/);
-  const rawSecond = fioParts[1] || '';
-  const isInitial = rawSecond.length <= 3 || /^[А-ЯA-Z][.\-]/.test(rawSecond);
-  const firstName = (!isInitial && rawSecond) ? rawSecond : (fioParts[0] || 'Воин');
+  const firstName = namePatronymic(fio) || 'Воин';
   const project = data?.project;
   const plannedEngagement = data?.planned_engagement;
   const mlspStay = data?.mlsp_stay || project?.mlsp_stay || null;
@@ -1148,6 +1156,14 @@ export default function FieldHome() {
         сотрудника. Признак has_photo приходит с сервера (/consent/me)
         и считается той же функцией, что и при создании шаблона.
       */}
+      {employeeId && consentStatus && !consentStatus.has_photo && (
+        <div className="mb-4">
+          <FacePhotoUpload
+            mode="banner"
+            onSaved={refreshConsentStatus}
+          />
+        </div>
+      )}
       {employeeId && consentStatus && consentStatus.has_photo && (
         <div className="mb-4">
           <ConsentBanner

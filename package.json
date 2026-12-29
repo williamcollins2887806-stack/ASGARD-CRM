@@ -24,6 +24,8 @@
     "test:api": "node tests/runner.js --api",
     "test:smoke": "node tests/runner.js --smoke",
     "test:e2e": "node tests/runner.js --e2e",
+    "test:telephony": "node tests/telephony/index.test.js",
+    "test:voice-realtime": "node tests/voice-realtime/run.js",
     "test:full": "node tests/runner.js --all",
     "test:seed": "psql -U $DB_USER -d $DB_NAME -f tests/seed.sql",
     "test:jest": "jest",
@@ -103,6 +105,7 @@
     "sanitize-html": "^2.17.0",
     "uuid": "^9.0.1",
     "web-push": "^3.6.7",
+    "ws": "^8.21.0",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {

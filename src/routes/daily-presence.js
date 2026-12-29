@@ -395,7 +395,17 @@ function isValidIsoDate(iso) {
       }
 
       const dates = weekIso.slice().sort();
-      const cal = await calendarRange(dates[0], dates[dates.length - 1]);
+      // Календарь берём на ВСЮ неделю (пн–вс), а не только на диапазон
+      // присланных дат: иначе праздники/переносы в конце недели (например,
+      // 31.12 и 01.01) не попадают в cal, weekWorkdays считает их рабочими
+      // и требует отметить, возвращая «осталось 2» при полностью заполненной неделе.
+      const mondayW = mondayOf(dates[0]);
+      const sundayW = isoOf(new Date(Date.UTC(
+        Number(mondayW.slice(0, 4)),
+        Number(mondayW.slice(5, 7)) - 1,
+        Number(mondayW.slice(8, 10)) + 6
+      )));
+      const cal = await calendarRange(mondayW, sundayW);
 
       let saved = 0;
       await client.query('BEGIN');
@@ -465,7 +475,6 @@ function isValidIsoDate(iso) {
       // D-330: нельзя сохранить НЕПОЛНУЮ неделю — иначе гейт закрывался,
       // оставляя пустые дни. Проверяем ПОСЛЕ валидации статусов и работ,
       // чтобы не перекрывать более точные ошибки (bad_status и т.п.).
-      const mondayW = mondayOf(dates[0]);
       const workdaysW = weekWorkdays(mondayW, cal).filter((w) => !w.holiday).map((w) => w.date);
       const providedW = new Set(dates);
       const missingW = workdaysW.filter((d) => !providedW.has(d));

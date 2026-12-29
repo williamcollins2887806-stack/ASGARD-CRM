@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { fieldApi } from '@/api/fieldClient';
+import { namePatronymic } from '@/lib/personName';
 import { ArrowLeft, Trophy, Flame, Zap, Shield, Users, Star, Swords, Waves, FlaskConical, Crown, Medal } from 'lucide-react';
 import './field-screens.css';
 
@@ -132,7 +133,7 @@ function PodiumCard({ player, rank, isSelf, countersActive, onOpen }) {
   const power = useCountUp(player?.warrior_power, 1200, countersActive);
 
   if (!player) return <div style={{ flex: 1 }} />;
-  const firstName = (player.fio || '').split(' ')[0] || '?';
+  const firstName = namePatronymic(player.fio) || '?';
 
   return (
     <div
@@ -434,7 +435,7 @@ function PipelineRow({ player, isSelf, idx, visible }) {
   const rank = parseInt(player.rank);
   const RANK_STEP = { 1: 0, 2: 1, 3: 2 };
   const isTop3 = rank <= 3;
-  const firstName = (player.fio || '').split(' ')[0] || '?';
+  const firstName = namePatronymic(player.fio) || '?';
 
   return (
     <div style={{

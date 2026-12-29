@@ -6,6 +6,7 @@
 const bcrypt = require('bcryptjs');
 const { v4: uuidv4 } = require('uuid');
 const crypto = require('crypto');
+const { namePatronymic, normalizeFullName } = require('../lib/person-name');
 
 async function routes(fastify, options) {
   const db = fastify.db;
@@ -247,12 +248,13 @@ async function routes(fastify, options) {
           login: { type: 'string', minLength: 3 },
           password: { type: 'string', minLength: 6 },
           name: { type: 'string', minLength: 2 },
+          patronymic: { type: 'string' },
           email: { type: 'string', format: 'email' }
         }
       }
     }
   }, async (request, reply) => {
-    const { login, password, name, email } = request.body;
+    const { login, password, name, email, patronymic } = request.body;
 
     // Check if login exists
     const existing = await db.query(
@@ -267,12 +269,16 @@ async function routes(fastify, options) {
     // Hash password
     const passwordHash = await bcrypt.hash(password, 10);
 
+    // ФИО: если отчество пришло отдельно — дописываем в name («Фамилия Имя Отчество»),
+    // иначе приветствие/документы не увидят отчество.
+    const fullName = normalizeFullName(name, patronymic);
+
     // Create user (pending approval)
     const result = await db.query(`
-      INSERT INTO users (login, password_hash, name, email, role, is_active, created_at)
-      VALUES ($1, $2, $3, $4, 'PENDING', false, NOW())
-      RETURNING id, login, name, email, role
-    `, [login, passwordHash, name, email]);
+      INSERT INTO users (login, password_hash, name, patronymic, email, role, is_active, created_at)
+      VALUES ($1, $2, $3, $4, $5, 'PENDING', false, NOW())
+      RETURNING id, login, name, patronymic, email, role
+    `, [login, passwordHash, fullName, patronymic || null, email]);
 
     // Create registration request
     await db.query(`
@@ -414,7 +420,7 @@ async function routes(fastify, options) {
 
     // Find user
     const result = await db.query(
-      'SELECT id, name, email, telegram_chat_id FROM users WHERE LOWER(email) = LOWER($1)',
+      'SELECT id, name, patronymic, email, telegram_chat_id FROM users WHERE LOWER(email) = LOWER($1)',
       [email]
     );
 
@@ -446,7 +452,7 @@ async function routes(fastify, options) {
     try {
       const { sendCrmEmail } = require('../services/crm-mailer');
       const resetUrl = process.env.PASSWORD_RESET_URL || 'https://92.242.61.184/reset-password';
-      const safeName = (user.name || '').replace(/[<>]/g, '');
+      const safeName = namePatronymic(user.name, user.patronymic).replace(/[<>]/g, '');
       const safeTemp = String(tempPassword).replace(/[<>]/g, '');
       const html =
         `<p>Здравствуйте, ${safeName}!</p>` +
@@ -625,7 +631,7 @@ async function routes(fastify, options) {
 
     // SECURITY FIX: Не возвращаем password_hash (HIGH-5)
     const result = await db.query(
-      'SELECT id, login, name, role, email FROM users WHERE id = $1',
+      'SELECT id, login, name, role, email, patronymic FROM users WHERE id = $1',
       [userId]
     );
     const user = result.rows[0];
@@ -651,6 +657,7 @@ async function routes(fastify, options) {
         id: user.id,
         login: user.login,
         name: user.name,
+        patronymic: user.patronymic || null,
         role: user.role,
         email: user.email,
         must_change_password: false,
@@ -694,7 +701,7 @@ async function routes(fastify, options) {
 
     // SECURITY: Генерируем новый токен с pinVerified: true (HIGH-7)
     const userResult = await db.query(
-      'SELECT id, login, name, role, email, is_huginn_guest FROM users WHERE id = $1',
+      'SELECT id, login, name, patronymic, role, email, is_huginn_guest FROM users WHERE id = $1',
       [userId]
     );
     const user = userResult.rows[0];
@@ -721,6 +728,7 @@ async function routes(fastify, options) {
         id: user.id,
         login: user.login,
         name: user.name,
+        patronymic: user.patronymic || null,
         role: user.role,
         email: user.email,
         permissions,

@@ -4,6 +4,7 @@
  * Сбор фактов CRM для персонального поздравления.
  * Только счётчики и стаж — без сумм, маржи, ФОТ.
  */
+const { namePatronymic } = require('../lib/person-name');
 
 const ROLE_TITLE = {
   ADMIN: 'Администратор',
@@ -99,6 +100,7 @@ async function collectPersonaFacts(db, userId) {
   const { rows } = await db.query(`
     SELECT id,
            COALESCE(NULLIF(name, ''), login) AS name,
+           patronymic,
            role, birth_date, employment_date, phone, email, login
     FROM users
     WHERE id = $1 AND is_active = true
@@ -184,7 +186,7 @@ async function collectPersonaFacts(db, userId) {
   return {
     userId: user.id,
     name: user.name,
-    firstName: String(user.name || '').trim().split(/\s+/)[0] || user.name,
+    firstName: namePatronymic(user.name, user.patronymic) || user.name,
     role: user.role,
     roleTitle: roleTitle(user.role),
     age,

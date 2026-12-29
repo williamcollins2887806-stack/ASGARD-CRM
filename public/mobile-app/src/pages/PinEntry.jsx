@@ -4,6 +4,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useHaptic } from '@/hooks/useHaptic';
 import { AsgardLogo } from '@/components/shared/AsgardLogo';
 import { takePinReturnTo } from '@/lib/navUrl';
+import { namePatronymic } from '@/lib/personName';
 import { Delete, LogOut } from 'lucide-react';
 
 const PIN_LENGTH = 4;
@@ -83,7 +84,7 @@ export default function PinEntry() {
         >
           {user?.name ? (
             <span className="text-xl font-bold text-white">
-              {user.name.charAt(0).toUpperCase()}
+              {(namePatronymic(user.name, user.patronymic) || user.name).charAt(0).toUpperCase()}
             </span>
           ) : (
             <AsgardLogo size="sm" animate={false} />
@@ -95,7 +96,7 @@ export default function PinEntry() {
           className="text-base font-semibold mb-1"
           style={{ color: 'var(--text-primary)' }}
         >
-          {user?.name || 'ASGARD'}
+          {namePatronymic(user?.name, user?.patronymic) || user?.name || 'ASGARD'}
         </p>
         <p
           className="text-sm mb-8"

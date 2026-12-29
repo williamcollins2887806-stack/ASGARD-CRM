@@ -83,7 +83,19 @@ window.AsgardSLA = (function(){
     return (users||[]).filter(u=>u && u.is_active);
   }
 
-  function mkDedup({kind, entity_type, entity_id, day}){
+  function mkDedup({kind, entity_type, entity_id, day, user_id}){
+    // D-599 (29.12.2026): раньше ключ был без получателя (sla:kind:type:id:day).
+    // Одно правило уходит нескольким пользователям — уникальный индекс
+    // notifications_dedup_key_uniq пропускал только ПЕРВОГО получателя, а
+    // остальные не видели уведомление и каждые 5 минут слали повторный POST
+    // (шторм existed:true, ~1000 запросов/час). Получатель в ключе разводит их.
+    return `sla:${kind}:${entity_type}:${entity_id}:${day}:u${user_id}`;
+  }
+
+  /** Старый формат ключа (без получателя) — для обратной совместимости:
+   *  уведомление, доставленное ПЕРВОМУ получателю до фикса D-599, не
+   *  продублируется у него, пока в БД есть строка со старым ключом. */
+  function legacyDedup({kind, entity_type, entity_id, day}){
     return `sla:${kind}:${entity_type}:${entity_id}:${day}`;
   }
 
@@ -115,8 +127,12 @@ window.AsgardSLA = (function(){
   }
 
   async function notifyOnce({user_id, title, message, link_hash, kind, entity_type, entity_id, day}){
-    const dedup_key = mkDedup({kind, entity_type, entity_id, day});
+    const dedup_key = mkDedup({kind, entity_type, entity_id, day, user_id});
     if(await alreadyNotified(user_id, dedup_key)) return false;
+    // D-599: обратная совместимость со старым ключом без получателя — если
+    // у ЭТОГО пользователя уже есть уведомление со старым ключом, не дублируем.
+    const legacy_key = legacyDedup({kind, entity_type, entity_id, day});
+    if(await alreadyNotified(user_id, legacy_key)) return false;
     // ── Ключ в кэш ДО вставки (дефект 17.11.2026, тендер 2172) ────────────
     // Раньше `keys.add(dedup_key)` стоял после await add(). Если вставка
     // падала (409 от уникального индекса notifications_dedup_key_uniq),

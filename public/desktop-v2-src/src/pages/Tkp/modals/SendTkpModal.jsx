@@ -8,6 +8,7 @@ import { useModal } from '@/modals';
 import { MCard, MHead, MBody, MFoot, Btn } from '@/modals/parts';
 import { Field, TextInput, TextareaInput, Checkbox } from '@/inputs/Inputs';
 import { toast } from '@/modals/Notifications';
+import { namePatronymic } from '@/lib/personName';
 import { sendTkpEmail, openPdf, loadTkp } from '../api';
 
 export function SendTkpModal({ tkp: tkpProp }) {
@@ -118,7 +119,8 @@ export function SendTkpModal({ tkp: tkpProp }) {
 
 function buildEmailBody(tkp) {
   if (!tkp) return '';
-  const greet = tkp.contact_person ? `Здравствуйте, ${tkp.contact_person.split(' ')[0]}!` : 'Добрый день!';
+  const greetPerson = tkp.contact_person ? (namePatronymic(tkp.contact_person) || tkp.contact_person) : '';
+  const greet = greetPerson ? `Здравствуйте, ${greetPerson}!` : 'Добрый день!';
   return [
     greet,
     '',

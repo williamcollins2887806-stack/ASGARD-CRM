@@ -16,12 +16,21 @@ const optionalSuites = [
   "./voice-agent.test"
 ];
 
+const loadFailures = [];
 for (const modPath of optionalSuites) {
   try {
     suites.push(require(modPath));
   } catch (e) {
-    console.log("  [skip] " + modPath + " - " + e.message);
+    // Silent skip запрещён (план voice-realtime): ошибка загрузки — FAIL.
+    loadFailures.push(modPath + ': ' + (e && e.message ? e.message : String(e)));
+    console.log("  [FAIL-LOAD] " + modPath + " - " + (e && e.message ? e.message : e));
   }
+}
+if (loadFailures.length) {
+  console.log("========== RESULTS ==========");
+  console.log("Failed:  " + loadFailures.length + " (module load errors)");
+  loadFailures.forEach((f) => console.log("  " + f));
+  process.exit(1);
 }
 
 async function run() {

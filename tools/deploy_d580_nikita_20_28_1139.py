@@ -41,7 +41,7 @@ SSH_HOST = "92.242.61.184"
 SSH_USER = "root"
 SSH_KEY = str(Path.home() / ".ssh" / "asgard_crm_deploy")
 REMOTE = "/var/www/asgard-crm"
-VER = "20.28.1141"
+VER = "20.28.1156"
 STAMP = datetime.now().strftime("%Y%m%d-%H%M%S")
 
 # Файлы движка Никиты (каталог целиком: новые файлы + обновлённые).
@@ -63,6 +63,10 @@ ENGINE_FILES = [
     "tools/voice-realtime/framer.js",
     "tools/voice-realtime/scenarios/ov-invoices.js",
     "tools/voice-realtime/scenarios/others.js",
+    "tools/voice-realtime/scenarios/friend-call.js",
+    "tools/voice-realtime/mimir-bridge.js",
+    "tools/voice-realtime/emulator-bus.js",
+    "tools/voice-realtime/two-nikitas.js",
     "tools/voice-realtime/audio/playback.js",
     "tools/voice-realtime/audio/barge.js",
     "tools/voice-realtime/audio/echo.js",
@@ -106,6 +110,8 @@ MARKERS = [
     ("src/services/voice-queue.js", "pg_advisory_xact_lock", "D-580: очередь/DNC/перезвоны"),
     ("tools/olesya-lib.js", "streamSlin", "D-580: потоковый TTS"),
     ("tools/voice-realtime/state.js", "synthesizeVerifiedStream", "D-580: потоковая озвучка"),
+    ("tools/voice-realtime/scenarios/friend-call.js", "ask_mimir", "D-580: свободный разговор (звонок другу)"),
+    ("tools/voice-realtime/mimir-bridge.js", "runVoiceTurn", "D-580: мост к Мимиру"),
 ]
 
 RESTART_SCRIPT = r"""#!/usr/bin/env bash
@@ -122,8 +128,10 @@ for v in DB_PASSWORD OLESYA_YANDEX_TTS_KEY OLESYA_YANDEX_TTS_FOLDER VOICE_REALTI
 done
 export ASGARD_ROOT="$ROOT"
 export VOICE_REALTIME_PORT="${VOICE_REALTIME_PORT:-9093}"
-export VOICE_REALTIME_SCENARIO="${VOICE_REALTIME_SCENARIO:-ov-invoices}"
+export VOICE_REALTIME_SCENARIO='friend-call'
 export VOICE_REALTIME_DRY_RUN="${VOICE_REALTIME_DRY_RUN:-1}"
+export VOICE_REALTIME_HYBRID='0'
+export VOICE_REALTIME_PICKUP_WAIT_MS="${VOICE_REALTIME_PICKUP_WAIT_MS:-1500}"
 # ЖЁСТКО обязательные значения пилота (нельзя переопределить .env):
 export VOICE_REALTIME_PHONE='+79160614809'
 export VOICE_REALTIME_DIRECTION='outbound'

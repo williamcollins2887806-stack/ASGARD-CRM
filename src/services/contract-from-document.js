@@ -431,7 +431,8 @@ async function resolveAddendumParent(db, args = {}) {
  * рапортовал `contract_attached_addendum#228`.
  *
  * Теперь файл дописывается в массив `attachments` (V518) без дублей.
- * `file_path` заполняется через COALESCE — для старого UI.
+ * `file_path` заполняется только сканом договора: допсоглашение не должно
+ * становиться «сканом» в карточке, если своего файла у договора ещё нет.
  */
 async function attachFileToContract(db, o = {}) {
   const log = o.log || console;
@@ -500,8 +501,8 @@ async function attachFileToContract(db, o = {}) {
                   )
                 )
               END,
-              file_path = COALESCE(file_path, $2::text),
-              file_url  = COALESCE(file_url, $3::text),
+              file_path = CASE WHEN $5::text = 'scan' THEN COALESCE(file_path, $2::text) ELSE file_path END,
+              file_url  = CASE WHEN $5::text = 'scan' THEN COALESCE(file_url, $3::text) ELSE file_url END,
               updated_at = NOW()
         WHERE id = $1
         RETURNING attachments`,

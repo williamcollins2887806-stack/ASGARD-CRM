@@ -11214,7 +11214,7 @@ html[data-theme="light"] .pk3-qsecrow{background:var(--bg3) !important;color:var
     const defaultTo = card.customer_email || '';
     const defaultSubject = `ТКП на работы по ${card.work_description ? card.work_description.slice(0, 60) : 'вашему запросу'}`;
     const defaultBody = [
-      `Уважаемый ${(card.contact_person || 'коллега').split(' ')[0]}!`,
+      `Уважаемый ${(window.AsgardPersonName ? AsgardPersonName.namePatronymic(card.contact_person) : '') || (card.contact_person || 'коллега').split(' ')[0]}!`,
       '',
       'Благодарю за ваш запрос. Высылаю наше ТКП.',
       '',

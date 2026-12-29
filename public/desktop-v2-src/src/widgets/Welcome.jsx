@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { namePatronymic } from '@/lib/personName';
 
 // Те же фразы что в оригинале (custom_dashboard.js renderWelcome)
 const GREETINGS = {
@@ -42,9 +43,8 @@ export default function Welcome({ user }) {
   const { greeting, saga, dateStr } = useMemo(() => {
     const hour = new Date().getHours();
     const full = user?.name || user?.login || 'воин';
-    const first = String(full).split(' ')[0];
-    const patr = user?.patronymic || '';
-    const name = patr ? first + ' ' + patr : full;
+    // Единое обращение «Имя Отчество» (см. src/lib/person-name.js).
+    const name = namePatronymic(full, user?.patronymic) || full;
 
     let pool;
     if (hour >= 6 && hour < 12) pool = GREETINGS.morning;

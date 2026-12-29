@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Building2 } from 'lucide-react';
 import { useFieldAuthStore } from '@/stores/fieldAuthStore';
+import { namePatronymic } from '@/lib/personName';
 import '@/styles/field-auth.css';
 
 function playGateOpen() {
@@ -232,7 +233,7 @@ export default function FieldLogin() {
         <div className="fa-success-rune">ᚦ</div>
         <div className="fa-success-text">Врата открыты</div>
         {employeeName && (
-          <div className="fa-success-name">Асгард встречает тебя, {employeeName.split(' ')[0]}</div>
+          <div className="fa-success-name">Асгард встречает тебя, {namePatronymic(employeeName)}</div>
         )}
       </div>
     );

@@ -118,9 +118,16 @@ check('L2.7 кириллица и пробелы в имени', async () => {
 });
 
 check('L2.8 выход за папку при записи запрещён', async () => {
+  // 02.12.2026: resolveWritePath срезает «..» из «забытого» имени, поэтому
+  // файл создаётся внутри песочницы (взлом.txt), а НЕ вне её. Главное —
+  // за пределы agent_files/{uid} ничего не попадает.
   const w = await T.writeAgentFile(UID, { path: '../../взлом.txt', content: 'x' });
-  assert.ok(/не удалось/.test(w), w);
   assert.ok(!fs.existsSync(path.join(af.AGENT_ROOT, 'взлом.txt')), 'ФАЙЛ СОЗДАН ВНЕ ПЕСОЧНИЦЫ');
+  if (/"ok":true/.test(w)) {
+    assert.ok(fs.existsSync(path.join(dir, 'взлом.txt')), 'ожидался файл внутри папки пользователя');
+  } else {
+    assert.ok(/не удалось/.test(w), w);
+  }
 });
 
 check('L2.9 вложенная папка создаётся автоматически', async () => {
@@ -150,9 +157,13 @@ check('L3.2 несуществующий — честный отказ', async (
 });
 
 check('L3.3 бинарный отдаёт сведения, а не мусор', async () => {
+  // 27.12.2026: xlsx читается с адресами ячеек (A1/B2), а не «бинарный, не прочитать».
   const r = await T.readAgentFile(UID, { path: 'таблица.xlsx' });
-  assert.ok(/бинарн/i.test(r), r.slice(0, 150));
-  assert.ok(/attach_agent_file/.test(r), 'нет подсказки, как посмотреть файл');
+  const j = JSON.parse(r);
+  assert.strictEqual(j.kind, 'xlsx');
+  assert.ok(Array.isArray(j.cells) && j.cells.length > 0, 'нет ячеек с адресами');
+  assert.ok(j.cells.every((c) => /^[A-Z]+\d+$/.test(c.cell)), 'адреса ячеек не A1-вида');
+  assert.ok(/A1=/.test(j.text), 'нет текстовой выкладки с адресами');
 });
 
 check('L3.4 папка вместо файла — отказ с подсказкой', async () => {
@@ -196,8 +207,12 @@ check('L4.3 нет текста для замены — отказ, файл ц�
 });
 
 check('L4.4 бинарный не правится — отказ с объяснением', async () => {
-  const r = await T.editAgentFile(UID, { path: 'таблица.xlsx', find: 'a', replace: 'b' });
-  assert.ok(/бинарн/i.test(r), r.slice(0, 150));
+  // 27.12.2026: xlsx теперь правится (find/replace и cells), но несуществующий
+  // текст даёт честный отказ и НЕ меняет файл.
+  const before = fs.readFileSync(path.join(dir, 'таблица.xlsx'));
+  const r = await T.editAgentFile(UID, { path: 'таблица.xlsx', find: 'НЕТ-ТАКОГО-ТЕКСТА', replace: 'b' });
+  assert.ok(/не найден|не удалось/.test(r), r.slice(0, 150));
+  assert.ok(before.equals(fs.readFileSync(path.join(dir, 'таблица.xlsx'))), 'файл изменён при отказе');
 });
 
 check('L4.5 all=true заменяет все вхождения', async () => {

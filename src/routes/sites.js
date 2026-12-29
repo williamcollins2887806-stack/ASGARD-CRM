@@ -133,8 +133,7 @@ module.exports = async function(fastify, options) {
   });
 
   // ─────────────────────────────────────────────────────────────────
-  // POST /api/sites/geocode — server-side geocoding proxy (Nominatim / OpenStreetMap)
-  // No API key required
+  // POST /api/sites/geocode — Яндекс.Геокодер (запасной Nominatim, если ключа нет)
   // ─────────────────────────────────────────────────────────────────
   fastify.post('/geocode', {
     preHandler: [fastify.authenticate]
@@ -142,43 +141,22 @@ module.exports = async function(fastify, options) {
     const { address } = request.body;
     if (!address) return reply.code(400).send({ error: 'Address required' });
 
-    const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}&limit=1&accept-language=ru`;
-
     try {
-      const resp = await fetch(url, {
-        headers: { 'User-Agent': 'AsgardCRM/1.0 (crm@asgard-service.com)' }
-      });
-      const data = await resp.json();
-
-      if (data.length > 0) {
-        const lat = parseFloat(data[0].lat);
-        const lng = parseFloat(data[0].lon);
-        const displayName = data[0].display_name || '';
-        const placeClass = data[0].class || '';
-        const placeType = data[0].type || '';
-
-        // Determine confidence based on result type and importance
-        const importance = parseFloat(data[0].importance || 0);
-        const highConfidence = importance > 0.5 ||
-          ['building', 'place', 'amenity'].includes(placeClass) ||
-          ['house', 'residential', 'city', 'town', 'village'].includes(placeType);
-
-        // Extract region from display_name (typically second-to-last part)
-        const parts = displayName.split(', ');
-        const region = parts.length >= 3 ? parts[parts.length - 2] : (parts[1] || '');
-
+      const { geocodeAddress } = require('../helpers/yandex-geocode');
+      const geo = await geocodeAddress(address);
+      if (geo && geo.found) {
         return {
           found: true,
-          lat,
-          lng,
-          precision: highConfidence ? 'exact' : 'other',
-          highConfidence,
-          displayName,
-          region
+          lat: geo.lat,
+          lng: geo.lng,
+          precision: geo.precision,
+          highConfidence: geo.highConfidence,
+          displayName: geo.displayName,
+          region: geo.region,
+          source: geo.source,
         };
       }
-
-      return { found: false };
+      return { found: false, error: geo && geo.error, detail: geo && geo.detail };
     } catch (err) {
       fastify.log.error({ err }, 'Geocode fetch error');
       return { found: false, error: 'Geocoding service unavailable', detail: err.message };

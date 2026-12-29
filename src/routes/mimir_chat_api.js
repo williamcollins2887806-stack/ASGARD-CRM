@@ -58,63 +58,9 @@ async function personalChatTitle(text, log) {
   }
 }
 
-/** Человеческий заголовок карточки подтверждения: РП видит действие, а не имя функции. */
-function confirmTitle(name) {
-  const map = {
-    make_tkp: 'Создать ТКП',
-    edit_tkp: 'Изменить ТКП',
-    send_tkp: 'Отправить ТКП клиенту',
-    send_letter: 'Отправить письмо',
-    run_analysis: 'Запустить анализ',
-    patch_position: 'Изменить позицию',
-    run_calc: 'Собрать смету',
-    edit_finance: 'Изменить финансы',
-    make_excel: 'Создать Excel',
-    make_report: 'Сделать отчёт',
-    attach_to_card: 'Загрузить в карточку',
-    fill_form: 'Заполнить форму',
-    attach_filled_form: 'Приложить форму',
-    preview_tkp: 'Предпросмотр ТКП',
-
-    // ── Правка 24.11.2026 (живой прогон чата) ─────────────────────────────
-    // 25 из 38 write-инструментов показывали РП «Выполнить: edit_plan» —
-    // имя функции вместо действия. Это ровно тот дефект, на который
-    // жаловались: «не должно быть кода, должно быть понятно по-человечески».
-    patch_positions: 'Изменить несколько позиций',
-    add_position: 'Добавить позицию',
-    delete_position: 'Удалить позицию',
-    answer_gap: 'Ответить на пробел в данных',
-    edit_plan: 'Изменить план работ',
-    edit_mtr: 'Изменить материал или технику',
-    remove_mtr: 'Убрать материал из перечня',
-    expert_norms: 'Подобрать нормы',
-    apply_expert_norm: 'Применить норму к позиции',
-    finalize_calc: 'Закрыть просчёт',
-    edit_estimate: 'Изменить смету',
-    save_to_card: 'Сохранить в карточку',
-    approve_all: 'Согласовать все позиции',
-    request_docs: 'Запросить документы у заказчика',
-    cancel_analysis: 'Отменить анализ',
-    reset_stage: 'Сбросить этап разбора',
-    delete_session: 'Удалить сессию просчёта',
-    refine_file: 'Дописать техническое задание',
-
-    // Файлы агента: РП должен понимать, что трогают его файл, а не «write_agent_file».
-    write_agent_file: 'Создать файл',
-    edit_agent_file: 'Изменить файл',
-    delete_agent_file: 'Удалить файл',
-    move_agent_file: 'Переместить файл',
-    attach_agent_file: 'Приложить файл к карточке',
-
-    make_report_any: 'Сделать отчёт',
-    export_query_xlsx: 'Выгрузить Excel из запроса',
-    make_obs_letter: 'Сделать письмо ОБС',
-    enrich_customer: 'Дополнить данные заказчика',
-    write_shared_file: 'Записать файл в общую папку',
-    edit_shared_file: 'Изменить файл в общей папке'
-  };
-  return map[name] || ('Выполнить: ' + String(name || 'инструмент'));
-}
+// D-580 (WP2-2.8): заголовки вынесены в отдельный модуль — тест-страж
+// проверяет ВСЕ write-инструменты на человеческую подпись.
+const { confirmTitle } = require('../services/mimir-confirm-titles');
 
 /**
  * Кнопки карточки подтверждения.
@@ -1160,6 +1106,17 @@ function extractConcerns(text) {
 function stripTechNoise(text) {
   const src = String(text || '');
   if (!src) return src;
+  // D-585 (21.12.2026): служебная строка «Уровень: L1 — …» в начале ответа.
+  // Модель выводила её первой строкой («Уровень: L1 — приветствие, считать
+  // нечего.») — РП видел служебную метку вместо ответа. Вырезаем строку
+  // (и жирный вариант «**Уровень: L3** …»), если она стоит отдельной строкой.
+  let cleaned = src.replace(/^[ \t]*(?:\*\*|__)?Уровень\s*[:—-]\s*L[123][^\n]*(?:\*\*|__)?[ \t]*\n?/gimu, '');
+  cleaned = cleaned.replace(/\n[ \t]*(?:\*\*|__)?Уровень\s*[:—-]\s*L[123][^\n]*(?:\*\*|__)?[ \t]*(?=\n|$)/gimu, '');
+  if (cleaned !== src) {
+    cleaned = cleaned.replace(/^\s+/, '');
+    if (!cleaned.trim()) return src; // не оставлять пустоту
+    return stripTechNoise(cleaned);
+  }
   // Абзацы (разделённые пустой строкой) — удаляем целиком, если абзац
   // состоит из служебной отписки. Строки не рвём, чтобы не крошить ответ.
   const paras = src.split(/\n{2,}/);
@@ -1197,6 +1154,134 @@ function stripTechNoise(text) {
   // пустоту: возвращаем исходный текст, если очистка убрала почти всё.
   return out || src;
 }
+/**
+ * D-585 (21.12.2026): относится ли новый вопрос к теме старого L3-плана.
+ *
+ * Нужно, чтобы новый вопрос в той же беседе не продолжал старый разбор
+ * (живой баг: в личном чате после 2272 на «Привет»/«Хосе» всплывала цель
+ * 2272). Сравниваем значимые слова цели и вопроса; если пересечения нет и
+ * явного id/номера нет — считаем новым разбором (fresh).
+ *
+ * @param {string|null|undefined} goal — цель сохранённого плана
+ * @param {string} text — новый вопрос
+ * @returns {boolean}
+ */
+function isSameResearchTopic(goal, text) {
+  const g = String(goal || '').trim();
+  if (!g) return true; // нет цели — сравнивать нечего
+  const tokens = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е')
+    .match(/[a-zа-я0-9]{3,}/g) || [];
+  const gt = new Set(tokens(g));
+  const tt = tokens(text);
+  if (!tt.length) return false;
+  for (const t of tt) if (gt.has(t)) return true;
+  // Явный номер объекта (2272) — тоже признак той же темы.
+  const ids = (g.match(/\b\d{3,}\b/g) || []);
+  const tIds = (String(text || '').match(/\b\d{3,}\b/g) || []);
+  return ids.some((id) => tIds.includes(id));
+}
+
+/**
+ * D-580 (WP2-2.3): серверная проверка арифметики в ответе.
+ *
+ * Модель пишет «Итого 200 051», хотя слагаемые в той же таблице дают
+ * 210 051, или путает базу накладных. Перед `done` разбираем только ЯВНЫЕ
+ * равенства и строки «Итого/Себестоимость» в markdown-таблицах; при
+ * расхождении ≥1 копейки добавляем concern с пересчётом. Текст ответа НЕ
+ * переписываем — человек сам решает, где ошибка.
+ *
+ * @param {string} text — финальный ответ
+ * @returns {string[]} concerns (тексты для ⚑ ВНИМАНИЕ)
+ */
+function verifyAnswerArithmetic(text) {
+  const src = String(text || '');
+  if (!src || src.length < 20) return [];
+  const out = [];
+  const centsOf = (rub) => Math.round(Number(rub) * 100);
+  const fmt = (c) => (Math.round(c) / 100).toFixed(2).replace(/\.00$/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const numsIn = (s) => String(s || '').replace(/\u00a0/g, ' ').match(/-?\d[\d\s]*(?:[.,]\d{1,2})?/g) || [];
+  const toNum = (s) => {
+    const cleaned = String(s || '').replace(/\s+/g, '').replace(',', '.');
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  // 1) Явные равенства: «210 051 + 15 000 = 200 051» / «1200 * 350 = 420 000».
+  const eqRe = /((?:-?\d[\d\s]*(?:[.,]\d{1,2})?\s*[+*×]\s*)+-?\d[\d\s]*(?:[.,]\d{1,2})?)\s*=\s*(-?\d[\d\s]*(?:[.,]\d{1,2})?)/g;
+  let m;
+  let found = 0;
+  while ((m = eqRe.exec(src)) && found < 5) {
+    const left = m[1];
+    const right = toNum(m[2]);
+    if (right == null) continue;
+    const terms = left.split('+').map((t) => toNum(t.trim()));
+    // Поддерживаем только сложение и умножение простых чисел (не трогаем
+    // проценты/скобки — их проверяет calc_check, а не эвристика).
+    if (!terms.length || terms.some((t) => t == null)) continue;
+    const sum = terms.reduce((a, b) => a + b, 0);
+    if (Math.abs(centsOf(sum) - centsOf(right)) >= 1) {
+      out.push('Арифметика: ' + left.trim().replace(/\s+/g, ' ') + ' = ' + fmt(centsOf(sum))
+        + ', а в ответе ' + fmt(centsOf(right)) + '. Пересчитайте через calc_check.');
+      found++;
+    }
+  }
+
+  // 2) Markdown-таблицы: строки «Итого / Всего / Себестоимость» — сверяем с
+  //    суммой числовых строк выше в той же таблице (та колонка, где есть цифры).
+  const lines = src.split('\n');
+  let tableRows = [];
+  const flushTable = () => {
+    if (tableRows.length >= 2) {
+      // Берём ПОСЛЕДНЮЮ строку-итог с числом: заголовок таблицы тоже может
+      // содержать слово «Сумма» («| Позиция | Сумма |»), но числа в нём нет.
+      const totalCandidates = tableRows.filter((r) => !r.sep
+        && /итого|всего|себестоимость|сумма/i.test(r.raw)
+        && r.cells.some((c) => toNum(c) != null));
+      const totalRow = totalCandidates[totalCandidates.length - 1] || null;
+      if (totalRow) {
+        // Колонка итога — та, где у строки «Итого» есть число (например, 2-я
+        // «Сумма»), а не последняя «Примечание». Если чисел нет — последняя.
+        let col = -1;
+        for (let ci = totalRow.cells.length - 1; ci >= 0; ci--) {
+          if (toNum(totalRow.cells[ci]) != null) { col = ci; break; }
+        }
+        const totalVal = col >= 0 ? toNum(totalRow.cells[col]) : null;
+        if (totalVal != null) {
+          const dataRows = tableRows.filter((r) => r !== totalRow && !r.sep);
+          const vals = dataRows
+            .map((r) => (r.cells[col] != null ? toNum(r.cells[col]) : null))
+            .filter((v) => v != null);
+          // Нужны минимум 2 числовые строки: иначе это не «таблица сумм», а
+          // список (проверять сумму одной строки бессмысленно).
+          if (vals.length >= 2) {
+            const sum = vals.reduce((a, b) => a + b, 0);
+            if (Math.abs(centsOf(sum) - centsOf(totalVal)) >= 1) {
+              out.push('Арифметика таблицы: сумма строк = ' + fmt(centsOf(sum))
+                + ', а в строке «' + totalRow.raw.trim().slice(0, 80) + '» указано ' + fmt(centsOf(totalVal))
+                + '. Пересчитайте через calc_check.');
+            }
+          }
+        }
+      }
+    }
+    tableRows = [];
+  };
+  for (let i = 0; i <= lines.length; i++) {
+    const line = lines[i] || '';
+    const isRow = /^\s*\|.*\|\s*$/.test(line);
+    if (!isRow) {
+      flushTable();
+      continue;
+    }
+    const cells = line.split('|').slice(1, -1).map((c) => c.trim());
+    if (!cells.length) continue;
+    if (/^[-:\s|]+$/.test(line.replace(/\|/g, ''))) { tableRows.push({ raw: line, cells, last: '', sep: true }); continue; }
+    tableRows.push({ raw: line, cells, last: cells[cells.length - 1] });
+  }
+  // Если и равенства, и таблица дали одинаковый concern — не дублируем.
+  return [...new Set(out)].slice(0, 4);
+}
+
 /** Сколько живёт запрос на подтверждение, мс. Час — с запасом на «отошёл». */
 const CONFIRM_TTL_MS = 60 * 60 * 1000;
 
@@ -1226,7 +1311,11 @@ const VISION_MAX_BASE64_MB = 15;
  * 160 000 токенов ≈ 560 000 символов кириллицы — документ доезжает целиком
  * с запасом, при окне модели 1M бюджет хода (700k) не пробивается.
  */
-const TOOL_RESULT_TOKENS = parseInt(process.env.MIMIR_TOOL_RESULT_TOKENS || '160000', 10);
+// D-580 (WP2-2.7): было 160000 токенов ≈ 560 тыс. символов — один tool-вызов
+// приносил в контекст пол-документа и съедал бюджет хода. Теперь 30 тыс.
+// токенов (~105 тыс. символов) с пагинацией: продолжение — тем же инструментом
+// по offset. Полный текст по-прежнему доступен постранично.
+const TOOL_RESULT_TOKENS = parseInt(process.env.MIMIR_TOOL_RESULT_TOKENS || '30000', 10);
 /** Символов на токен для кириллицы — тот же замер, что в context-budget. */
 const CHARS_PER_TOKEN = 3.5;
 
@@ -1280,6 +1369,36 @@ const PENDING_CONFIRMS = new Map();
  * значит, идущих прогонов нет).
  */
 const RUNNING_CONVERSATIONS = new Map();
+
+/**
+ * D-580: найти существующую сессию просчёта по объекту для /confirm.
+ * В mimir_conversations нет колонок объекта, поэтому берём из pending_args
+ * прогона (tender_id/pre_tender_id/work_id) и ищем последнюю сессию.
+ */
+async function sessionForConfirmCtx(db, c) {
+  try {
+    let r;
+    if (c.tender_id) {
+      r = (await db.query(
+        `SELECT session_uid FROM tkp_quick_sessions WHERE tender_id = $1 ORDER BY updated_at DESC NULLS LAST, id DESC LIMIT 1`,
+        [Number(c.tender_id)]
+      )).rows[0];
+    }
+    if (!r && c.pre_tender_id) {
+      r = (await db.query(
+        `SELECT session_uid FROM tkp_quick_sessions WHERE pre_tender_id = $1 ORDER BY updated_at DESC NULLS LAST, id DESC LIMIT 1`,
+        [Number(c.pre_tender_id)]
+      )).rows[0];
+    }
+    if (!r && c.work_id) {
+      r = (await db.query(
+        `SELECT session_uid FROM tkp_quick_sessions WHERE parent_work_id = $1 ORDER BY updated_at DESC NULLS LAST, id DESC LIMIT 1`,
+        [Number(c.work_id)]
+      )).rows[0];
+    }
+    return (r && r.session_uid) ? String(r.session_uid) : null;
+  } catch (_) { return null; }
+}
 
 /** Выкинуть протухшие подтверждения: иначе карта растёт вместе с uptime. */
 function prunePendingConfirms() {
@@ -1616,8 +1735,7 @@ async function runAfterConfirm(p) {
       + 'Если проверка показала, что запись не легла — скажи это прямо, не пиши «готово».'
   });
 
-  const tools = agentTools.getToolDefinitions()
-    .filter((t) => t.function.name !== 'web_search');
+  const tools = agentTools.getToolDefinitions();
 
   // ── Один догоняющий виток. Больше не нужно: следующий шаг либо текст,
   // либо новая карточка подтверждения (её обработает уже свой /confirm).
@@ -1644,8 +1762,52 @@ async function runAfterConfirm(p) {
         calls = chunk.toolCalls;
       }
     }
+    // ── D-580 (WP2-2.6): verify-гейт после /confirm ─────────────────────
+    // Раньше гейт работал только в `/message`, а `/confirm` — нет: модель
+    // после подтверждения писала «Готово» без проверки фактического
+    // состояния. Теперь: если в тексте заявлен успех и проверки не было,
+    // делаем ОДИН проход с требованием проверить (verify_card_write /
+    // повторное чтение), и только потом отдаём финальный текст.
+    let verifiedAfterConfirm = false;
+    try {
+      const vg = require('../services/mimir-verify-gate');
+      if (vg.isVerifyRead(tool) || vg.isSelfVerified(tool)) verifiedAfterConfirm = true;
+      if (!calls && vg.confirmNeedsVerify(textOut, verifiedAfterConfirm)) {
+        const nudgeMsgs = messages.concat([
+          { role: 'assistant', content: textOut || null },
+          {
+            role: 'user',
+            content: '[СЛУЖЕБНО] Ты сказал, что действие выполнено, но НЕ проверил, '
+              + 'что оно реально записалось. Вызови verify_card_write по tender_id / '
+              + 'session_uid или прочитай нужный адрес и только потом отвечай РП. '
+              + 'Если проверка покажет, что не записалось — скажи это прямо.'
+          }
+        ]);
+        const stream2 = await aiProvider.stream({
+          system, messages: nudgeMsgs, tools, maxTokens: 4000, temperature: 0.3,
+          model: mimirChat.MODEL, reasoning: { enabled: false }
+        });
+        let text2 = '';
+        let calls2 = null;
+        for await (const chunk of aiProvider.parseStream(stream2, 'routerai')) {
+          if (chunk.type === 'text' && chunk.content) text2 += chunk.content;
+          else if (chunk.type === 'tool_calls' && Array.isArray(chunk.toolCalls)) calls2 = chunk.toolCalls;
+        }
+        if (calls2 && calls2.length) {
+          textOut = '';
+          calls = calls2;
+          OUT.finalText = '';
+          OUT.steps = 2;
+        } else if (text2) {
+          textOut = text2;
+          OUT.steps = 2;
+        }
+      }
+    } catch (e) {
+      log && log.warn && log.warn({ err: e.message }, '[mimir-chat] confirm verify-gate');
+    }
     OUT.finalText = textOut;
-    OUT.steps = 1;
+    if (!OUT.steps) OUT.steps = 1;
 
     // Модель хочет ещё действие — готовая карточка, без второго витка.
     if (calls && calls.length) {
@@ -1761,6 +1923,9 @@ async function startChatRun(db, log, { conversationId, userId, tenderId, preTend
 /** Обновить шаг прогона. Ошибки глушим: журнал не должен валить ответ. */
 async function touchChatRun(db, log, runId, patch) {
   if (!runId || chatRunsState === false) return;
+  // D-580 (WP4): после db.end при shutdown или во время drain не шумим
+  // таймаутами пула — это ожидаемый конец жизни процесса.
+  if (DRAINING) return;
   const p = patch || {};
   const sets = [];
   const vals = [runId];
@@ -1929,6 +2094,20 @@ async function sweepStaleRuns(db, log) {
       logger.warn('[mimir-chat] sweepStaleRuns: ' + e.message);
     }
     return { interrupted: 0 };
+  } finally {
+    // D-580 (WP1-1.3): закрываем и трассы — по мёртвым run_id и по возрасту.
+    // Раньше sweeper трогал только mimir_chat_runs, и трассы навсегда
+    // оставались `running`/`awaiting_confirm` на экране «Прогоны Мимира».
+    try {
+      const tracesSvc = require('../services/mimir-chat-traces');
+      await tracesSvc.sweepStaleTraces(db, logger);
+    } catch (_) { /* журнал не валит sweeper */ }
+    // D-580 (WP5): pending старше 30 минут → cancelled (честно: не обработано).
+    try {
+      const inbox = require('../services/mimir-inbox');
+      const n = await inbox.expireOld(db);
+      if (n > 0) logger.warn('[mimir-chat] inbox: отменено протухших pending ' + n);
+    } catch (_) { /* inbox не валит sweeper */ }
   }
 }
 
@@ -1937,7 +2116,92 @@ async function resumeStaleRuns(db, log) {
   // in-memory лок, иначе беседа, где ответ оборвался рестартом, навсегда
   // отдавала бы 409 и «Мимир отвечает» без конца.
   RUNNING_CONVERSATIONS.clear();
+  DRAINING = false;
   return sweepStaleRuns(db, log);
+}
+
+/**
+ * D-580 (WP1-1.3): graceful drain при остановке сервиса.
+ *
+ * Факты: shutdown (`src/index.js`) рвал SSE без ожидания, 11 interrupted из 66;
+ * `/api/health` не знал, сколько чатов сейчас отвечает; деплой перезапускал
+ * сервис посреди L3-разбора. Теперь:
+ *  - `DRAINING=true` → новые `/message` получают 503 SERVICE_DRAINING;
+ *  - `waitForChatRunsIdle(ms)` ждёт завершения активных ходов (bounded);
+ *  - `interruptActiveOnShutdown()` честно помечает незавершённые прогоны и
+ *    трассы `interrupted` ДО `db.end`.
+ */
+let DRAINING = false;
+
+function activeChatRunCount() {
+  return RUNNING_CONVERSATIONS.size;
+}
+
+function isDraining() {
+  return DRAINING;
+}
+
+function setDraining(v) {
+  DRAINING = !!v;
+}
+
+function waitForChatRunsIdle(maxMs) {
+  const limit = Math.max(0, Number(maxMs) || 0);
+  if (!RUNNING_CONVERSATIONS.size) return Promise.resolve(true);
+  const started = Date.now();
+  return new Promise((resolve) => {
+    const timer = setInterval(() => {
+      if (!RUNNING_CONVERSATIONS.size) {
+        clearInterval(timer);
+        resolve(true);
+      } else if (Date.now() - started >= limit) {
+        clearInterval(timer);
+        resolve(false);
+      }
+    }, 150);
+    if (timer.unref) timer.unref();
+  });
+}
+
+/**
+ * Честно закрыть всё, что не успело завершиться при остановке процесса.
+ * Помечает активные беседы (локи) как interrupted и закрывает прогоны/трассы.
+ */
+async function interruptActiveOnShutdown(db, log) {
+  const logger = log || { warn: () => {}, info: () => {} };
+  const active = Array.from(RUNNING_CONVERSATIONS.entries());
+  RUNNING_CONVERSATIONS.clear();
+  if (!db || !active.length) return { interrupted: 0 };
+  let n = 0;
+  for (const [convId, info] of active) {
+    try {
+      if (info && info.runId) {
+        const r = await db.query(
+          `UPDATE mimir_chat_runs
+              SET status = 'interrupted',
+                  error_text = COALESCE(error_text, 'Сервис остановлен — ответ прерван'),
+                  finished_at = COALESCE(finished_at, NOW()),
+                  pid = NULL, updated_at = NOW()
+            WHERE id = $1 AND status IN ('running','awaiting_confirm','awaiting_user')`,
+          [Number(info.runId)]
+        );
+        n += r.rowCount || 0;
+      }
+    } catch (e) {
+      if (String(e.code || '') !== '42P01') logger.warn('[mimir-chat] shutdown run ' + info.runId + ': ' + e.message);
+    }
+    try {
+      await db.query(
+        `UPDATE mimir_chat_traces
+            SET status = 'interrupted',
+                error_text = COALESCE(error_text, 'Сервис остановлен — ответ прерван'),
+                finished_at = COALESCE(finished_at, NOW()), updated_at = NOW()
+          WHERE conversation_id = $1 AND status IN ('running','awaiting_confirm','awaiting_user')`,
+        [Number(convId)]
+      );
+    } catch (_) { /* нет таблицы — не критично */ }
+  }
+  return { interrupted: n };
 }
 
 module.exports = async function mimirChatRoutes(fastify, opts) {
@@ -3358,6 +3622,15 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
    * и обсуждать их ей запрещено промптом.
    */
   fastify.post('/message', { preHandler: guard }, async (request, reply) => {
+    // D-580 (WP1-1.3): при остановке сервиса (graceful drain) новые ходы не
+    // принимаем — клиент увидит 503 SERVICE_DRAINING и повторит после рестарта,
+    // вместо того чтобы оборвать SSE посреди разбора.
+    if (DRAINING) {
+      return reply.code(503).send({
+        ok: false, code: 'SERVICE_DRAINING',
+        error: 'Сервис перезапускается — повторите вопрос через несколько секунд'
+      });
+    }
     const b = request.body || {};
     const ref = refFrom(b);
     // Личный чат — когда не передан НИ ОДИН узел цепочки (включая работу).
@@ -3407,21 +3680,16 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       ? { root_kind: 'none', root_id: null, tender_id: null, pre_tender_id: null, work_id: null, session_uid: null }
       : await resolveChain(ref);
 
-    // ── Пилюли панели ввода (17.11.2026, А2 18.11.2026) ────────────────────
-    // Это переключатели, а не декор: каждое поле меняет то, что реально
-    // уходит в модель.
-    //   include_documents — ОТКЛЮЧЁН как переключатель: полные тексты
-    //     документов грузятся ВСЕГДА, без кнопки «Документы». Требование
-    //     заказчика: «зачем нужна кнопка документы, почему нельзя сделать так
-    //     же, как сделал курсор» — агент сам видит файлы проекта. Флаг из
-    //     тела принимаем, но игнорируем: старый кэш фронта присылает false,
-    //     и без этого он возвращал бы пустой контекст.
-    //   verbose          — «Подробно»: развёрнутый разбор вместо краткого
-    //   web_search       — «Поиск»: веб-поиск через agent-loop
-    //   deep_analysis    — «Глубокий анализ»: форс L3 (18.12.2026)
-    const verbose = b.verbose === true;
-    const useWebSearch = b.web_search === true;
-    const deepAnalysis = b.deep_analysis === true;
+    // ── Пилюля панели ввода ──────────────────────────────────────────────
+    // include_documents — ОТКЛЮЧЁН как переключатель: полные тексты
+    // документов грузятся ВСЕГДА. Флаг из тела принимаем, но игнорируем:
+    // старый кэш фронта присылает false.
+    // Ручные флаги глубины, поиска и форса L3 больше не читаем: это
+    // выбирает сам Мимир. Старые клиенты могут прислать флаги —
+    // сервер их игнорирует.
+    // research_mode — подсказка «РП нажал Ресёрч»: модель сама решает,
+    // вызывать ли start_research. Сервер задание заранее не создаёт.
+    const researchMode = b.research_mode === true;
 
     // ── Беседа: одна на ref + пользователь ────────────────────────────────
     // Повторное открытие тендера продолжает существующий чат, а не плодит
@@ -3466,7 +3734,12 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
         const chainPreId = chain.pre_tender_id || null;
         const personal = !chainTenderId && !chainPreId && !chain.work_id;
 
-        const found = (await db.query(
+        // D-585 (21.12.2026): «+ Новый чат» должен создавать НОВУЮ личную
+        // беседу, а не переиспользовать последнюю. Клиент шлёт new_chat:true
+        // (conversation_id:null); раньше сервер искал любую личную беседу
+        // user_id и возвращал её → новый чат продолжал 2272.
+        const wantNew = b.new_chat === true || b.force_new === true;
+        const found = (wantNew && personal) ? null : (await db.query(
           `SELECT id FROM mimir_conversations
             WHERE user_id = $1
               AND (
@@ -3578,10 +3851,28 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
     //
     // Второй клиент по 409 показывает «Мимир отвечает · N с», блокирует
     // отправку и подхватывает ответ поллингом — текст не теряется.
+    // ── D-580 (WP5): ввод во время ответа — Steer / очередь ───────────────
+    // Если беседа занята и клиент прислал mode='steer'|'queue' — не 409, а
+    // 202: сообщение ложится в mimir_message_inbox (V580). Без mode (старый
+    // клиент) поведение 409 сохраняется для обратной совместимости.
+    const inboxMode = (b.mode === 'steer' || b.mode === 'queue') ? b.mode : null;
     if (conversationId) {
       // Эшелон 1: синхронный захват. Выполняется до любых await ниже.
       const runningInfo = RUNNING_CONVERSATIONS.get(conversationId);
       if (runningInfo) {
+        if (inboxMode) {
+          const inbox = require('../services/mimir-inbox');
+          const enq = await inbox.enqueue(db, {
+            conversationId, userId: request.user.id, runId: runningInfo.runId || null,
+            mode: inboxMode, text, attachments: b.attached_documents || null,
+          });
+          if (!enq.ok) return reply.code(enq.code === 'INBOX_FULL' ? 429 : 500).send({ ok: false, error: enq.error });
+          request.log.info({ conversationId, inbox_id: enq.row.id, mode: inboxMode }, '[mimir-chat] inbox enqueue (steer/queue)');
+          return reply.code(202).send({
+            ok: true, queued: true, id: enq.row.id, mode: inboxMode,
+            run_id: runningInfo.runId || null, message: 'Передано Мимиру'
+          });
+        }
         return reply.code(409).send({
           ok: false,
           code: 'RUN_IN_PROGRESS',
@@ -3602,6 +3893,18 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           [conversationId]
         )).rows[0];
         if (busy) {
+          if (inboxMode) {
+            const inbox = require('../services/mimir-inbox');
+            const enq = await inbox.enqueue(db, {
+              conversationId, userId: request.user.id, runId: Number(busy.id) || null,
+              mode: inboxMode, text, attachments: b.attached_documents || null,
+            });
+            if (!enq.ok) return reply.code(enq.code === 'INBOX_FULL' ? 429 : 500).send({ ok: false, error: enq.error });
+            return reply.code(202).send({
+              ok: true, queued: true, id: enq.row.id, mode: inboxMode,
+              run_id: Number(busy.id) || null, message: 'Передано Мимиру'
+            });
+          }
           return reply.code(409).send({
             ok: false,
             code: 'RUN_IN_PROGRESS',
@@ -3866,14 +4169,6 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       }) + (customerDigest ? '\n\n## КОНТРАГЕНТ\n' + customerDigest : '')
         + (requestDigest ? '\n\n## ЗАЯВКА\n' + requestDigest : '')
         + filesBlock)
-      // ── Пилюля «Подробно» (17.11.2026) ─────────────────────────────────
-      // У DeepSeek это DeepThink: режим развёрнутого разбора. У нас —
-      // требование подробного инженерного ответа с расчётами и ссылками на
-      // документы. Без этого блок модель отвечает коротко, как в чате.
-      + (verbose ? '\n\n## РЕЖИМ: ПОДРОБНО\n'
-        + 'Отвечай развёрнуто: покажи ход расчёта, промежуточные величины, '
-        + 'сошлися на конкретные документы и пункты ТЗ. Не сокращай до вывода — '
-        + 'РП нужен разбор, а не голая цифра.' : '')
       // ── Предупреждения о данных (В3, 18.11.2026) ───────────────────────
       // Инструкция нужна и в личном чате: там РП присылает файл и просит
       // проверить объёмы — противоречия он должен увидеть плашкой.
@@ -3885,20 +4180,43 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
     const researchSvc = require('../services/mimir-research');
     const skillsSvc = require('../services/mimir-skills');
     const tracesSvc = require('../services/mimir-chat-traces');
-    let taskLevel = researchSvc.classifyLevel(text, {
-      deepAnalysis,
-      verbose,
-    });
+    // D-580 (WP2-2.1): ключ объекта для заметок исследования — корень
+    // цепочки (tender-2272 / pre_tender-900 / work-55) или 'general' для
+    // личного чата. Заметки 2272 больше не пересказываются в другом объекте.
+    const researchObjectKey = (ctx && ctx.chain && ctx.chain.root)
+      ? String(ctx.chain.root)
+      : ((chain && chain.root) ? String(chain.root) : 'general');
+    let taskLevel = researchSvc.classifyLevel(text);
+    // Вид задачи: export — нужен файл/выгрузка; ordinary — многошаговый вопрос
+    // (широкий бюджет без L3-чек-листа, чтобы не обрываться на 14 вызовах).
+    let taskKind = researchSvc.classifyTaskKind(text);
     let researchState = null;
+    let researchSameTopic = true;
     try {
-      researchState = await researchSvc.loadState(db, conversationId);
-      // Короткое уточнение в уже идущем L3 — не сбрасываем в L1.
-      // Только явные продолжения («дальше», «продолжи»), иначе простой факт
-      // в той же беседе уезжал в тяжёлый цикл (прод 18.12.2026).
+      researchState = await researchSvc.loadState(db, conversationId, { objectKey: researchObjectKey });
+      // D-585 (21.12.2026): старый L3-разбор не должен всплывать в новом
+      // вопросе. Живой баг: в личном чате после разбора 2272 на «Привет» и
+      // «Кто такой Хосе» Мимир продолжал 2272 (цель/чек-лист/заметки были
+      // в промпте на любом уровне). Теперь:
+      //  - L3-план/заметки печатаются только на L3 (см. buildResearchPromptBlock);
+      //  - новый L3 по ДРУГОЙ теме начинает план заново (fresh), старые
+      //    заметки/выводы не наследуются;
+      //  - «продолжи»/«дальше» по старой теме — продолжают.
+      const contToken = /продолж|дальше|ещё\s+раз|еще\s+раз|а\s+что\s+с|уточн|^\s*(?:делай|давай|жми|поехали)/i.test(String(text || ''));
+      // Продолжение после обрыва по бюджету: не начинаем снова с L1-лимита
+      // (беседа 1293: «продолжай»/«делай» четыре хода подряд упирались в 14 вызовов).
+      if (contToken && taskKind !== 'export') taskKind = 'continue';
+      // Любой вопрос — широкий бюджет: тематика/уровень не должны насмерть
+      // упирать модель в 14 вызовов. L1 как «короткий факт» — это про ответ,
+      // а не про запрет на инструменты. L3-чек-лист по-прежнему только на L3.
+      if (taskKind === 'normal') taskKind = 'ordinary';
+      researchSameTopic = isSameResearchTopic(researchState && researchState.goal, text) || contToken;
       if (researchState && researchState.status === 'running' && researchState.level === 'L3'
-        && taskLevel === 'L1' && String(text || '').length < 80
-        && /продолж|дальше|ещё\s+раз|еще\s+раз|а\s+что\s+с|уточн/i.test(String(text || ''))) {
+        && taskLevel === 'L1' && String(text || '').length < 80 && contToken) {
         taskLevel = 'L3';
+      }
+      if (taskLevel === 'L3' && researchState && !researchSameTopic && !contToken) {
+        researchState = null; // новый разбор с чистого листа
       }
     } catch (_) { /* таблица может ещё не быть */ }
     // ── L3: план и конспект существуют ДО первого шага (18.12.2026) ──────
@@ -3912,10 +4230,11 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           researchState = await researchSvc.ensurePlan(db, conversationId, {
             level: 'L3',
             goal: goalLine,
-          });
-        }
-        // Продолжение уже начатого исследования: статус снова running
-        if (researchState && researchState.status === 'done') {
+            objectKey: researchObjectKey,
+            fresh: !researchSameTopic,
+          }, { objectKey: researchObjectKey });
+        } else if (researchState.status === 'done' && researchSameTopic) {
+          // Продолжение уже начатого исследования: статус снова running
           researchState = await researchSvc.saveState(db, conversationId, {
             level: 'L3',
             goal: researchState.goal || String(text || '').slice(0, 400),
@@ -3923,13 +4242,22 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
             notes: researchState.notes || [],
             findings: researchState.findings || {},
             status: 'running',
-          });
+          }, { objectKey: researchObjectKey });
         }
       } catch (_) { /* план не критичен для хода */ }
     }
-    const levelLimits = researchSvc.limitsForLevel(taskLevel);
-    const turnIterations = levelLimits.iterations;
-    const turnBudgetMs = levelLimits.budgetMs;
+    const levelLimits = researchSvc.limitsForTask(taskLevel, taskKind);
+    let turnIterations = levelLimits.iterations;
+    let turnBudgetMs = levelLimits.budgetMs;
+    // ── D-580 (WP7): личная память пользователя между чатами ──────────────
+    // Уважает memory_enabled и memory:false (временный чат без памяти).
+    let memoryBlock = '';
+    try {
+      if (b.memory !== false) {
+        const memorySvc = require('../services/mimir-memory');
+        memoryBlock = await memorySvc.loadMemoryBlock(db, request.user.id, { objectKey: researchObjectKey });
+      }
+    } catch (_) { /* память не валит ход */ }
     system = system
       + '\n\n' + researchSvc.buildResearchPromptBlock({
         level: taskLevel,
@@ -3937,10 +4265,18 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
         checklist: researchState && researchState.checklist,
         notes: researchState && researchState.notes,
         status: researchState && researchState.status,
+        // D-585: тендерный плейбук — только для тендерного контекста/вопроса.
+        tenderDomain: !isPersonal || researchObjectKey !== 'general'
+          || /тендер|смет|просч|заявк|заказчик|контрагент|ведомост|КП\b|ТКП/i.test(String(text || '')),
       })
+      + (memoryBlock ? '\n\n' + memoryBlock : '')
       + '\n\n' + skillsSvc.verifyGateBrief()
       + '\n\n' + skillsSvc.skillsPromptHint()
-      + (deepAnalysis ? '\n\n## РЕЖИМ: ГЛУБОКИЙ АНАЛИЗ\nПилюля включена — уровень L3 обязателен.' : '');
+      + (researchMode
+        ? '\n\n## РЕЖИМ: РЕСЁРЧ\n'
+          + 'РП нажал «Ресёрч» — запусти start_research по теме вопроса. '
+          + 'Если вопрос тривиальный, скажи, что глубокий ресёрч не нужен, и ответь обычным ходом.'
+        : '');
 
     // Трасса прогона (V575): пишется после классификации, до стрима.
     let traceId = null;
@@ -4109,6 +4445,24 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       role: 'user',
       content: text + attach + docsBlock + checklistNudge
     }]);
+    // ── D-580 (WP5): непрочитанные входящие (pending) не теряем ──────────
+    // Сообщения, оставшиеся pending после рестарта/закрытия клиента,
+    // добавляются первыми в messages этого хода и помечаются delivered.
+    if (conversationId) {
+      try {
+        const inbox = require('../services/mimir-inbox');
+        const leftovers = await inbox.drainPending(db, conversationId);
+        if (leftovers.length) {
+          const block = leftovers.map((s) => String(s.text || '')).filter(Boolean).join('\n');
+          if (block) {
+            messages.splice(messages.length - 1, 0, {
+              role: 'user',
+              content: '[Сообщения РП, ожидавшие обработки]:\n' + block
+            });
+          }
+        }
+      } catch (_) { /* inbox не валит ход */ }
+    }
 
     // ── Резюме прошлой части диалога ──────────────────────────────────────
     // Резюме — это сжатая память чата: когда сообщений становится много,
@@ -4165,6 +4519,24 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       if (clientGone) return;
       try { reply.raw.write('data: ' + JSON.stringify(obj) + '\n\n'); } catch (_) {}
     };
+    // ── D-580 (WP8): события субагентов этой беседы → в тот же SSE ───────
+    // Карточка агента в ленте обновляется по событию `subagent`; после F5
+    // полные данные берутся через GET /api/mimir-chat/subagent/:id.
+    try {
+      const subSvc = require('../services/mimir-subagents');
+      const unsub = subSvc.subscribe(conversationId, (ev) => {
+        try {
+          if (ev && ev.type === 'subagent') {
+            flowForHistory.push({ kind: 'subagent', id: ev.id, type: ev.subtype || ev.type_of || 'agent', goal: ev.goal || '', status: ev.status });
+            persistStepsSoon();
+            send(ev);
+          }
+        } catch (_) {}
+      });
+      request.raw.on('close', () => { try { unsub(); } catch (_) {} });
+      // При отмене хода — отменяем агентов этой беседы.
+      request.raw.on('close', () => { if (cancelled) { try { subSvc.cancelAll(conversationId); } catch (_) {} } });
+    } catch (_) { /* подписка не критична */ }
     // ── Сохранение мыслей по ходу хода (16.12.2026) ─────────────────────
     // Раньше `metadata.steps` писался ТОЛЬКО в конце хода. При рестарте
     // сервиса (деплой 17:15:09, прогон 439) или обрыве беседа показывала
@@ -4202,6 +4574,15 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       }, 800);
       if (stepsSaveTimer.unref) stepsSaveTimer.unref();
     };
+    // D-585 (21.12.2026): объявляем ДО ветки research_mode и ДО try:
+    //  - `full` — его присваивает research_mode (иначе TDZ: «Cannot access
+    //    'full' before initialization» и ресёрч молча уходил в обычный ход);
+    //  - `pendingConfirm` — его читает блок памяти в finally (D-580 WP7).
+    let full = '';
+    let pendingConfirm = null;
+    let researchJobId = 0;
+    // D-580 (WP5): номер хода в этом SSE-потоке (1 — обычный, 2+ — из очереди).
+    let turnNo = 1;
     send({ type: 'start', model: mimirChat.MODEL, conversation_id: conversationId });
 
     // ── Живой индикатор вместо пустого блока (12.12.2026, вариант А) ────
@@ -4222,9 +4603,7 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
     }, 2000);
     if (idleTimer.unref) idleTimer.unref();
 
-    // `full` объявлен ДО try: при обрыве связи catch сохраняет частичный
-    // ответ, и без внешней области он был бы не виден.
-    let full = '';
+    // `full`, `pendingConfirm`, `researchJobId`, `turnNo` объявлены выше.
     try {
       const provider = (aiProvider.getProvider && aiProvider.getProvider()) || 'openai';
       const provName = provider === 'anthropic' ? 'anthropic' : 'openai';
@@ -4331,18 +4710,9 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       }
 
       // ── ШАГ 2. Набор инструментов ──────────────────────────────────────
-      // Пилюля «Поиск» остаётся выключателем ВНЕШНЕГО поиска: без неё модель
-      // работает только по нашим данным. Остальные инструменты доступны
-      // всегда — это чтение базы под правами РП.
-      //
-      // 18.12.2026: на L3 web_search доступен ВСЕГДА. Плейбук L3 упоминает
-      // web_search (рыночные цены, наличие техники, КП), а без пилюли его не
-      // было в списке — модель тратила рассуждения на «инструмента нет».
-      // Внешний поиск — только чтение, права не обходит.
-      const allowWeb = useWebSearch || taskLevel === 'L3';
-      const tools = allowWeb
-        ? agentTools.getToolDefinitions()
-        : agentTools.getToolDefinitions().filter((t) => t.function.name !== 'web_search');
+      // web_search доступен всегда: модель сама решает, нужны ли внешние
+      // данные. Права не обходит — только чтение.
+      const tools = agentTools.getToolDefinitions();
 
       const baseStreamOpts = {
         // systemForModel, а не system: в него уже вклеено резюме прошлой
@@ -4378,7 +4748,8 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       let reasoningText = '';
       const searchQueries = [];
       const searchSources = [];
-      let pendingConfirm = null;
+      // pendingConfirm объявлен выше try (виден в finally) — здесь только сброс.
+      pendingConfirm = null;
       // Режим подтверждений пользователя (этап 29): читаем один раз на ход.
       // `null` — ещё не читали; `always|write_only|never` — фактический режим.
       let confirmMode = null;
@@ -4510,14 +4881,11 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       // отдаём финальный текст РП, а возвращаем модели шаг с требованием
       // проверить. Если и после этого нет проверки — честно предупреждаем
       // РП в ответе, что запись не подтверждена.
-      const VERIFY_READ_TOOLS = new Set([
-        'verify_card_write', 'get_analysis', 'get_smeta', 'get_work', 'card_fields',
-        'get_checklist', 'read_contract', 'list_files', 'list_documents',
-        'list_shared_drive', 'read_file'
-      ]);
+      const verifyGate = require('../services/mimir-verify-gate');
+      const VERIFY_READ_TOOLS = verifyGate.VERIFY_READ_TOOLS;
       // Write, для которых read-back уже встроен в crm_call (строка
       // «[проверка: ...]») — это тоже проверка, отдельный вызов не нужен.
-      const SELF_VERIFIED_WRITES = new Set(['crm_call', 'close_analysis']);
+      const SELF_VERIFIED_WRITES = verifyGate.SELF_VERIFIED_WRITES;
       let wroteInTurn = null;       // имя последнего write за ход
       let verifiedAfterWrite = false; // была ли проверка/read-back ПОСЛЕ него
       let verifyNudgeSent = false;  // уже просили проверить один раз
@@ -4580,8 +4948,87 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       let searchBudgetNudged = false;
       let timeWarned = false;
       const SEARCH_BUDGET_L3 = parseInt(process.env.MIMIR_SEARCH_BUDGET_L3 || '14', 10);
+      // ── D-580 (WP2-2.7): единый TurnBudget хода ──────────────────────────
+      // Факты недели: ход 55 вызовов / 24,8 мин; дедлайн продлевался после
+      // каждого долгого инструмента (+90 с) без лимита; SEARCH_BUDGET_L3
+      // считал только 4 поисковых инструмента. Теперь общие счётчики:
+      //   totalToolCalls  — максимум вызовов инструментов за ход;
+      //   totalResultChars — суммарный объём результатов в контексте;
+      //   extension budget — не больше 2 продлений дедлайна;
+      //   turnHardDeadline — жёсткий потолок startedAt + budgetMs + 120 с.
+      // На 100% бюджета — стоп необязательных инструментов (кроме
+      // research_finish/verify_card_write/send_file).
+      let TOTAL_TOOL_CALLS_CAP = parseInt(process.env.MIMIR_TOTAL_TOOL_CALLS || String(levelLimits.toolCallsCap), 10);
+      let TOTAL_RESULT_CHARS_CAP = parseInt(process.env.MIMIR_TOTAL_RESULT_CHARS || String(levelLimits.resultCharsCap), 10);
+      const MAX_DEADLINE_EXTENSIONS = parseInt(process.env.MIMIR_DEADLINE_EXTENSIONS || '2', 10);
+      let turnHardDeadline = turnStartedAt + turnBudgetMs + 120000;
+      const escalateToL3IfNeeded = async (toolName) => {
+        if (taskLevel === 'L3') return;
+        if (toolName !== 'research_plan' && toolName !== 'research_note') return;
+        taskLevel = 'L3';
+        const l3lim = researchSvc.limitsForLevel('L3');
+        turnIterations = l3lim.iterations;
+        turnBudgetMs = l3lim.budgetMs;
+        turnDeadline = Math.max(turnDeadline, turnStartedAt + turnBudgetMs);
+        turnHardDeadline = Math.max(turnHardDeadline, turnStartedAt + turnBudgetMs + 120000);
+        TOTAL_TOOL_CALLS_CAP = parseInt(process.env.MIMIR_TOTAL_TOOL_CALLS || '70', 10);
+        TOTAL_RESULT_CHARS_CAP = parseInt(process.env.MIMIR_TOTAL_RESULT_CHARS || '1800000', 10);
+        if (traceId) {
+          try { await tracesSvc.touchTrace(db, traceId, { level: taskLevel }); } catch (_) {}
+        }
+        send({ type: 'phase', stage: 'level', level: taskLevel, iterations: turnIterations, ms: turnBudgetMs });
+        if (conversationId) {
+          try {
+            if (!researchState || !Array.isArray(researchState.checklist) || !researchState.checklist.length) {
+              researchState = await researchSvc.ensurePlan(db, conversationId, {
+                level: 'L3',
+                goal: String(text || '').replace(/\s+/g, ' ').slice(0, 400),
+                objectKey: researchObjectKey,
+                fresh: !researchSameTopic,
+              }, { objectKey: researchObjectKey });
+            }
+          } catch (_) { /* план не критичен для хода */ }
+        }
+      };
+      let totalToolCalls = 0;
+      let totalResultChars = 0;
+      let deadlineExtensions = 0;
+      let budgetStopNudged = false;
+      let l1BudgetEscalated = false;
+      let turnIterationsUsed = 0;
+      const ESSENTIAL_TOOLS = new Set(['research_finish', 'verify_card_write', 'send_file', 'research_note', 'research_status']);
+      // Выгрузка / продолжение — цель хода файл: сборщики файла не блокируем бюджетом.
+      const fileOutputTask = taskKind === 'export' || taskKind === 'continue';
+      if (fileOutputTask) {
+        ESSENTIAL_TOOLS.add('export_query_xlsx');
+        ESSENTIAL_TOOLS.add('write_agent_file');
+        ESSENTIAL_TOOLS.add('make_report_any');
+      }
       for (let iter = 0; iter < turnIterations; iter++) {
+        turnIterationsUsed = iter + 1;
         if (cancelled) break;
+        // ── D-580 (WP5): Steer — сообщение РП во время хода вклинивается
+        //    в текущий ход на следующем шаге (как Cursor). Несколько — одним
+        //    блоком. Сообщение помечается delivered и уходит в SSE `inbox`.
+        if (conversationId) {
+          try {
+            const inbox = require('../services/mimir-inbox');
+            const steers = await inbox.pendingSteer(db, conversationId);
+            if (steers.length) {
+              const block = steers.map((s) => String(s.text || '')).filter(Boolean).join('\n');
+              for (const s of steers) await inbox.markDelivered(db, s.id);
+              if (block) {
+                messages.push({
+                  role: 'user',
+                  content: '[Сообщение РП во время работы — учти в текущем ответе]:\n' + block
+                });
+              }
+              for (const s of steers) {
+                send({ type: 'inbox', id: s.id, mode: 'steer', status: 'delivered', text: String(s.text || '').slice(0, 2000) });
+              }
+            }
+          } catch (_) { /* inbox не валит ход */ }
+        }
         if (Date.now() > turnDeadline) {
           // Дедлайн: дальше только финал без инструментов (см. ниже).
           send({ type: 'phase', stage: 'deadline', ms: turnBudgetMs });
@@ -4664,6 +5111,9 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
         answerStarted = false;
         let calls = null;
         let textOut = '';
+        // D-580 (WP2-2.6): текст текущей итерации — до конца стрима не знаем,
+        // нарация это (с tool_calls) или финальный ответ РП.
+        let iterText = '';
         for await (const chunk of aiProvider.parseStream(stream, provName)) {
           if (cancelled) break;
           if (chunk.type === 'reasoning' && chunk.content) {
@@ -4683,65 +5133,134 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
             // Клиенту остаётся нарисовать готовую реплику, склеивать нечего.
             if (shouldFlushSay(sayBuf)) flushSay();
           } else if (chunk.type === 'text' && chunk.content) {
-            // Текст идёт в ленту сразу: РП не должен ждать инструментов молча.
+            // ── D-580 (WP2-2.6): нарация vs финальный ответ ──────────────
+            // Раньше текст КАЖДОЙ итерации шёл в `full` и в delta — мысли с
+            // tool_calls склеивались с финальным ответом (≥12 сообщений в 8+
+            // беседах). Теперь текст итерации, где есть tool_calls, уходит
+            // в блок «Думаю» (narration/say) и НЕ попадает в `full`/delta;
+            // в `full` и delta пишется только финальная итерация. Поскольку
+            // до прихода tool_calls неясно, финальная ли итерация, текст
+            // буферизуем до конца стрима итерации.
             lastOutputAt = Date.now();
-            // ── Мысли — ДО ответа (17.12.2026) ───────────────────────────
-            // Всё, что успело накопиться в sayBuf к первой букве ответа,
-            // отдаём СЕЙЧАС. Раньше хвост мыслей ждал следующего tool-call
-            // или конца хода и появлялся в ленте после ответа.
-            if (!answerStarted) {
-              answerStarted = true;
-              flushSay(true);
-            }
-            textOut += chunk.content;
-            full += chunk.content;
-            send({ type: 'delta', text: chunk.content });
+            iterText += chunk.content;
           } else if (chunk.type === 'tool_calls' && Array.isArray(chunk.toolCalls)) {
             calls = chunk.toolCalls;
           }
         }
         if (cancelled) break;
+        // ── D-580 (WP2-2.6): развести нарацию и финал после итерации ──────
+        // Итерация с tool_calls — её текст это НАРАЦИЯ (в «Думаю»/say), он
+        // не попадает в `full`/delta. Финальная итерация — её текст станет
+        // ответом РП, но сначала проходит verify-гейт: до решения гейта
+        // `delta`/`full` НЕ обновляем (буферизация, как требует план).
+        let pendingFinal = '';
+        if (calls && calls.length) {
+          const narr = String(iterText || '').replace(/\s+/g, ' ').trim();
+          if (narr && narr !== saySent) {
+            flowForHistory.push({ kind: 'say', text: narr.slice(0, 2000), fallback: true });
+            send({ type: 'say', text: narr.slice(0, 4000) });
+            persistStepsSoon();
+          }
+          iterText = '';
+          textOut = '';
+        } else {
+          pendingFinal = String(iterText || '');
+          iterText = '';
+          textOut = pendingFinal;
+        }
         if (!calls || !calls.length) {
-          // ── Гейт регламента (16.12.2026) ──────────────────────────────
-          // Модель собралась отвечать, но в этом ходе был write без
-          // проверки после него. Не отдаём «готово» — возвращаем один шаг:
-          // просим проверить фактическое состояние. Если она уже отвечала
-          // так (verifyNudgeSent) — пропускаем, но пометим ответ честно.
-          if (wroteInTurn && !verifiedAfterWrite && !verifyNudgeSent
-              && Date.now() < turnDeadline) {
-            verifyNudgeSent = true;
+          // D-580 (WP5): Steer мог прийти во время последнего стрима — перед
+          // финальным ответом проверяем ещё раз и вклиниваем в тот же ход.
+          if (conversationId && !cancelled) {
+            try {
+              const inbox = require('../services/mimir-inbox');
+              const steers = await inbox.pendingSteer(db, conversationId);
+              if (steers.length) {
+                const block = steers.map((s) => String(s.text || '')).filter(Boolean).join('\n');
+                for (const s of steers) await inbox.markDelivered(db, s.id);
+                if (block) messages.push({ role: 'user', content: '[Сообщение РП во время работы — учти в текущем ответе]:\n' + block });
+                for (const s of steers) send({ type: 'inbox', id: s.id, mode: 'steer', status: 'delivered', text: String(s.text || '').slice(0, 2000) });
+                pendingFinal = '';
+                textOut = '';
+                continue;
+              }
+            } catch (_) { /* inbox не валит ход */ }
+          }
+          // ── Гейт регламента (16.12.2026; вынесен в mimir-verify-gate.js,
+          //    D-580 WP2-2.6): write без проверки → один нудж; L3 без
+          //    research_finish → нудж на отчёт. Текст итерации до решения
+          //    гейта в delta/full не уходит (буферизация pendingFinal).
+          const gate = verifyGate.decideAfterTurn({
+            wroteInTurn,
+            verifiedAfterWrite,
+            verifyNudgeSent,
+            now: Date.now(),
+            deadline: turnDeadline,
+            taskLevel,
+            l3Finished,
+            l3FinishNudged,
+          });
+          if (gate.action === 'continue') {
+            if (gate.nudge === 'verify') verifyNudgeSent = true;
+            if (gate.nudge === 'l3') l3FinishNudged = true;
             messages.push({ role: 'assistant', content: textOut || null });
-            messages.push({
-              role: 'user',
-              content: '[СЛУЖЕБНО] Перед ответом РП ты выполнил изменение «'
-                + String(wroteInTurn).slice(0, 60)
-                + '», но НЕ проверил, что оно реально записалось. '
-                + 'Вызови проверку (verify_card_write по tender_id / session_uid или '
-                + 'повторное чтение нужного адреса) и только потом отвечай РП. '
-                + 'Если проверка покажет, что не записалось — скажи это прямо.'
-            });
+            messages.push({ role: 'user', content: gate.message });
             textOut = '';
+            pendingFinal = '';
             continue;
           }
-          // ── L3: не отдаём РП однострочный ответ без отчёта (18.12.2026) ──
-          // Живой прогон: модель ушла в confirm на patch_positions и отдала
-          // 102 символа «Уровень: L3…». Требуем research_status → полный
-          // текстовый отчёт и research_finish, иначе ответ не тот, что просили.
-          if (taskLevel === 'L3' && !l3Finished && !l3FinishNudged
-              && Date.now() < turnDeadline) {
-            l3FinishNudged = true;
-            messages.push({ role: 'assistant', content: textOut || null });
-            messages.push({
-              role: 'user',
-              content: '[СЛУЖЕБНО] Это L3 — глубокий разбор. Ты ещё не закрыл исследование '
-                + 'и дал короткий ответ. Сначала вызови research_status (что закрыто, '
-                + 'что нет), затем research_finish с вердиктом и напиши РП ПОЛНЫЙ '
-                + 'развёрнутый отчёт: документы и объёмы, история заказчика, просчёты, '
-                + 'риски, что не проверено, вердикт «проходим / не проходим / нужна маржа». '
-                + 'Одной строки «Уровень: L3» недостаточно. Запись в карточку не нужна — '
-                + 'опиши правку текстом.'
-            });
-            textOut = '';
+          // Гейт пройден — отдаём финальный текст РП (delta + full).
+          if (pendingFinal) {
+            if (!answerStarted) { answerStarted = true; flushSay(true); }
+            full += pendingFinal;
+            send({ type: 'delta', text: pendingFinal });
+          }
+          // ── D-580 (WP5): очередь — следующим ходом в том же SSE ───────
+          // Если РП поставил сообщения «в очередь», закрываем текущий ответ
+          // (done more:true), сбрасываем состояние хода и продолжаем тем же
+          // потоком: start turn:N+1 → новый assistant-пузырь.
+          let queued = [];
+          if (conversationId && !cancelled) {
+            try {
+              const inbox = require('../services/mimir-inbox');
+              queued = await inbox.pendingQueue(db, conversationId);
+            } catch (_) { queued = []; }
+          }
+          if (queued.length) {
+            const qBlock = queued.map((s) => String(s.text || '')).filter(Boolean).join('\n');
+            for (const s of queued) {
+              try { await inbox.markDelivered(db, s.id); } catch (_) {}
+              send({ type: 'inbox', id: s.id, mode: 'queue', status: 'delivered', text: String(s.text || '').slice(0, 2000) });
+            }
+            turnNo += 1;
+            send({ type: 'done', text: full, chars: full.length, more: true, queued_from: queued[0].id });
+            // Новый assistant-пузырь для следующего хода (история не теряется).
+            assistantMessageId = 0;
+            try {
+              const insA2 = await db.query(
+                `INSERT INTO mimir_messages (conversation_id, role, content, created_at)
+                 VALUES ($1,'assistant','',NOW()) RETURNING id`, [conversationId]
+              );
+              assistantMessageId = Number(insA2.rows[0] && insA2.rows[0].id) || 0;
+            } catch (_) {}
+            // Сброс per-turn состояния.
+            full = '';
+            flowForHistory.length = 0;
+            filesForHistory.length = 0;
+            blocksForHistory.length = 0;
+            wroteInTurn = null; verifiedAfterWrite = false; verifyNudgeSent = false;
+            l3Finished = false; l3StatusNudged = false; l3FinishNudged = false;
+            reasoningText = ''; answerStarted = false; saySent = ''; sayBuf = '';
+            pendingFinal = '';
+            // Продлеваем дедлайн/итерации для нового хода (в рамках hard deadline).
+            turnDeadline = Math.min(turnHardDeadline, Math.max(turnDeadline, Date.now() + turnBudgetMs));
+            if (qBlock) {
+              messages.push({ role: 'user', content: qBlock });
+              // Сбрасываем длинную историю: оставляем только свежий вопрос
+              // (контекст предыдущего ответа уже в messages — сохраняем).
+            }
+            send({ type: 'start', turn: turnNo, queued_from: queued[0].id, conversation_id: conversationId });
+            queued = [];
             continue;
           }
           answered = true;
@@ -4762,6 +5281,59 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
               : (tc.function?.arguments || {});
           } catch (_) { args = {}; }
 
+          // ── D-580 (WP2-2.7): общий TurnBudget — счётчики и жёсткий стоп ──
+          totalToolCalls++;
+          const toolBudgetHit = totalToolCalls > TOTAL_TOOL_CALLS_CAP
+            || totalResultChars > TOTAL_RESULT_CHARS_CAP
+            || Date.now() > turnHardDeadline;
+          if (toolBudgetHit && !ESSENTIAL_TOOLS.has(name)) {
+            // ── L1 исчерпал 14 вызовов, а работа не закончена ─────────────
+            // Корень дефекта 25.12.2026: любой многошаговый запрос (не только
+            // выгрузка) классифицировался как L1 и молча обрывался на 14-м
+            // вызове. Вместо тупика один раз поднимаем бюджет до L2 —
+            // «короткий факт» за 14 вызовов не решается, значит задача сложнее.
+            if (taskLevel === 'L1' && !l1BudgetEscalated && Date.now() <= turnHardDeadline
+                && totalToolCalls > TOTAL_TOOL_CALLS_CAP) {
+              l1BudgetEscalated = true;
+              taskLevel = 'L2';
+              const l2lim = researchSvc.limitsForTask('L2', 'normal');
+              turnIterations = Math.max(turnIterations, l2lim.iterations);
+              turnBudgetMs = Math.max(turnBudgetMs, l2lim.budgetMs);
+              turnDeadline = Math.max(turnDeadline, Date.now() + l2lim.budgetMs);
+              turnHardDeadline = Math.max(turnHardDeadline, turnStartedAt + turnBudgetMs + 120000);
+              TOTAL_TOOL_CALLS_CAP = Math.max(TOTAL_TOOL_CALLS_CAP, l2lim.toolCallsCap);
+              TOTAL_RESULT_CHARS_CAP = Math.max(TOTAL_RESULT_CHARS_CAP, l2lim.resultCharsCap);
+              if (traceId) {
+                try { await tracesSvc.touchTrace(db, traceId, { level: taskLevel }); } catch (_) {}
+              }
+              send({ type: 'phase', stage: 'level', level: taskLevel, iterations: turnIterations, ms: turnBudgetMs });
+              request.log.info({ iter, calls: totalToolCalls }, '[mimir-chat] L1 исчерпал бюджет — поднят до L2');
+            } else {
+            if (!budgetStopNudged) {
+              budgetStopNudged = true;
+              send({ type: 'phase', stage: 'tool_budget', calls: totalToolCalls, chars: totalResultChars });
+            }
+            const stopMsg = fileOutputTask
+              ? 'нельзя: бюджет хода исчерпан (' + totalToolCalls + ' вызовов, '
+                + Math.round(totalResultChars / 1000) + ' тыс. символов). '
+                + 'Собери файл тем, что уже нашёл: export_query_xlsx(sql=…) или write_agent_file(rows=…), '
+                + 'затем коротко ответь РП.'
+              : 'нельзя: бюджет хода исчерпан (' + totalToolCalls + ' вызовов, '
+                + Math.round(totalResultChars / 1000) + ' тыс. символов). '
+                + 'Новые инструменты не вызывай — закрой исследование (research_note → research_status → '
+                + 'research_finish) и напиши РП ответ по собранным данным.';
+            messages.push({ role: 'tool', tool_call_id: tc.id, content: capToolResult(stopMsg) });
+            send({ type: 'tool', name, status: 'done', chars: stopMsg.length, blocked: 'turn_budget' });
+            try {
+              traceToolCalls = await tracesSvc.appendToolCall(db, traceId, {
+                name, ok: false, ms: 0, argsBrief: JSON.stringify(args || {}).slice(0, 180),
+                resultChars: stopMsg.length, error: 'blocked: turn budget',
+              }, traceToolCalls);
+            } catch (_) {}
+            continue;
+            }
+          }
+
           // ── Запись: остановиться и спросить РП ────────────────────────
           // Модель не меняет деньги, смету и письма сама (D-175, D-304).
           // Показываем карточку и выходим — продолжение будет в /confirm.
@@ -4773,7 +5345,10 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           if (agentTools.isWriteCall(name, args)
             && !agentTools.NOT_IMPLEMENTED_WRITE_TOOLS.has(name)) {
             // ── L3: запись только после отчёта (18.12.2026) ──────────────
-            if (taskLevel === 'L3' && !l3Finished) {
+            // Выгрузка файла — не изменение данных: на L3-выгрузке её не блокируем.
+            const exportOutputTool = fileOutputTask
+              && (name === 'export_query_xlsx' || name === 'write_agent_file' || name === 'make_report_any');
+            if (taskLevel === 'L3' && !l3Finished && !exportOutputTool) {
               const blockMsg = 'нельзя: на L3 запись «' + name + '» запрещена до окончания разбора. '
                 + 'Сначала закрой чек-лист (research_note), вызови research_status, '
                 + 'research_finish с вердиктом и напиши РП полный отчёт текстом. '
@@ -4804,7 +5379,13 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
               // человек должен видеть, что действие прошло без вопроса.
               try {
                 const direct = await agentTools.executeTool(db, request.user, name, args, {
-                  fastify, token: authTokenFromReq(request), conversationId
+                  fastify, token: authTokenFromReq(request), conversationId,
+                  contextRef: (ctx && ctx.chain) ? {
+                    session_uid: ctx.chain.session_uid || null,
+                    tender_id: ctx.chain.tender_id || null,
+                    pre_tender_id: ctx.chain.pre_tender_id || null,
+                    work_id: ctx.chain.work_id || null
+                  } : null
                 });
                 // ── ДЕФЕКТ 02.12.2026: использовался `resultStr`, который ──
                 // объявлен НИЖЕ в этой же области (`const resultStr`), а мы
@@ -5052,6 +5633,21 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
             result = await agentTools.executeTool(db, request.user, name, args || {},
               {
                 fastify, token: authTokenFromReq(request), conversationId,
+                // D-580: доверенный контекст цепочки — серверный фолбэк
+                // session_uid для write-инструментов, когда модель его забыла.
+                contextRef: (ctx && ctx.chain) ? {
+                  session_uid: ctx.chain.session_uid || null,
+                  tender_id: ctx.chain.tender_id || null,
+                  pre_tender_id: ctx.chain.pre_tender_id || null,
+                  work_id: ctx.chain.work_id || null,
+                  objectKey: researchObjectKey
+                } : (chain ? {
+                  session_uid: chain.session_uid || null,
+                  tender_id: chain.tender_id || null,
+                  pre_tender_id: chain.pre_tender_id || null,
+                  work_id: chain.work_id || null,
+                  objectKey: researchObjectKey
+                } : null),
                 onProgress: (p) => {
                   const now = Date.now();
                   const stage = String((p && p.stage) || '');
@@ -5085,6 +5681,34 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           if (name === 'research_finish' && !/^не удалось/.test(resultStr)) {
             l3Finished = true;
           }
+          if ((name === 'research_plan' || name === 'research_note') && !/^не удалось/.test(resultStr)) {
+            try { await escalateToL3IfNeeded(name); } catch (_) {}
+          }
+          if (name === 'start_research' && !/^не удалось/.test(resultStr)) {
+            try {
+              const rj = JSON.parse(resultStr);
+              if (rj && rj.ok && rj.job_id) {
+                researchJobId = Number(rj.job_id) || 0;
+                send({
+                  type: 'research_job',
+                  job_id: rj.job_id,
+                  status: rj.status || 'queued',
+                  phase: rj.phase || 'queued',
+                  topic: String((args && args.topic) || text || '').slice(0, 200),
+                  time_budget_sec: rj.time_budget_sec,
+                  max_sources: rj.max_sources,
+                });
+              }
+            } catch (_) { /* не JSON — карточка не критична */ }
+          }
+          // D-580 (WP7): инструмент remember сохранил факт — отдаём в ленту
+          // событие `memory` (строка «Запомнил: …» с кнопками править/удалить).
+          if (name === 'remember' && !/^не удалось/.test(resultStr)) {
+            try {
+              const rj = JSON.parse(resultStr);
+              if (rj && rj.ok) send({ type: 'memory', action: 'saved', id: rj.id, text: rj.message || '', duplicate: !!rj.duplicate });
+            } catch (_) { /* не JSON — не критично */ }
+          }
           // ── L3: сервер сам отмечает пункт чек-листа по факту вызова ─────
           // Только когда инструмент отработал без ошибки. Пометка «done» +
           // короткий note; модель может уточнить своим research_note.
@@ -5092,7 +5716,15 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
             const itemId = Object.keys(L3_DOMAIN).find((k) => L3_DOMAIN[k].test(String(name || '')));
             if (itemId) {
               try {
-                researchState = await researchSvc.markChecklist(db, conversationId, itemId, { done: true });
+                // D-580 (WP2-2.2): авто-закрытие помечается evidence.auto=true
+                // с именем инструмента и заметкой «проверено вызовом <tool>» —
+                // «7/7» больше не значит лишь «вызван инструмент».
+                researchState = await researchSvc.markChecklist(db, conversationId, itemId, {
+                  done: true,
+                  auto: true,
+                  evidence: { tool: String(name || ''), at: new Date().toISOString(), auto: true },
+                  note: 'проверено вызовом ' + String(name || ''),
+                }, { objectKey: researchObjectKey });
                 l3AutoClosed = true;
               } catch (_) {}
             }
@@ -5104,8 +5736,13 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           // инструмента дольше 30 с ходу гарантируется ещё минимум 90 с
           // на оставшиеся шаги (отправка файла, ответ).
           const toolMs = Date.now() - toolStartedAt;
-          if (toolMs > 30000) {
-            turnDeadline = Math.max(turnDeadline, Date.now() + 90000);
+          totalResultChars += resultStr.length;
+          // D-580 (WP2-2.7): продление дедлайна ограничено (не больше
+          // MAX_DEADLINE_EXTENSIONS раз) и никогда не выходит за hard deadline.
+          if (toolMs > 30000 && deadlineExtensions < MAX_DEADLINE_EXTENSIONS) {
+            deadlineExtensions++;
+            const next = Math.min(turnHardDeadline, Math.max(turnDeadline, Date.now() + 90000));
+            turnDeadline = next;
           }
           // Трасса + SSE конспекта исследования
           try {
@@ -5122,7 +5759,7 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
             }, traceToolCalls);
             if (/^research_/.test(String(name || '')) || l3AutoClosed) {
               let rs = null;
-              try { rs = await researchSvc.loadState(db, conversationId); } catch (_) {}
+              try { rs = await researchSvc.loadState(db, conversationId, { objectKey: researchObjectKey }); } catch (_) {}
               if (rs) {
                 await tracesSvc.touchTrace(db, traceId, {
                   checklist: rs.checklist,
@@ -5379,7 +6016,7 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           // РП + явно назвать пробелы. Никаких инструментов.
           let finChecklist = '';
           try {
-            const rsFin = await researchSvc.loadState(db, conversationId);
+            const rsFin = await researchSvc.loadState(db, conversationId, { objectKey: researchObjectKey });
             if (rsFin && taskLevel === 'L3') {
               finChecklist = '\n\nСостояние исследования:\n' + researchSvc.formatStatusText(rsFin);
             }
@@ -5467,6 +6104,16 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           + '» выполнена, но Мимир не подтвердил её проверкой — '
           + 'перепроверьте результат в карточке.');
       }
+      // D-580 (WP2-2.3): арифметика ответа — только явные равенства и
+      // итоговые строки таблиц; при расхождении ≥1 копейки — concern с
+      // пересчётом (текст ответа не переписываем).
+      try {
+        for (const ac of verifyAnswerArithmetic(full)) {
+          if (!concerns.includes(ac)) concerns.push(ac);
+        }
+      } catch (e) {
+        request.log.warn({ err: e.message }, '[mimir-chat] verifyAnswerArithmetic');
+      }
       if (concerns.length) concerns.forEach((c) => send({ type: 'concern', text: c }));
 
       send({
@@ -5477,7 +6124,8 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
         reasoning_chars: reasoningText.length,
         search_queries: searchQueries.length,
         sources: searchSources.slice(0, 8),
-        pending_confirm: pendingConfirm ? pendingConfirm.id : null
+        pending_confirm: pendingConfirm ? pendingConfirm.id : null,
+        research_job_id: researchJobId || undefined
       });
 
       // ── Финал журнала прогона (F-5) ────────────────────────────────────
@@ -5495,7 +6143,7 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       // Трасса + structured-лог L3
       try {
         let rsFinal = null;
-        try { rsFinal = await researchSvc.loadState(db, conversationId); } catch (_) {}
+        try { rsFinal = await researchSvc.loadState(db, conversationId, { objectKey: researchObjectKey }); } catch (_) {}
         // ── L3: исследование закрываем сами, если модель не позвала finish ──
         // Живой прогон 18.12.2026: отчёт РП полный, а состояние осталось
         // `running` — следующие ходы считали разбор незавершённым.
@@ -5506,7 +6154,7 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
               verdict: 'отчёт выдан РП (research_finish моделью не вызван)',
               summary: String(full).replace(/\s+/g, ' ').slice(0, 2000),
               at: new Date().toISOString(),
-            });
+            }, { objectKey: researchObjectKey });
           } catch (_) {}
         }
         // Если модель всё же вызвала research_finish — в findings уже её
@@ -5524,7 +6172,7 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           notes: rsFinal && rsFinal.notes,
           findings: rsFinal && rsFinal.findings,
           toolCalls: traceToolCalls,
-          iterations: traceToolCalls.length,
+          iterations: turnIterationsUsed || traceToolCalls.length,
         });
         if (taskLevel === 'L3') {
           request.log.info({
@@ -5743,7 +6391,7 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           durationMs,
           answerExcerpt: full,
           toolCalls: traceToolCalls,
-          iterations: traceToolCalls.length,
+          iterations: turnIterationsUsed || traceToolCalls.length,
           errorText: String(friendly.message || e && e.message || '').slice(0, 500),
         });
         if (taskLevel === 'L3') {
@@ -5762,9 +6410,36 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
     } finally {
       clearInterval(idleTimer);
       if (stepsSaveTimer) { clearTimeout(stepsSaveTimer); stepsSaveTimer = null; }
+      // D-585 (21.12.2026): сначала снимаем лок и закрываем SSE — даже если
+      // ниже что-то упадёт. Раньше исключение в блоке памяти (pendingConfirm
+      // вне области видимости) обрывало finally ДО releaseConversationLock:
+      // беседа навсегда оставалась «занятой», а поток не закрывался.
+      try {
+        // D-580 (WP7): фоновое извлечение устойчивых фактов о пользователе
+        // (0–3 факта, дешёвая модель, не блокирует ответ; при memory:false
+        // или memory_enabled=false — не пишем). Ошибка только warn.
+        if (b.memory !== false && full && !pendingConfirm) {
+          const memorySvc = require('../services/mimir-memory');
+          const uText = String(text || '');
+          const aText = String(full || '');
+          setImmediate(() => {
+            memorySvc.extractFactsAfterTurn(db, {
+              userId: request.user.id,
+              userText: uText,
+              assistantText: aText,
+              log: request.log,
+              complete: (args) => aiProvider.complete(Object.assign({}, args, {
+                model: process.env.MIMIR_MEMORY_EXTRACT_MODEL || undefined
+              })),
+            }).catch(() => {});
+          });
+        }
+      } catch (e) {
+        request.log.warn({ err: e && e.message }, '[mimir-chat] memory extract schedule');
+      }
       // Лок беседы снимаем ВСЕГДА: иначе после любой ошибки чат навсегда
       // останется «занятым» и второй клиент будет получать 409.
-      releaseConversationLock();
+      try { releaseConversationLock(); } catch (_) {}
       try { reply.raw.end(); } catch (_) {}
     }
   });
@@ -5918,13 +6593,58 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           request.log.warn({ err: e.message }, '[mimir-chat] confirm cancel run');
         }
       }
+      // D-580 (WP1-1.3): трасса, ждавшая подтверждения, тоже закрывается.
+      try {
+        const ctr = (await db.query(
+          `SELECT t.id FROM mimir_chat_traces t
+             JOIN mimir_chat_runs r ON r.id = t.run_id
+            WHERE r.pending_confirm_id = $1
+            ORDER BY t.id DESC LIMIT 1`, [id]
+        )).rows[0];
+        if (ctr) {
+          await db.query(
+            `UPDATE mimir_chat_traces
+                SET status = 'cancelled', finished_at = COALESCE(finished_at, NOW()), updated_at = NOW()
+              WHERE id = $1 AND status IN ('awaiting_confirm','running')`,
+            [Number(ctr.id)]
+          );
+        }
+      } catch (_) { /* трасса не валит confirm */ }
       return { ok: true, cancelled: true, tool };
     }
 
     let result;
     try {
+      // D-580: в /confirm контекст восстанавливаем из ЖУРНАЛА ПРОГОНА
+      // (pending_args: tender_id/pre_tender_id/work_id/session_uid — их пишет
+      // цикл чата), потому что у mimir_conversations нет колонок объекта.
+      // Без этого write после подтверждения терял session_uid и падал.
+      let confirmCtx = null;
+      try {
+        const runRow = (await db.query(
+          `SELECT conversation_id, pending_args,
+                  (SELECT session_uid FROM tkp_quick_sessions
+                    WHERE (pending_args->>'session_uid') IS NOT NULL
+                      AND session_uid = pending_args->>'session_uid' LIMIT 1) AS sess_uid
+             FROM mimir_chat_runs
+            WHERE pending_confirm_id = $1
+            ORDER BY id DESC LIMIT 1`, [id]
+        )).rows[0];
+        let pArgs = (runRow && runRow.pending_args) || {};
+        if (typeof pArgs === 'string') { try { pArgs = JSON.parse(pArgs); } catch (_) { pArgs = {}; } }
+        confirmCtx = {
+          session_uid: (runRow && runRow.sess_uid) || pArgs.session_uid || null,
+          tender_id: pArgs.tender_id || null,
+          pre_tender_id: pArgs.pre_tender_id || null,
+          work_id: pArgs.work_id || null
+        };
+        if (!confirmCtx.session_uid && (confirmCtx.tender_id || confirmCtx.pre_tender_id || confirmCtx.work_id)) {
+          const found = await sessionForConfirmCtx(db, confirmCtx);
+          if (found) confirmCtx.session_uid = found;
+        }
+      } catch (_) { /* таблицы может не быть — не валим confirm */ }
       result = await agentTools.executeTool(db, request.user, tool, args,
-        { fastify, token: authTokenFromReq(request) });
+        { fastify, token: authTokenFromReq(request), contextRef: confirmCtx });
     } catch (e) {
       result = 'не удалось: ' + (e && e.message ? e.message : 'неизвестная ошибка');
     }
@@ -5937,6 +6657,25 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
      * час пометил бы её `interrupted`, хотя РП ответил. Статус — фактический
      * (`done` / `error`), чтобы по журналу было видно, чем кончилось.
      */
+    // D-580 (WP1-1.3): id прогона и его трассы находим ДО закрытия — пока
+    // pending_confirm_id ещё связывает их. Иначе после UPDATE трассу не
+    // найти (раньше `/confirm` закрывал прогон, а трасса навсегда оставалась
+    // `awaiting_confirm` — trace 1 на проде).
+    let confirmRunId = 0;
+    let confirmTraceId = 0;
+    try {
+      const rr = (await db.query(
+        `SELECT id FROM mimir_chat_runs WHERE pending_confirm_id = $1 ORDER BY id DESC LIMIT 1`, [id]
+      )).rows[0];
+      if (rr) confirmRunId = Number(rr.id) || 0;
+      if (confirmRunId) {
+        const tr = (await db.query(
+          `SELECT id FROM mimir_chat_traces WHERE run_id = $1 ORDER BY id DESC LIMIT 1`, [confirmRunId]
+        )).rows[0];
+        if (tr) confirmTraceId = Number(tr.id) || 0;
+      }
+    } catch (_) { /* таблиц может не быть */ }
+
     async function closeRun(status, errorText) {
       try {
         await db.query(
@@ -5954,6 +6693,19 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
           request.log.warn({ err: e.message }, '[mimir-chat] confirm run close');
         }
       }
+      // D-580 (WP1-1.3): закрываем именно ту трассу, что ждала этого confirm.
+      try {
+        if (confirmTraceId) {
+          const tracesSvc = require('../services/mimir-chat-traces');
+          const trStatus = (status === 'done' || status === 'partial') ? 'done'
+            : status === 'cancelled' ? 'cancelled' : 'error';
+          await tracesSvc.touchTrace(db, confirmTraceId, {
+            status: trStatus,
+            errorText: errorText ? String(errorText).slice(0, 2000) : null,
+            finished: true,
+          });
+        }
+      } catch (_) { /* трасса не валит confirm */ }
     }
 
     // ── Что именно сказать в историю (F-3, 18.11.2026) ──────────────────
@@ -6155,15 +6907,67 @@ module.exports = async function mimirChatRoutes(fastify, opts) {
       return reply.code(500).send({ ok: false, error: e.message });
     }
   });
+
+  // ── D-580 (WP8): субагенты Мимира — API для модалки (как в Cursor) ─────
+  // GET /api/mimir-chat/subagent/:id — полный prompt_sent + answer_text +
+  // tool_calls для клика по карточке агента; GET /api/mimir-chat/subagents
+  // ?conversation_id= — список агентов беседы. Права: владелец (или ADMIN);
+  // чужое личное — 404.
+  // События субагентов в ленту: SSE чата уже открыт, поэтому отдаём их через
+  // отдельный лёгкий эндпоинт-опрос? Нет: основной SSE /message подписан на
+  // события беседы ниже (через subscribeSubagents).
+  fastify.get('/subagent/:id', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    try {
+      const sub = require('../services/mimir-subagents');
+      const row = await sub.getOne(db, request.user, request.params.id);
+      if (!row) return reply.code(404).send({ ok: false, error: 'субагент не найден' });
+      return { ok: true, subagent: row };
+    } catch (e) { return reply.code(500).send({ ok: false, error: e.message }); }
+  });
+
+  fastify.get('/subagents', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    try {
+      const sub = require('../services/mimir-subagents');
+      const convId = Number(request.query.conversation_id) || 0;
+      if (!convId) return reply.code(400).send({ ok: false, error: 'нужен conversation_id' });
+      const rows = await sub.list(db, request.user, convId, request.query.limit);
+      return { ok: true, subagents: rows };
+    } catch (e) { return reply.code(500).send({ ok: false, error: e.message }); }
+  });
+
+  fastify.post('/subagent/:id/send', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    try {
+      const sub = require('../services/mimir-subagents');
+      const r = await sub.send(db, request.user, request.params.id, (request.body || {}).message);
+      if (!r.ok) return reply.code(400).send(r);
+      return r;
+    } catch (e) { return reply.code(500).send({ ok: false, error: e.message }); }
+  });
 };
+
+// ── D-580 (WP8/WP10): подписка SSE чата на события субагентов/ресёрча ─────
+// Подписка на глобальную шину: /message внутри `send` пробрасывает события
+// агентов/заданий в своё SSE-соединение (см. hook в /message).
+module.exports.subagentSubscribe = (conversationId, fn) => require('../services/mimir-subagents').subscribe(conversationId, fn);
+module.exports.researchJobSubscribe = (jobId, fn) => require('../services/mimir-research-job').subscribe(jobId, fn);
 
 // ── Sweeper прогонов доступен снаружи (src/index.js вызывает его на старте).
 // Плагин-функция регистрируется Fastify, поэтому вешать свойства на неё —
 // обычный приём: так же отдаёт свои хелперы pm-duty (`module.exports.*`).
 module.exports.resumeStaleRuns = resumeStaleRuns;
 module.exports.sweepStaleRuns = sweepStaleRuns;
+// D-580 (WP1-1.3): graceful drain для src/index.js и /api/health.
+module.exports.activeChatRunCount = activeChatRunCount;
+module.exports.isDraining = isDraining;
+module.exports.setDraining = setDraining;
+module.exports.waitForChatRunsIdle = waitForChatRunsIdle;
+module.exports.interruptActiveOnShutdown = interruptActiveOnShutdown;
 // Разборщики ответов вынесены наружу для проверки без живого провайдера:
 // vision ломается молча (модель просто «не видит» картинок), поэтому
 // границы — лимит страниц, отсев не-страниц — должны быть проверяемы.
 module.exports.extractPagesForVision = extractPagesForVision;
 module.exports.classifyToolOutcome = classifyToolOutcome;
+// D-580 (WP2-2.3): проверка арифметики ответа — для юнит-тестов.
+module.exports.verifyAnswerArithmetic = verifyAnswerArithmetic;
+// D-585 (21.12.2026): разбор сегодняшних багов — сравнение темы L3-плана.
+module.exports.isSameResearchTopic = isSameResearchTopic;

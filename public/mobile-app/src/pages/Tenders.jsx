@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { useHaptic } from '@/hooks/useHaptic';
+import { api } from '@/api/client';
 import {
   loadRegistry,
   createRegistryRowWithDupConfirm,
@@ -47,6 +48,7 @@ export default function Tenders() {
   const user = useAuthStore((s) => s.user);
   const haptic = useHaptic();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const [items, setItems] = useState([]);
   const [kpiRows, setKpiRows] = useState([]);
@@ -96,6 +98,25 @@ export default function Tenders() {
 
   useEffect(() => { fetchList(); }, [fetchList]);
   useEffect(() => { fetchKpi(); }, [fetchKpi]);
+
+  // D-586: deep-link из общей ленты «Все заявки» — #/tenders?open=ID.
+  // Тянем тендер по списку (он уже загружен) или точечно с сервера.
+  const openIdParam = searchParams.get('open') || searchParams.get('id');
+  useEffect(() => {
+    const id = parseInt(openIdParam, 10);
+    if (!id) return;
+    const fromList = items.find((t) => Number(t.id) === id);
+    if (fromList) { setDetail(fromList); return; }
+    let cancelled = false;
+    api.get(`/tenders/${id}`)
+      .then((res) => {
+        if (cancelled) return;
+        const t = res?.tender || res?.item || res;
+        if (t && t.id) setDetail(t);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [openIdParam, items]);
 
   const refresh = useCallback(async () => {
     await Promise.all([fetchList(), fetchKpi()]);

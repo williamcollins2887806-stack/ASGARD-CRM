@@ -18,6 +18,7 @@ import { useAuth } from '@/api/useAuth';
 import { toast } from '@/modals/Notifications';
 import { Btn } from '@/modals/parts';
 import { TextInput, PasswordInput, Checkbox } from '@/inputs/Inputs';
+import { namePatronymic } from '@/lib/personName';
 
 import { PinKeypad } from './PinKeypad';
 import { loginStep1, verifyPin, setupCredentials, register, persistSession } from './api';
@@ -53,7 +54,9 @@ export default function WelcomePage() {
   // Registration form
   const [regLogin, setRegLogin] = useState('');
   const [regPass, setRegPass] = useState('');
+  const [regSurname, setRegSurname] = useState('');
   const [regName, setRegName] = useState('');
+  const [regPatronymic, setRegPatronymic] = useState('');
   const [regEmail, setRegEmail] = useState('');
 
   // Если уже залогинен — сразу на home
@@ -163,15 +166,22 @@ export default function WelcomePage() {
 
   const onRegister = async () => {
     if (!regLogin || regLogin.length < 3) { toast.error('Логин ≥3 символа'); return; }
-    if (!regName || regName.length < 2)   { toast.error('Укажите имя'); return; }
+    if (!regSurname.trim() || !regName.trim()) { toast.error('Укажите фамилию и имя'); return; }
     if (!regEmail || !regEmail.includes('@')) { toast.error('Email обязателен'); return; }
     if (!regPass || regPass.length < 6)   { toast.error('Пароль ≥6 символов'); return; }
     setBusy(true);
     try {
-      const r = await register({ login: regLogin.trim(), password: regPass, name: regName.trim(), email: regEmail.trim() });
+      const fio = [regSurname.trim(), regName.trim(), regPatronymic.trim()].filter(Boolean).join(' ');
+      const r = await register({
+        login: regLogin.trim(),
+        password: regPass,
+        name: fio,
+        patronymic: regPatronymic.trim() || undefined,
+        email: regEmail.trim(),
+      });
       toast.success(r?.message || 'Заявка отправлена');
       setStage(STAGES.HOME);
-      setRegLogin(''); setRegPass(''); setRegName(''); setRegEmail('');
+      setRegLogin(''); setRegPass(''); setRegSurname(''); setRegName(''); setRegPatronymic(''); setRegEmail('');
     } catch (e) {
       toast.error(e.message || 'Не удалось зарегистрироваться');
     } finally {
@@ -280,7 +290,7 @@ export default function WelcomePage() {
             </div>
             <div className="welcome-v2-form">
               <div className="welcome-v2-form-title">Введите PIN</div>
-              <div className="welcome-v2-form-subtitle">{tempUser?.name || ''}</div>
+              <div className="welcome-v2-form-subtitle">{namePatronymic(tempUser?.name, tempUser?.patronymic) || tempUser?.name || ''}</div>
               <PinKeypad
                 length={4}
                 status={pinStatus}
@@ -302,7 +312,7 @@ export default function WelcomePage() {
             </div>
             <div className="welcome-v2-form">
               <div className="welcome-v2-form-title">Создайте пароль и PIN</div>
-              <div className="welcome-v2-form-subtitle">{tempUser?.name || ''}</div>
+              <div className="welcome-v2-form-subtitle">{namePatronymic(tempUser?.name, tempUser?.patronymic) || tempUser?.name || ''}</div>
               <div>
                 <label className="welcome-v2-form-label">Новый пароль (мин. 6 символов)</label>
                 <PasswordInput value={newPass} onChange={setNewPass} placeholder="Придумайте надёжный пароль" autoComplete="new-password" />
@@ -332,9 +342,19 @@ export default function WelcomePage() {
               <div className="welcome-v2-form-title">Подать заявку</div>
               <div className="welcome-v2-form-subtitle">После подачи заявку одобряет администратор</div>
 
+              <div className="welcome-v2-form-row">
+                <div>
+                  <label className="welcome-v2-form-label">Фамилия *</label>
+                  <TextInput value={regSurname} onChange={setRegSurname} placeholder="Андросов" onKeyDown={onKeyEnter(onRegister)} autoComplete="family-name" />
+                </div>
+                <div>
+                  <label className="welcome-v2-form-label">Имя *</label>
+                  <TextInput value={regName} onChange={setRegName} placeholder="Никита" onKeyDown={onKeyEnter(onRegister)} autoComplete="given-name" />
+                </div>
+              </div>
               <div>
-                <label className="welcome-v2-form-label">Имя *</label>
-                <TextInput value={regName} onChange={setRegName} placeholder="Иванов И.И." onKeyDown={onKeyEnter(onRegister)} />
+                <label className="welcome-v2-form-label">Отчество</label>
+                <TextInput value={regPatronymic} onChange={setRegPatronymic} placeholder="Андреевич" onKeyDown={onKeyEnter(onRegister)} autoComplete="additional-name" />
               </div>
               <div>
                 <label className="welcome-v2-form-label">Логин *</label>

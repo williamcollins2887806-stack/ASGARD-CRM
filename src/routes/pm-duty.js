@@ -1400,6 +1400,7 @@ async function routes(fastify) {
           AND rev.analysis_finalized_at IS NOT NULL
           AND (
             t.calculator_user_id = $1
+            OR rev.calculator_user_id = $1
             OR EXISTS (
               SELECT 1 FROM tender_rp_review_collaborators c
               WHERE c.review_id = rev.id AND c.pm_user_id = $1 AND c.revoked_at IS NULL

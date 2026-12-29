@@ -16,6 +16,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/api/useAuth';
 import { toast } from '@/modals/Notifications';
+import { namePatronymic } from '@/lib/personName';
 
 import {
   WISDOM, loadConversations, loadConversation, loadSuggestions, loadChatModels,
@@ -129,7 +130,7 @@ export default function MimirFab() {
   if (!user) return null;
   if (isHidden(hash)) return null;
 
-  const userName = user.name || user.login || 'Воин';
+  const userName = namePatronymic(user.name || user.login, user.patronymic) || user.login || 'Воин';
 
   const openLink = (href) => {
     setOpen(false);

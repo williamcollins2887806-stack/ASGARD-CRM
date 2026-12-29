@@ -64,8 +64,8 @@ export function setupCredentials({ newPassword, pin }, tokenOverride) {
 }
 
 /** Регистрация (создаёт user_request, требует одобрения админа). */
-export function register({ login, password, name, email }) {
-  return call('/api/auth/register', { login, password, name, email });
+export function register({ login, password, name, patronymic, email }) {
+  return call('/api/auth/register', { login, password, name, patronymic, email });
 }
 
 /** Сохранение токена + user в localStorage (совместимо с useAuth). */

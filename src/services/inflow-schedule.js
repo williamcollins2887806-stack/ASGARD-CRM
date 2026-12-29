@@ -12,6 +12,7 @@
 'use strict';
 
 const businessDays = require('../lib/business-days');
+const receiptPlansSvc = require('./receipt-plans');
 
 const DEFAULT_POSTPAY_DAYS = 30;
 const DEFAULT_DAY_TYPE = 'calendar';
@@ -544,9 +545,9 @@ async function buildInflowSchedule(db, opts = {}) {
   try {
     const planRes = await db.query(
       `SELECT p.id, p.work_id, p.seq, p.title, p.amount, p.due_date, p.anchor_note,
-              p.linked_act_id,
+              p.linked_act_id, p.paid_amount, p.paid_date, p.vat_pct,
               w.work_title, w.work_number, w.customer_name, w.customer_inn,
-              w.work_status, w.contract_value, w.end_plan, w.end_fact,
+              w.work_status, w.contract_value, w.vat_pct AS work_vat_pct, w.end_plan, w.end_fact,
               w.delay_workdays, w.pm_id,
               c.id AS resolved_contract_id, c.number AS contract_number,
               c.postpay_days AS contract_postpay_days,
@@ -572,16 +573,20 @@ async function buildInflowSchedule(db, opts = {}) {
     planRows = planRes.rows || [];
   } catch (e) {
     // Таблица ещё не залита (до миграции) — график актов работает как раньше.
-    if (!/work_receipt_plans/i.test(String(e.message || e))) throw e;
+    if (!/work_receipt_plans|paid_amount|paid_date|vat_pct/i.test(String(e.message || ''))) throw e;
     planRows = [];
   }
 
   const shownPlanSumByWork = new Map();
   for (const p of planRows) {
     if (p.linked_act_id && coveredActIds.has(Number(p.linked_act_id))) continue;
+    const planAmt = num(p.amount);
+    const planPaid = num(p.paid_amount);
+    const planOpen = Math.max(0, planAmt - planPaid);
+    // V587: этап плана полностью оплачен → в графике открытой дебиторки не показываем.
+    if (planOpen <= 0.009) continue;
     // Дедуп: если по работе уже есть открытые акты на ≥ сумму плана — план прячем.
     const actOpen = openActSumByWork.get(p.work_id) || 0;
-    const planAmt = num(p.amount);
     if (actOpen > 0 && planAmt > 0 && actOpen + 0.01 >= planAmt
       && !p.linked_act_id) {
       // мягкий дедуп только когда один акт уже покрывает весь этап без явной связи —
@@ -594,6 +599,13 @@ async function buildInflowSchedule(db, opts = {}) {
       work_delay_workdays: p.delay_workdays
     });
     const due = isoDate(p.due_date);
+    // V588: НДС этапа — своя ставка или ставка работы (С НДС внутри amount_open).
+    const planVatPct = receiptPlansSvc.effectiveVatPct(p.vat_pct, p.work_vat_pct);
+    const planVat = receiptPlansSvc.splitVat(planOpen, planVatPct);
+    // V588: просроченный плановый этап — это долг. Раньше status_ui всегда был
+    // awaiting_pay, и просрочка по плану не попадала в KPI «Просрочено» и в фильтр.
+    // Этап частично оплачен и просрочен — тоже overdue: остаток просрочен.
+    const planStatusUi = (due && due < todayIso) ? 'overdue' : 'awaiting_pay';
     items.push({
       kind: 'planned',
       confidence: 'planned',
@@ -610,23 +622,29 @@ async function buildInflowSchedule(db, opts = {}) {
       work_title: p.work_title || null,
       work_number: p.work_number || null,
       amount_total: planAmt,
-      amount_open: planAmt,
-      amount_paid: 0,
+      amount_open: planOpen,
+      amount_paid: planPaid,
+      paid_amount: planPaid,
+      paid_date: isoDate(p.paid_date),
+      vat_pct: planVatPct,
+      vat_amount: planVat.vat,
+      amount_net: planVat.net,
       act_date: null,
       signed_date: null,
       due_date_effective: due,
       due_estimate: due,
       due_is_preliminary: true,
       delay,
-      status: 'planned',
-      status_ui: 'awaiting_pay',
+      status: planPaid > 0.009 ? 'partial' : 'planned',
+      status_ui: planStatusUi,
+      paid_full: planAmt > 0 && planPaid >= planAmt - 0.009,
       pm_user_id: p.pm_id || null,
       description: p.anchor_note || null,
       linked_act_id: p.linked_act_id || null
     });
     shownPlanSumByWork.set(
       p.work_id,
-      (shownPlanSumByWork.get(p.work_id) || 0) + planAmt
+      (shownPlanSumByWork.get(p.work_id) || 0) + planOpen
     );
   }
 
@@ -920,33 +938,56 @@ async function syncWorkFinanceFromDocs(db, workId) {
     [wid]
   );
 
-  const advanceReceived = num(adv.rows[0]?.adv_paid);
+  const advanceFromDocs = num(adv.rows[0]?.adv_paid);
   const advanceDate = isoDate(adv.rows[0]?.adv_date);
   const balanceFromInv = num(rest.rows[0]?.paid);
   const balanceFromActs = num(actPaid.rows[0]?.act_paid);
   // Не двойной счёт: если есть invoices по work — приоритет invoices
-  const balanceReceived = balanceFromInv > 0 ? balanceFromInv : balanceFromActs;
+  const balanceFromDocs = balanceFromInv > 0 ? balanceFromInv : balanceFromActs;
   const paymentDate = isoDate(rest.rows[0]?.pay_date) || isoDate(actPaid.rows[0]?.act_pay_date);
   const actSigned = isoDate(acts.rows[0]?.last_signed);
 
+  // V587: не затирать ручной аванс/этапы нулём, если документов (счетов/актов) нет.
+  // У #424 аванс 14,6 млн внесён в карточке, счетов нет — прежний sync обнулял поле.
+  let plansPaid = 0;
+  let lastPlanPayDate = null;
+  try {
+    const { rows: planSumRows } = await db.query(
+      `SELECT COALESCE(SUM(COALESCE(paid_amount, 0)), 0) AS paid,
+              MAX(CASE WHEN COALESCE(paid_amount, 0) > 0 THEN paid_date END) AS pay_date
+         FROM work_receipt_plans
+        WHERE work_id = $1 AND is_active = TRUE`,
+      [wid]
+    );
+    plansPaid = num(planSumRows[0]?.paid);
+    lastPlanPayDate = isoDate(planSumRows[0]?.pay_date);
+  } catch (e) {
+    if (!/work_receipt_plans|paid_amount|paid_date/i.test(String(e.message || ''))) throw e;
+  }
+
+  const advanceReceived = advanceFromDocs > 0 ? advanceFromDocs : null;
+  const balanceReceived = balanceFromDocs > 0
+    ? balanceFromDocs
+    : (plansPaid > 0 ? plansPaid : null);
+
   await db.query(
     `UPDATE works SET
-        advance_received = $2,
+        advance_received = COALESCE($2, advance_received),
         advance_date_fact = COALESCE($3::date, advance_date_fact),
-        balance_received = $4,
-        payment_date_fact = COALESCE($5::date, payment_date_fact),
+        balance_received = COALESCE($4, balance_received),
+        payment_date_fact = COALESCE($5::date, $7::date, payment_date_fact),
         act_signed_date_fact = COALESCE($6::date, act_signed_date_fact),
         updated_at = NOW()
       WHERE id = $1`,
-    [wid, advanceReceived || null, advanceDate, balanceReceived || null, paymentDate, actSigned]
+    [wid, advanceReceived, advanceDate, balanceReceived, paymentDate, actSigned, lastPlanPayDate]
   );
 
   return {
     work_id: wid,
-    advance_received: advanceReceived,
+    advance_received: advanceFromDocs,
     advance_date_fact: advanceDate,
-    balance_received: balanceReceived,
-    payment_date_fact: paymentDate,
+    balance_received: balanceFromDocs || plansPaid,
+    payment_date_fact: paymentDate || lastPlanPayDate,
     act_signed_date_fact: actSigned
   };
 }

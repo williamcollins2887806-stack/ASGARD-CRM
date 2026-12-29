@@ -1311,6 +1311,11 @@ module.exports = async function telephonyRoutes(fastify, opts) {
           ).catch(() => {});
         } else {
           const callIdStr = entryId || ('shoulder_' + Date.now());
+          // D-587: один параметр $6 стоял и в started_at (timestamptz), и в
+          // timestamp (timestamp без зоны) → Postgres не мог вывести тип:
+          // 42P08 «inconsistent types deduced for parameter $6», плечо GSM
+          // молча не писалось в журнал (65 раз за неделю). Кастуем явно;
+          // timestamp — московское wall-clock, как в остальных INSERT'ах.
           await db.query(
             `INSERT INTO call_history (
                call_id, mango_entry_id, direction, call_type, status,
@@ -1321,7 +1326,7 @@ module.exports = async function telephonyRoutes(fastify, opts) {
              ) VALUES (
                $1,$2,'outbound','outbound','completed',
                $3,$4,$3,$4,
-               $5,$5,$6,$7,$6,
+               $5,$5,$6::timestamptz,$7::timestamptz,$6::timestamptz::timestamp,
                $8,$8,$9,$10,
                $11,$12,NOW(),NOW()
              )
@@ -2160,7 +2165,11 @@ module.exports = async function telephonyRoutes(fastify, opts) {
     const call = (await db.query('SELECT id,record_path,recording_id FROM call_history WHERE id=$1', [callId])).rows[0];
     if (!call) return reply.code(404).send({ error: 'Call not found' });
     const { getSpeechKitService } = require('../services/speechkit');
-    if (!getSpeechKitService().isConfigured()) return reply.code(503).send({ error: 'Транскрибация недоступна — настройте API ключ' });
+    // D-588: основной STT — RouterAI (SpeechKit-ключ 401); проверяем, что
+    // настроен ХОТЯ БЫ ОДИН провайдер, иначе отдаём 503 даже при живом RouterAI.
+    let routeraiStt = false;
+    try { routeraiStt = await require('../services/transcribe-routerai').isConfiguredAsync(); } catch (_) {}
+    if (!getSpeechKitService().isConfigured() && !routeraiStt) return reply.code(503).send({ error: 'Транскрибация недоступна — настройте API ключ' });
     if (!call.record_path && !call.recording_id) return reply.code(400).send({ error: 'Нет записи для транскрибации' });
     await db.query("UPDATE call_history SET transcript_status='none',transcript=NULL,transcript_segments=NULL,updated_at=NOW() WHERE id=$1", [callId]);
     const p = getPipeline();

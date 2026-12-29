@@ -21,8 +21,9 @@ import { SearchInput } from '@/inputs/Inputs';
 import { useDebounce } from '@/api/useListHelpers';
 
 import {
-  ALLOWED_PAGE_ROLES, MAIL_MANAGE_ROLES,
+  ALLOWED_PAGE_ROLES, MAIL_MANAGE_ROLES, ROLES_LIST,
   loadUsers, blockUser, unblockUser, resetPassword,
+  approveUser, rejectUser,
   deleteEmail, testEmail, getEmailAccount, timeAgo, fmtDate
 } from './api';
 import { UserEditModal } from './UserEditModal';
@@ -39,6 +40,7 @@ export default function UserRequestsPage() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('active');
   const [q, setQ] = useState('');
+  const [approveRole, setApproveRole] = useState('TO');
   const dq = useDebounce(q, 300);  // G-11: debounce 300мс
 
   const isAdmin = user?.role === 'ADMIN';
@@ -67,7 +69,8 @@ export default function UserRequestsPage() {
   const filtered = useMemo(() => {
     const active = list.filter((u) => u.is_active && !u.is_blocked);
     const blocked = list.filter((u) => u.is_blocked);
-    const base = tab === 'active' ? active : blocked;
+    const pending = list.filter((u) => u.role === 'PENDING' || (!u.is_active && !u.is_blocked && u.role === 'PENDING'));
+    const base = tab === 'active' ? active : tab === 'blocked' ? blocked : pending;
     if (!dq.trim()) return base;
     const lq = dq.toLowerCase();
     return base.filter((u) => (
@@ -79,6 +82,33 @@ export default function UserRequestsPage() {
 
   const activeCount = list.filter((u) => u.is_active && !u.is_blocked).length;
   const blockedCount = list.filter((u) => u.is_blocked).length;
+  const pendingCount = list.filter((u) => u.role === 'PENDING').length;
+
+  const onApprove = async (u, role) => {
+    try {
+      await approveUser(u.id, role || approveRole);
+      toast.success(`${u.login} одобрен · роль ${role || approveRole}`);
+      refresh();
+    } catch (e) { toast.error(e.message || 'Не удалось одобрить'); }
+  };
+  const onReject = (u) => {
+    modal.open(
+      <PromptModal
+        title={`Отклонить заявку ${u.name || u.login}?`}
+        label="Причина отказа (по желанию)"
+        initial=""
+        required={false}
+        okText="Отклонить"
+        onSubmit={async (reason) => {
+          try {
+            await rejectUser(u.id, reason || '');
+            toast.success(`Заявка ${u.login} отклонена`);
+            refresh();
+          } catch (e) { toast.error(e.message || 'Не удалось отклонить'); }
+        }}
+      />
+    );
+  };
 
   const onCreate = () => {
     modal.open(<UserEditModal user={null} isAdmin={isAdmin} onSaved={refresh} />, { size: 'wide' });
@@ -212,7 +242,8 @@ export default function UserRequestsPage() {
         <TabsBar
           tabs={[
             { id: 'active', label: 'Активные', count: activeCount },
-            { id: 'blocked', label: 'Заблокированные', count: blockedCount }
+            { id: 'blocked', label: 'Заблокированные', count: blockedCount },
+            { id: 'pending', label: 'Заявки', count: pendingCount }
           ]}
           active={tab}
           onChange={setTab}
@@ -223,8 +254,8 @@ export default function UserRequestsPage() {
         <div className="card card-empty" >⏳ Загружаем…</div>
       ) : filtered.length === 0 ? (
         <EmptyState
-          icon={tab === 'active' ? '👥' : '🔓'}
-          title={q ? 'Никого не нашли' : tab === 'active' ? 'Нет активных пользователей' : 'Нет заблокированных'}
+          icon={tab === 'active' ? '👥' : tab === 'blocked' ? '🔓' : '📝'}
+          title={q ? 'Никого не нашли' : tab === 'active' ? 'Нет активных пользователей' : tab === 'blocked' ? 'Нет заблокированных' : 'Нет заявок на регистрацию'}
           hint={q ? 'Измените поиск' : null}
           action={null}
         />
@@ -237,6 +268,11 @@ export default function UserRequestsPage() {
               currentUserId={user.id}
               isAdmin={isAdmin}
               canManageMail={canManageMail}
+              isPendingTab={tab === 'pending'}
+              approveRole={approveRole}
+              onApproveRole={setApproveRole}
+              onApprove={onApprove}
+              onReject={onReject}
               onEdit={onEdit}
               onBlock={onBlock}
               onUnblock={onUnblock}
@@ -255,7 +291,10 @@ export default function UserRequestsPage() {
   );
 }
 
-function UserCard({ u, currentUserId, isAdmin, canManageMail, onEdit, onBlock, onUnblock, onReset,
+const approveRoleOptions = () => ROLES_LIST.map((r) => ({ key: r.key, label: r.label }));
+
+function UserCard({ u, currentUserId, isAdmin, canManageMail, isPendingTab, approveRole, onApproveRole,
+                   onApprove, onReject, onEdit, onBlock, onUnblock, onReset,
                    onDisconnectMail, onTestMail, onMailSettings,
                    onBindMail, onBindYandex, onCreateYandex }) {
   const isTargetAdmin = u.role === 'ADMIN';
@@ -295,7 +334,20 @@ function UserCard({ u, currentUserId, isAdmin, canManageMail, onEdit, onBlock, o
         )}
       </div>
       <div className="ur-actions">
-        {u.is_blocked ? (
+        {isPendingTab ? (
+          <>
+            <select
+              className="m-input ur-approve-role"
+              value={approveRole}
+              onChange={(e) => onApproveRole(e.target.value)}
+              aria-label="Роль для одобрения"
+            >
+              {approveRoleOptions().map((r) => <option key={r.key} value={r.key}>{r.key}</option>)}
+            </select>
+            <Btn variant="primary" onClick={() => onApprove(u, approveRole)}>Одобрить</Btn>
+            <Btn variant="ghost" onClick={() => onReject(u)} className="c-err">Отклонить</Btn>
+          </>
+        ) : u.is_blocked ? (
           <Btn variant="primary" onClick={() => onUnblock(u)}>Разблокировать</Btn>
         ) : (
           <>

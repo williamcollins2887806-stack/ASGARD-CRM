@@ -91,7 +91,11 @@
         var works = info.works || [];
         var current = info.current || null;
         var userName = (auth.user && auth.user.name) ? auth.user.name : '';
-        var firstName = userName ? userName.trim().split(/\s+/).slice(-1)[0] : '';
+        var firstName = userName
+          ? (window.AsgardPersonName
+            ? AsgardPersonName.namePatronymic(userName, auth.user.patronymic)
+            : userName.trim().split(/\s+/).slice(-1)[0])
+          : '';
 
         // Уже отмечено сегодня? Тогда предвыбираем этот статус.
         var chosen = current && current.status_code ? current.status_code : null;

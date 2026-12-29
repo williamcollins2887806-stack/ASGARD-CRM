@@ -65,6 +65,7 @@ window.AsgardUserRequestsPage = (function(){
     function renderPage(){
       const active = allUsers.filter(u => u.is_active && !u.is_blocked);
       const blocked = allUsers.filter(u => u.is_blocked);
+      const pending = allUsers.filter(u => u.role === 'PENDING');
 
       const body = `
         <style>
@@ -134,6 +135,7 @@ window.AsgardUserRequestsPage = (function(){
           <div class="ur-tabs">
             <div class="ur-tab active" data-tab="active">Активные <span class="count">${active.length}</span></div>
             <div class="ur-tab" data-tab="blocked">Заблокированные <span class="count red">${blocked.length}</span></div>
+            <div class="ur-tab" data-tab="pending">Заявки <span class="count">${pending.length}</span></div>
           </div>
 
           <div id="tabActive" class="ur-list">
@@ -142,6 +144,10 @@ window.AsgardUserRequestsPage = (function(){
 
           <div id="tabBlocked" class="ur-list" style="display:none">
             ${blocked.length ? blocked.map(u => renderUserCard(u, true)).join('') : '<div class="ur-empty"><div class="ur-empty-icon">🔓</div><div>Нет заблокированных пользователей</div></div>'}
+          </div>
+
+          <div id="tabPending" class="ur-list" style="display:none">
+            ${pending.length ? pending.map(u => renderUserCard(u, false, true)).join('') : '<div class="ur-empty"><div class="ur-empty-icon">📝</div><div>Нет заявок на регистрацию</div></div>'}
           </div>
         </div>
       `;
@@ -203,7 +209,7 @@ window.AsgardUserRequestsPage = (function(){
         </div>`;
     }
 
-    function renderUserCard(u, isBlocked){
+    function renderUserCard(u, isBlocked, isPending){
       const isTargetAdmin = u.role === "ADMIN";
       const isDirector = u.role?.startsWith("DIRECTOR");
       const canBlock = isAdmin || (!isTargetAdmin && !isBlocked);
@@ -224,11 +230,18 @@ window.AsgardUserRequestsPage = (function(){
               <span>🎂 ${u.birth_date ? new Date(u.birth_date).toLocaleDateString('ru-RU') : '—'}</span>
               ${u.last_login_at ? `<span>🕐 ${new Date(u.last_login_at).toLocaleDateString('ru-RU')}</span>` : '<span style="color:var(--amber)">Не входил</span>'}
               ${isBlocked ? `<span style="color:var(--red)">Заблокирован: ${esc(u.block_reason || '')}</span>` : ''}
+              ${isPending ? '<span style="color:var(--gold)">Ждёт одобрения</span>' : ''}
             </div>
-            ${!isBlocked ? renderMailSection(u) : ''}
+            ${!isBlocked && !isPending ? renderMailSection(u) : ''}
           </div>
           <div class="ur-actions">
-            ${isBlocked ? `
+            ${isPending ? `
+              <select class="ur-approve-role" data-approve-role="${u.id}" style="padding:8px 10px;border-radius:6px;background:var(--bg3);border:1px solid var(--brd);color:var(--t1);font-size:12px">
+                ${ROLES_LIST.map(r => `<option value="${r.key}">${esc(r.key)}</option>`).join('')}
+              </select>
+              <button class="btn" data-approve="${u.id}">Одобрить</button>
+              <button class="btn ghost" data-reject="${u.id}" style="color:var(--red)">Отклонить</button>
+            ` : isBlocked ? `
               <button class="btn" data-unblock="${u.id}">Разблокировать</button>
             ` : `
               <button class="btn ghost" data-edit="${u.id}">Ред.</button>
@@ -249,6 +262,7 @@ window.AsgardUserRequestsPage = (function(){
           const tabName = tab.dataset.tab;
           $('#tabActive').style.display = tabName === 'active' ? 'grid' : 'none';
           $('#tabBlocked').style.display = tabName === 'blocked' ? 'grid' : 'none';
+          $('#tabPending').style.display = tabName === 'pending' ? 'grid' : 'none';
         });
       });
 
@@ -275,6 +289,42 @@ window.AsgardUserRequestsPage = (function(){
         btn.addEventListener('click', () => {
           const u = allUsers.find(x => x.id === Number(btn.dataset.edit));
           if (u) openEditUserModal(u);
+        });
+      });
+
+      // Approve / reject registration requests
+      $$('[data-approve]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = Number(btn.dataset.approve);
+          const roleEl = $(`[data-approve-role="${id}"]`);
+          const role = roleEl ? roleEl.value : 'TO';
+          btn.disabled = true;
+          try {
+            const resp = await fetch(`/api/users/${id}/approve`, {
+              method: 'POST', headers: authHeaders(), body: JSON.stringify({ role })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) throw new Error(data.error || 'Не удалось одобрить');
+            toast('Одобрено', `Пользователь одобрен · роль ${role}`, 'ok');
+            await loadUsers(); renderPage();
+          } catch(e) { toast('Ошибка', e.message, 'err'); btn.disabled = false; }
+        });
+      });
+      $$('[data-reject]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = Number(btn.dataset.reject);
+          const u = allUsers.find(x => x.id === id);
+          const reason = prompt(`Отклонить заявку ${u?.name || u?.login || ''}? Причина:`, '');
+          if (reason === null) return;
+          try {
+            const resp = await fetch(`/api/users/${id}/reject`, {
+              method: 'POST', headers: authHeaders(), body: JSON.stringify({ reason })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) throw new Error(data.error || 'Не удалось отклонить');
+            toast('Отклонено', 'Заявка отклонена', 'ok');
+            await loadUsers(); renderPage();
+          } catch(e) { toast('Ошибка', e.message, 'err'); }
         });
       });
 
@@ -831,12 +881,14 @@ window.AsgardUserRequestsPage = (function(){
         </div>
         <div class="formrow">
           <div><label>Логин *</label><input id="cu_login" placeholder="ivanov"/></div>
-          <div><label>Имя *</label><input id="cu_name" placeholder="Иванов И.И."/></div>
+          <div><label>ФИО *</label><input id="cu_name" placeholder="Андросов Никита Андреевич"/></div>
         </div>
         <div class="formrow">
+          <div><label>Отчество</label><input id="cu_patronymic" placeholder="Андреевич"/></div>
           <div><label>Роль *</label>
             <div id="crw_cu_role"></div>
           </div>
+        </div>
           <div><label>Телефон</label><input id="cu_phone" placeholder="+7..."/></div>
         </div>
         <div class="formrow">
@@ -867,6 +919,7 @@ window.AsgardUserRequestsPage = (function(){
       $('#btnConfirmCreate')?.addEventListener('click', async () => {
         const login = $('#cu_login')?.value?.trim();
         const name = $('#cu_name')?.value?.trim();
+        const patronymic = $('#cu_patronymic')?.value?.trim() || '';
         const role = CRSelect.getValue('cu_role');
         const phone = $('#cu_phone')?.value?.trim() || '';
         const birth = $('#cu_birth')?.value;
@@ -880,7 +933,7 @@ window.AsgardUserRequestsPage = (function(){
 
         try {
           const result = await AsgardAuth.createUser({
-            login, name, role, phone, email,
+            login, name, patronymic: patronymic || undefined, role, phone, email,
             telegram_chat_id: telegram,
             birth_date: birth, employment_date: emp
           }, user.id);
@@ -916,8 +969,8 @@ window.AsgardUserRequestsPage = (function(){
       const edate = u.employment_date ? String(u.employment_date).slice(0,10) : "";
       let h = '<div style="margin-bottom:16px;color:var(--muted);font-size:13px">Изменения автоматически обновляются во всех модулях.</div>';
       h += '<div class="formrow"><div><label>Логин</label><input id="eu_login" value="' + esc(u.login) + '" disabled style="opacity:.6"/></div>';
-      h += '<div><label>Имя</label><input id="eu_name" value="' + esc(u.name || "") + '"/></div></div>';
-      h += '<div class="formrow"><div><label>Отчество</label><input id="eu_patronymic" value="' + esc(u.patronymic || "") + '" placeholder="Александрович"/></div><div></div></div>';
+      h += '<div><label>ФИО</label><input id="eu_name" value="' + esc(u.name || "") + '"/></div></div>';
+      h += '<div class="formrow"><div><label>Отчество</label><input id="eu_patronymic" value="' + esc(u.patronymic || "") + '" placeholder="Андреевич"/></div><div></div></div>';
       h += '<div class="formrow"><div><label>Роль</label><div id="crw_eu_role"></div></div>';
       h += '<div><label>Телефон</label><input id="eu_phone" value="' + esc(u.phone || "") + '" placeholder="+7..."/></div></div>';
       h += '<div class="formrow"><div><label>Дата рождения</label><input type="date" id="eu_birth" value="' + bdate + '"/></div>';

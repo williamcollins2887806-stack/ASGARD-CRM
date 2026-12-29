@@ -84,7 +84,38 @@ function isoFromWallClock(date) {
   return new Date(utc).toISOString();
 }
 
+const MONTHS_RU = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+  'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+const WEEKDAYS_RU = ['воскресенье', 'понедельник', 'вторник', 'среда',
+  'четверг', 'пятница', 'суббота'];
+
+/**
+ * Строка «сейчас» для промптов Мимира/Олава — без Intl на горячем пути.
+ *
+ * ДЕФЕКТ (26.12.2026): в голосовом промпте не было текущей даты, и Олав на
+ * «а за вчера» брал «вчера» из последней даты в данных (23 декабря вместо
+ * 25-го при сессии 26.12 в 00:16). Дата должна приходить от сервера, а не
+ * угадываться моделью.
+ *
+ * @param {number} [nowMs]
+ * @returns {string} 'Сейчас: 26.12.2026, 18:20 МСК (суббота); 26 декабря — это сегодня (2026-12-26), вчера — 2026-12-25.'
+ */
+function mskNowLine(nowMs) {
+  const ms = (nowMs == null ? Date.now() : nowMs);
+  const t = ms + MSK_OFFSET_MIN * 60000;
+  const d = new Date(t);
+  const day = mskDay(ms);
+  const minute = mskMinuteStr(ms).slice(11, 16); // 'HH:mm'
+  const dateRu = `${pad2(d.getUTCDate())}.${pad2(d.getUTCMonth() + 1)}.${d.getUTCFullYear()}`;
+  const weekday = WEEKDAYS_RU[d.getUTCDay()];
+  const yesterday = mskDay(ms - 24 * 3600 * 1000);
+  const dayWord = `${d.getUTCDate()} ${MONTHS_RU[d.getUTCMonth()] || ''}`.trim();
+  return `Сейчас: ${dateRu}, ${minute} МСК (${weekday}); ${dayWord} — это сегодня (${day}), `
+    + `вчера — ${yesterday}. «Сегодня/вчера/завтра» считай от этой даты, а не от последней даты в данных.`;
+}
+
 module.exports = {
   MSK_TZ, MSK_OFFSET_MIN, mskDay, mskMinuteStr,
-  hhmmWallClock, wallClockStamp, isoFromWallClock, pad2
+  hhmmWallClock, wallClockStamp, isoFromWallClock, pad2,
+  mskNowLine, MONTHS_RU, WEEKDAYS_RU
 };

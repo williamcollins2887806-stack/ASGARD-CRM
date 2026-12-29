@@ -23,9 +23,11 @@ const ai = require('../../src/services/ai-provider');
 const balanceWatch = require('../../src/services/llm-balance-watch-cron');
 
 describe('toPlusVibeModelId', () => {
-  test('DEFAULT → :mint', () => {
-    expect(toPlusVibeModelId(MODEL_DEFAULT)).toBe('deepseek-v4.1-flash-1017:mint');
-    expect(toPlusVibeModelId('deepseek/deepseek-v4.1-flash-1017')).toBe('deepseek-v4.1-flash-1017:mint');
+  test('DEFAULT → deepseek-v4.1-flash-1214 (D-588: :mint снят)', () => {
+    expect(toPlusVibeModelId(MODEL_DEFAULT)).toBe('deepseek-v4.1-flash-1214');
+    expect(toPlusVibeModelId('deepseek/deepseek-v4.1-flash-1214')).toBe('deepseek-v4.1-flash-1214');
+    // legacy 1017 сводится к живому каналу 1214
+    expect(toPlusVibeModelId('deepseek/deepseek-v4.1-flash-1017')).toBe('deepseek-v4.1-flash-1214');
   });
 
   test('FAST → gemini-3.8-flash', () => {
@@ -139,7 +141,7 @@ describe('sticky gateway + fetchChatWithFailover', () => {
     expect(calls.length).toBeGreaterThanOrEqual(2);
     const backupCall = calls.find((c) => String(c.url).includes('plusvibe'));
     expect(backupCall).toBeTruthy();
-    expect(backupCall.model).toBe('deepseek-v4.1-flash-1017:mint');
+    expect(backupCall.model).toBe('deepseek-v4.1-flash-1214');
     expect(backupCall.auth).toContain('sk-pv-backup-test');
   });
 

@@ -31,6 +31,7 @@ window.AsgardSharedDrivePage = (function () {
     arrowUp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
     arrowDn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>',
     dl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 10l6 6 6-6"/><path d="M4 20h16"/></svg>',
+    print: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 8V4h10v4"/><rect x="5" y="8" width="14" height="8" rx="1.5"/><path d="M7 16h10v4H7z"/></svg>',
     eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="2.8"/></svg>',
     copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h8"/></svg>',
     'copy-win': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h8"/></svg>',
@@ -722,6 +723,7 @@ window.AsgardSharedDrivePage = (function () {
       + '<button class="sd-pbtn sd-pbtn-pri" data-pact="goto">' + ICONS.open + ' Открыть папку</button>';
     if (!it.is_dir) {
       h += '<button class="sd-pbtn" data-pact="download">' + ICONS.dl + ' Скачать</button>';
+      h += '<button class="sd-pbtn" data-pact="print">' + ICONS.print + ' Печать</button>';
     }
     h += '</div><div class="sd-prev-body"></div>';
     prev.innerHTML = h;
@@ -732,6 +734,8 @@ window.AsgardSharedDrivePage = (function () {
           state.searchMode = false; state.search = null; state.q = '';
           const qEl = $('sdQ'); if (qEl) qEl.value = '';
           go(it._parentDir || '');
+        } else if (el.dataset.pact === 'print') {
+          printDriveFile(it, it._searchPath || '');
         } else {
           const url = '/api/shared-drive/download?path=' + encodeURIComponent(it._searchPath || '')
             + '&token=' + encodeURIComponent(token());
@@ -789,6 +793,7 @@ window.AsgardSharedDrivePage = (function () {
       const canRender = ['pdf', 'doc', 'xls', 'img', 'txt'].includes(k);
       h += '<button class="sd-pbtn sd-pbtn-pri" data-pact="open">' + ICONS.eye + ' Открыть</button>';
       h += '<button class="sd-pbtn" data-pact="download">' + ICONS.dl + ' Скачать</button>';
+      h += '<button class="sd-pbtn" data-pact="print">' + ICONS.print + ' Печать</button>';
       h += '<button class="sd-pbtn" data-pact="copypath">' + ICONS.copy + ' Путь</button>';
       if (!canRender) {
         h += '<div class="sd-prev-note">Для этого типа предпросмотр недоступен — только скачивание</div>';
@@ -806,6 +811,8 @@ window.AsgardSharedDrivePage = (function () {
           else openFile(it);
         } else if (el.dataset.pact === 'download') {
           downloadFile(it);
+        } else if (el.dataset.pact === 'print') {
+          printDriveFile(it);
         } else if (el.dataset.pact === 'copypath') {
           copyPath(joinPath(state.path, it.name), it.is_dir);
         } else if (el.dataset.pact === 'fullscreen') {
@@ -946,6 +953,7 @@ window.AsgardSharedDrivePage = (function () {
       + (it.size != null ? ' · ' + sizeStr(it.size) : '') + '</div>'
       + '    </div>'
       + '    <button class="sd-viewer-btn" data-vact="download" title="Скачать">' + ICONS.dl + ' Скачать</button>'
+      + '    <button class="sd-viewer-btn" data-vact="print" title="Печать">' + ICONS.print + ' Печать</button>'
       + '    <button class="sd-viewer-btn" data-vact="copypath" title="Копировать путь">' + ICONS.copy + ' Путь</button>'
       + '    <button class="sd-viewer-close" data-vact="close" title="Закрыть (Esc)">×</button>'
       + '  </div>'
@@ -964,6 +972,10 @@ window.AsgardSharedDrivePage = (function () {
           const a = document.createElement('a');
           a.href = dlUrl; a.download = it.name;
           document.body.appendChild(a); a.click(); a.remove();
+          return;
+        }
+        if (act === 'print') {
+          printDriveFile(it, full);
           return;
         }
         if (act === 'copypath') return copyPath(full, false);
@@ -1001,6 +1013,18 @@ window.AsgardSharedDrivePage = (function () {
     a.remove();
   }
 
+  function printDriveFile(it, fullPath) {
+    const full = fullPath || it._searchPath || joinPath(state.path, it.name);
+    const url = '/api/shared-drive/download?path=' + encodeURIComponent(full);
+    if (!window.AsgardPrint || !AsgardPrint.printUrl) {
+      toast('Печать', 'Модуль печати не загружен', 'err');
+      return;
+    }
+    AsgardPrint.printUrl({ url, fileName: it.name, title: it.name }).catch((e) => {
+      toast('Печать', e.message || 'Не удалось отправить', 'err');
+    });
+  }
+
   function showCtx(ev, it) {
     let el = $('sdCtx');
     if (!el) {
@@ -1012,13 +1036,13 @@ window.AsgardSharedDrivePage = (function () {
 
     const rows = it.is_dir
       ? [['open', 'Открыть'], null, ['copy-win', 'Копировать путь', 'Ctrl+Shift+C'], ['rename', 'Переименовать', 'F2'], null, ['trash', 'В корзину', 'Del']]
-      : [['open', 'Открыть'], ['download', 'Скачать'], null, ['copy-win', 'Копировать путь', 'Ctrl+Shift+C'], ['rename', 'Переименовать', 'F2'], null, ['trash', 'В корзину', 'Del']];
+      : [['open', 'Открыть'], ['download', 'Скачать'], ['print', 'Распечатать'], null, ['copy-win', 'Копировать путь', 'Ctrl+Shift+C'], ['rename', 'Переименовать', 'F2'], null, ['trash', 'В корзину', 'Del']];
 
-    const allowed = new Set(state.canWrite ? rows : rows.filter((r) => !r || ['open', 'download', 'copy', 'copy-win'].includes(r[0])));
+    const allowed = new Set(state.canWrite ? rows : rows.filter((r) => !r || ['open', 'download', 'print', 'copy', 'copy-win'].includes(r[0])));
 
     el.innerHTML = rows.map((r) => {
       if (!r) return '<div class="sd-ctx-sep"></div>';
-      const dis = !allowed.has(r) || !state.canWrite && !['open', 'download', 'copy'].includes(r[0]);
+      const dis = !allowed.has(r) || !state.canWrite && !['open', 'download', 'print', 'copy', 'copy-win'].includes(r[0]);
       return '<div class="sd-ctx-item' + (r[0] === 'trash' ? ' sd-ctx-danger' : '') + (dis ? ' sd-ctx-dis' : '') + '" data-cact="' + r[0] + '">'
         + (ICONS[r[0]] || '') + '<span>' + r[1] + '</span>' + (r[2] ? '<span class="sd-ctx-hk">' + r[2] + '</span>' : '') + '</div>';
     }).join('');
@@ -1037,6 +1061,7 @@ window.AsgardSharedDrivePage = (function () {
         const full = joinPath(state.path, it.name);
         if (act === 'open') return it.is_dir ? go(full) : openFile(it);
         if (act === 'download') return downloadFile(it);
+        if (act === 'print') return printDriveFile(it);
         if (act === 'copy') {
           return copyPath(full, it.is_dir);
         }

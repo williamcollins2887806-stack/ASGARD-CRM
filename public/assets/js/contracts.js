@@ -749,6 +749,10 @@ window.AsgardContractsPage = (function(){
       #contractCardModal .cc-file-name { font-size:13px;color:var(--t1);font-weight:600;
         overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
       #contractCardModal .cc-file-kind { font-size:11px;color:var(--t3) }
+      #contractCardModal .cc-attach { margin-top:12px;padding-top:12px;border-top:1px solid var(--brd) }
+      #contractCardModal .cc-attach-row { display:flex;gap:8px;flex-wrap:wrap;align-items:center }
+      #contractCardModal .cc-attach-row select { min-width:180px;max-width:240px }
+      #contractCardModal .cc-attach-row input[type=file] { flex:1 1 180px;font-size:12px;color:var(--t2) }
     `;
     document.head.appendChild(s);
   }
@@ -786,8 +790,9 @@ window.AsgardContractsPage = (function(){
           <dt>Контрагент</dt><dd>${esc(c.customer_name || c.counterparty_name) || '—'}</dd>
           <dt>ИНН</dt><dd>${esc(c.customer_inn) || '—'}</dd>
           <dt>Дата</dt><dd>${(c.agreement_date || c.start_date) ? formatDate(c.agreement_date || c.start_date) : '—'}</dd>
-          <dt>${isObs ? 'Лимит' : 'Сумма'}</dt>
-          <dd>${c.limit_amount ? formatMoney(c.limit_amount) : (c.amount ? formatMoney(c.amount) : '—')}</dd>
+          <dt>${isObs ? 'Лимит' : 'Сумма (с НДС)'}</dt>
+          <dd>${c.limit_amount ? formatMoney(c.limit_amount) : (c.amount ? formatMoney(c.amount) : '—')}${!isObs && c.vat_pct ? ` <span style="color:var(--t3);font-size:12px">· НДС ${esc(String(c.vat_pct))}%${c.amount ? ' (' + esc(formatMoney(Math.round(Number(c.amount) * Number(c.vat_pct) / (100 + Number(c.vat_pct))))) + ')' : ''}</span>` : ''}</dd>
+          ${!isObs && c.vat_pct === 0 ? '<dt>НДС</dt><dd>без НДС</dd>' : ''}
           ${!isObs ? `<dt>Срок до</dt><dd>${c.is_perpetual ? 'Бессрочный' : (c.end_date ? formatDate(c.end_date) : '—')}</dd>` : ''}
           <dt>Статус</dt><dd>${esc(c.status || (c.is_active ? 'действует' : '')) || '—'}</dd>
           ${c.subject ? `<dt>Предмет</dt><dd>${esc(c.subject)}</dd>` : ''}
@@ -876,7 +881,6 @@ function renderContractFiles(c, isObs) {
   // «к договору есть ДС №3» бухгалтерии важен. Раньше фильтр `(a.path || a.url)`
   // выбрасывал их, и карточка выглядела так, будто допсоглашений нет.
   const files = Array.isArray(c.attachments) ? c.attachments.filter((a) => a && (a.path || a.url || a.name)) : [];
-  if (!files.length) return '';
   const KIND_LABEL = {
     scan: 'Скан договора',
     addendum: 'Доп. соглашение',
@@ -904,11 +908,29 @@ function renderContractFiles(c, isObs) {
       </button>`;
   }).join('');
 
+  // Допсоглашение не заводят отдельной строкой реестра — его кладут в карточку
+  // договора. Без этой формы человек мог только смотреть уже привязанные файлы.
+  const attachHtml = isObs ? '' : `
+      <div class="cc-attach" data-cc-attach="1">
+        <div class="cc-attach-row">
+          <select class="cm-inp" data-cc-attach-kind>
+            <option value="addendum">Доп. соглашение</option>
+            <option value="scan">Скан договора</option>
+            <option value="spec">Спецификация</option>
+            <option value="other">Другой документ</option>
+          </select>
+          <input type="file" data-cc-attach-file accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.doc,.docx,.rtf"/>
+          <button type="button" class="cc-link" data-cc-attach-btn>Прикрепить к договору</button>
+        </div>
+        <div class="help" style="margin-top:6px">Допсоглашение сохраняется в этой карточке и открывается отсюда же.</div>
+      </div>`;
+
   return `<div class="cc-sec">
       <div class="cc-sec-title">Документы договора <span class="cc-file-count">${files.length}</span></div>
       <div class="cc-file-list" data-cc-files='${esc(JSON.stringify(files))}'>
-        ${rows}
+        ${rows || '<div class="help">Пока нет прикреплённых файлов.</div>'}
       </div>
+      ${attachHtml}
     </div>`;
 }
 
@@ -1030,14 +1052,15 @@ function renderDocs(card) {    const esc = AsgardUI.esc;
       <div class="cc-sec-title">Работы ${linkedWorks.length ? '(' + linkedWorks.length + ')' : ''}</div>
       ${hintFw}
       ${works.length ? `<table class="cc-tbl">
-        <thead><tr><th>Номер</th><th>Объект / название</th><th>Статус</th><th style="text-align:right">Стоимость</th><th>Связь</th></tr></thead>
+        <thead><tr><th>Номер</th><th>Объект / название</th><th>Статус</th><th style="text-align:right">Стоимость (с НДС)</th><th>НДС</th><th>Связь</th></tr></thead>
         <tbody>${works.map((w) => `
           <tr>
-            <td>${esc(w.number) || '—'}</td>
+            <td>${esc(w.number) || '—'}${w.work_kind === 'addendum' ? ' <span style="color:var(--gold);font-size:11px">' + esc(w.addendum_number || 'ДС') + '</span>' : ''}</td>
             <td>${esc(w.object_name || w.title) || '—'}</td>
             <td>${esc(w.status) || '—'}</td>
             <td style="text-align:right">${w.amount != null ? esc(formatMoney(w.amount)) : '—'}</td>
-            <td>${w.link === 'contract' ? 'привязана' : '<span style="color:var(--t3)">по заказчику</span>'}</td>
+            <td>${w.vat_pct != null ? esc(String(w.vat_pct)) + '%' : '—'}</td>
+            <td>${w.link === 'contract' ? (w.work_kind === 'addendum' ? 'ДС' : 'привязана') : '<span style="color:var(--t3)">по заказчику</span>'}</td>
           </tr>`).join('')}</tbody>
       </table>` : '<div class="cc-empty">Работ не найдено — привяжите с карточки работы</div>'}
     </div>`);
@@ -1293,6 +1316,51 @@ function renderDocs(card) {    const esc = AsgardUI.esc;
             AsgardUI.toast('Документ', err.message || 'Не удалось открыть файл', 'err');
           }
         });
+      });
+    }
+
+    const attachBox = root.querySelector('[data-cc-attach]');
+    if (attachBox && card && card.contract && card.contract.id) {
+      const btn = attachBox.querySelector('[data-cc-attach-btn]');
+      const fileInp = attachBox.querySelector('[data-cc-attach-file]');
+      const kindSel = attachBox.querySelector('[data-cc-attach-kind]');
+      btn?.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const file = fileInp && fileInp.files && fileInp.files[0];
+        if (!file) {
+          AsgardUI.toast('Документ', 'Выберите файл допсоглашения или скана', 'warn');
+          return;
+        }
+        const kind = (kindSel && kindSel.value) || 'addendum';
+        const fd = new FormData();
+        fd.append('kind', kind);
+        fd.append('file', file, file.name);
+        btn.disabled = true;
+        try {
+          const token = authToken();
+          const r = await fetch('/api/contracts/' + encodeURIComponent(card.contract.id)
+            + '/attachments?kind=' + encodeURIComponent(kind), {
+            method: 'POST',
+            headers: token ? { Authorization: 'Bearer ' + token } : {},
+            body: fd,
+          });
+          let payload = null;
+          try { payload = await r.json(); } catch (_) { payload = null; }
+          if (!r.ok) throw new Error((payload && payload.error) || ('HTTP ' + r.status));
+          AsgardUI.toast(
+            'Документ',
+            payload && payload.action === 'exists' ? 'Этот файл уже есть в карточке' : 'Файл прикреплён к договору',
+            'ok'
+          );
+          const modal = document.getElementById('contractCardModal');
+          if (modal) modal.remove();
+          await openContractCard('contract', card.contract.id);
+        } catch (err) {
+          AsgardUI.toast('Документ', err.message || 'Не удалось прикрепить файл', 'err');
+        } finally {
+          btn.disabled = false;
+        }
       });
     }
   }
@@ -1582,12 +1650,18 @@ function renderDocs(card) {    const esc = AsgardUI.esc;
                       <input type="date" name="start_date" class="cm-inp" value="${(contract?.start_date || '').slice(0,10)}"/>
                     </div>
                     <div>
-                      <div class="cm-label">Сумма</div>
+                      <div class="cm-label">Сумма (с НДС)</div>
                       <div class="cm-amount-wrap">
                         <input type="number" name="amount" class="cm-inp" step="0.01" value="${contract?.amount || ''}" placeholder="0.00"/>
                         <span class="cm-suffix">&#8381;</span>
                       </div>
+                      <div style="font-size:11px;color:var(--t3);margin-top:4px">Указывайте сумму договора С НДС — так её печатают счета и акты.</div>
                     </div>
+                  </div>
+                  <div class="cm-mt">
+                    <div class="cm-label">НДС договора, %</div>
+                    <input type="number" name="vat_pct" class="cm-inp" min="0" max="99" step="1" value="${contract?.vat_pct != null ? esc(String(contract.vat_pct)) : '20'}" placeholder="20"/>
+                    <div style="font-size:11px;color:var(--t3);margin-top:4px">0 = договор без НДС. Если в договоре НДС 20 %, а в допсоглашении 0 % — укажите 0 у ДС.</div>
                   </div>
                   <div class="cm-mt" style="display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end">
                     <div>
@@ -1891,6 +1965,12 @@ function renderDocs(card) {    const esc = AsgardUI.esc;
         start_date: startDate || null, end_date: endDate || null,
         is_perpetual: _isPerpetual,
         amount: fd.get('amount') ? parseFloat(fd.get('amount')) : null,
+        vat_pct: (() => {
+          const raw = fd.get('vat_pct');
+          if (raw === null || raw === '') return null;
+          const n = parseInt(raw, 10);
+          return Number.isFinite(n) && n >= 0 && n < 100 ? n : null;
+        })(),
         responsible: fd.get('responsible')?.trim() || '',
         status: fd.get('status'),
         file_url: fd.get('file_url')?.trim() || '',

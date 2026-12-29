@@ -273,18 +273,100 @@ async function editDocx(abs, args) {
   };
 }
 
+/** Плоский текст значения ячейки (для сообщений и сравнения). */
+function xlsxCellText(v) {
+  if (v == null) return '';
+  if (typeof v === 'object') {
+    if (v.richText && Array.isArray(v.richText)) return v.richText.map((x) => x.text || '').join('');
+    if (v.formula || v.sharedFormula) return '=' + String(v.formula || v.sharedFormula);
+    if (v.result != null) return xlsxCellText(v.result);
+    if (v.text != null) return String(v.text);
+    if (v instanceof Date) return fmtDateRu(v);
+    if (v.error) return String(v.error);
+  }
+  if (v instanceof Date) return fmtDateRu(v);
+  return String(v);
+}
+
+function fmtDateRu(d) {
+  try {
+    if (!(d instanceof Date) || Number.isNaN(d.getTime())) return '';
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    return dd + '.' + mm + '.' + d.getUTCFullYear();
+  } catch (_) { return String(d); }
+}
+
 /**
- * Правка `.xlsx`: замена значения в ячейке (по адресу или по тексту).
+ * Значение для записи в ячейку по аргументу модели:
+ * число → число, строка «=…» → формула, null/'' → очистка, прочее → строка.
+ */
+function xlsxWriteValue(v) {
+  if (v === null) return null;
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'boolean') return v;
+  const s = String(v);
+  if (s === '') return null;
+  if (s.charAt(0) === '=') return { formula: s.slice(1) };
+  // Числовая строка «250» — оставляем строкой: РП мог прислать артикул/код.
+  return s;
+}
+
+/** 'A1:C3' → {c1,r1,c2,r2} (1-based). Возвращает null при неверном адресе. */
+function parseXlsxRange(range) {
+  const m = /^([A-Za-z]{1,3})(\d{1,7})(?::([A-Za-z]{1,3})(\d{1,7}))?$/.exec(String(range || '').trim());
+  if (!m) return null;
+  const col = (s) => {
+    let n = 0;
+    for (const ch of String(s).toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
+    return n;
+  };
+  const c1 = col(m[1]); const r1 = Number(m[2]);
+  const c2 = m[3] ? col(m[3]) : c1; const r2 = m[4] ? Number(m[4]) : r1;
+  if (c1 < 1 || r1 < 1 || c2 < c1 || r2 < r1) return null;
+  return { c1, r1, c2, r2 };
+}
+
+/** Лист по имени/индексу; при неверном имени — честный отказ со списком. */
+function pickXlsxSheet(wb, spec) {
+  if (spec == null || spec === '') {
+    const s = wb.worksheets[0];
+    return s ? { sheet: s } : { error: 'в книге нет листов' };
+  }
+  const names = wb.worksheets.map((s) => s.name);
+  const asNum = Number(spec);
+  if (Number.isInteger(asNum) && asNum >= 0 && asNum < wb.worksheets.length) {
+    return { sheet: wb.worksheets[asNum] };
+  }
+  const byName = wb.getWorksheet(String(spec));
+  if (byName) return { sheet: byName };
+  return { error: 'листа «' + String(spec).slice(0, 40) + '» нет. Листы: ' + names.join(', ') };
+}
+
+/**
+ * Правка `.xlsx`: одна ячейка (`cell`+`replace`), несколько ячеек (`cells`),
+ * диапазон (`range`+`values`) или замена по тексту (`find`+`replace`).
  *
  * `exceljs` перечитывает и записывает книгу целиком, но сохраняет стили,
  * формулы, объединённые ячейки и ширины — проверяется в тестах.
+ * `.xlsm` не правим: ExcelJS не сохраняет vbaProject.bin (макросы теряются).
  *
  * @param {string} abs
- * @param {{cell?:string, find?:string, replace?:string, sheet?:string}} args
- * @returns {Promise<{ok:true, count:number, what:string, backup:string}|{ok:false, error:string}>}
+ * @param {{cell?:string, replace?:any, cells?:Array<{cell:string,value:any}>,
+ *          range?:string, values?:any[][], find?:string, sheet?:string|number}} args
+ * @returns {Promise<{ok:true, count:number, what:string, backup:string,
+ *          changed:Array<{sheet:string,cell:string,old:string,new:string}>,
+ *          sheets:string[]}|{ok:false, error:string}>}
  */
 async function editXlsx(abs, args) {
   const a = args || {};
+  const ext = path.extname(String(abs || '')).toLowerCase();
+  if (ext === '.xlsm') {
+    return { ok: false, error: 'книга .xlsm содержит макросы — при правке они потеряются. Сохраните её как .xlsx и повторите' };
+  }
+  if (ext === '.xls') {
+    return { ok: false, error: 'формат .xls не поддерживается — сохраните книгу как .xlsx и повторите' };
+  }
   let ExcelJS;
   try { ExcelJS = require('exceljs'); } catch (_) {
     return { ok: false, error: 'нет библиотеки exceljs — правка xlsx недоступна' };
@@ -295,35 +377,109 @@ async function editXlsx(abs, args) {
     return { ok: false, error: 'файл не прочитан: ' + String(e.message || '').slice(0, 120) };
   }
 
-  const sheet = a.sheet
-    ? (wb.getWorksheet(String(a.sheet)) || wb.worksheets[0])
-    : wb.worksheets[0];
-  if (!sheet) return { ok: false, error: 'в книге нет листов' };
-
-  // 1) Замена по адресу ячейки — точно и предсказуемо.
-  if (a.cell) {
-    const addr = String(a.cell).toUpperCase().trim();
-    const c = sheet.getCell(addr);
-    if (c == null) return { ok: false, error: 'ячейки ' + addr + ' нет на листе' };
-    const old = c.value;
-    c.value = String(a.replace == null ? '' : a.replace);
-    const backup = abs + '.bak';
+  const picked = pickXlsxSheet(wb, a.sheet);
+  if (picked.error) return { ok: false, error: picked.error };
+  const sheet = picked.sheet;
+  const sheets = wb.worksheets.map((s) => s.name);
+  const changed = [];
+  const backup = abs + '.bak';
+  let backupDone = false;
+  const doBackup = async () => {
+    if (backupDone) return;
+    backupDone = true;
     try { await fsp.copyFile(abs, backup); } catch (_) { /* нет бэкапа — не блокер */ }
-    try { await wb.xlsx.writeFile(abs); } catch (e) {
-      return { ok: false, error: 'файл не записан: ' + String(e.message || '').slice(0, 120) };
+  };
+  const writeBook = async () => {
+    try { await wb.xlsx.writeFile(abs); return null; }
+    catch (e) { return 'файл не записан: ' + String(e.message || '').slice(0, 120); }
+  };
+
+  // 1) Несколько ячеек: cells=[{cell:'B5', value:250}, {cell:'C5', value:'=B5*2'}].
+  if (Array.isArray(a.cells) && a.cells.length) {
+    const bad = [];
+    for (const item of a.cells) {
+      const addr = String((item && item.cell) || '').toUpperCase().trim();
+      if (!parseXlsxRange(addr)) { bad.push(String((item && item.cell) || '?')); continue; }
+      const c = sheet.getCell(addr);
+      const old = xlsxCellText(c.value);
+      c.value = xlsxWriteValue(item.value);
+      changed.push({ sheet: sheet.name, cell: addr, old: old.slice(0, 80), new: xlsxCellText(c.value).slice(0, 80) });
     }
+    if (bad.length) return { ok: false, error: 'некорректные адреса ячеек: ' + bad.slice(0, 5).join(', ') };
+    await doBackup();
+    const werr = await writeBook();
+    if (werr) return { ok: false, error: werr };
     return {
       ok: true,
-      count: 1,
-      what: 'ячейка ' + addr + ': «' + String(old == null ? '' : old).slice(0, 60)
-        + '» → «' + String(a.replace == null ? '' : a.replace).slice(0, 60) + '»',
-      backup: path.basename(backup)
+      count: changed.length,
+      what: 'изменено ячеек: ' + changed.length + ' (' + changed.slice(0, 8).map((x) => x.cell).join(', ') + ')',
+      backup: path.basename(backup),
+      changed: changed.slice(0, 50),
+      sheets
     };
   }
 
-  // 2) Замена по тексту — ищем во всех ячейках листа.
+  // 2) Диапазон: range='A1:C3' + values=[[...],[...],[...]].
+  if (a.range || Array.isArray(a.values)) {
+    const rng = parseXlsxRange(a.range);
+    if (!rng) return { ok: false, error: 'некорректный range (нужно вида A1:C3): ' + String(a.range || '').slice(0, 40) };
+    const values = Array.isArray(a.values) ? a.values : null;
+    if (!values) return { ok: false, error: 'нужен values — массив строк/массивов для диапазона ' + String(a.range) };
+    const rows = rng.r2 - rng.r1 + 1;
+    const cols = rng.c2 - rng.c1 + 1;
+    if (values.length !== rows) {
+      return { ok: false, error: 'range и values не совпадают по размеру: в range ' + rows + ' строк, в values ' + values.length };
+    }
+    const matrix = values.map((r) => (Array.isArray(r) ? r : [r]));
+    if (matrix.some((r) => r.length !== cols)) {
+      return { ok: false, error: 'range и values не совпадают по размеру: в range ' + cols + ' колонок' };
+    }
+    for (let i = 0; i < rows; i += 1) {
+      for (let j = 0; j < cols; j += 1) {
+        const addr = sheet.getCell(rng.r1 + i, rng.c1 + j).address;
+        const c = sheet.getCell(addr);
+        const old = xlsxCellText(c.value);
+        c.value = xlsxWriteValue(matrix[i][j]);
+        changed.push({ sheet: sheet.name, cell: addr, old: old.slice(0, 80), new: xlsxCellText(c.value).slice(0, 80) });
+      }
+    }
+    await doBackup();
+    const werr = await writeBook();
+    if (werr) return { ok: false, error: werr };
+    return {
+      ok: true,
+      count: changed.length,
+      what: 'записано ячеек: ' + changed.length + ' (диапазон ' + String(a.range).toUpperCase() + ')',
+      backup: path.basename(backup),
+      changed: changed.slice(0, 50),
+      sheets
+    };
+  }
+
+  // 3) Одна ячейка по адресу — точно и предсказуемо.
+  if (a.cell) {
+    const addr = String(a.cell).toUpperCase().trim();
+    if (!parseXlsxRange(addr)) return { ok: false, error: 'некорректный адрес ячейки: ' + addr.slice(0, 40) };
+    const c = sheet.getCell(addr);
+    const old = xlsxCellText(c.value);
+    c.value = xlsxWriteValue(a.replace);
+    changed.push({ sheet: sheet.name, cell: addr, old: old.slice(0, 80), new: xlsxCellText(c.value).slice(0, 80) });
+    await doBackup();
+    const werr = await writeBook();
+    if (werr) return { ok: false, error: werr };
+    return {
+      ok: true,
+      count: 1,
+      what: 'ячейка ' + addr + ': «' + old.slice(0, 60) + '» → «' + xlsxCellText(c.value).slice(0, 60) + '»',
+      backup: path.basename(backup),
+      changed: changed.slice(0, 50),
+      sheets
+    };
+  }
+
+  // 4) Замена по тексту — ищем во всех ячейках листа.
   const find = String(a.find == null ? '' : a.find);
-  if (!find) return { ok: false, error: 'нужен cell (адрес) или find (текст для поиска)' };
+  if (!find) return { ok: false, error: 'нужен cell (адрес), cells, range+values или find (текст для поиска)' };
   const repl = String(a.replace == null ? '' : a.replace);
 
   let count = 0;
@@ -337,7 +493,9 @@ async function editXlsx(abs, args) {
       if (s.indexOf(find) < 0) return;
       const addr = cell.address || (String(rowNumber) + ':' + String(colNumber));
       hits.push(addr);
-      cell.value = s.split(find).join(repl);
+      const next = s.split(find).join(repl);
+      cell.value = next;
+      changed.push({ sheet: sheet.name, cell: addr, old: s.slice(0, 80), new: next.slice(0, 80) });
       count += 1;
     });
   });
@@ -346,7 +504,7 @@ async function editXlsx(abs, args) {
     const visible = [];
     sheet.eachRow({ includeEmpty: false }, (row) => {
       row.eachCell({ includeEmpty: false }, (cell) => {
-        const s = String(cell.value == null ? '' : cell.value).trim();
+        const s = xlsxCellText(cell.value).trim();
         if (s) visible.push(cell.address + '=' + s.slice(0, 20));
       });
     });
@@ -357,18 +515,97 @@ async function editXlsx(abs, args) {
     };
   }
 
-  const backup = abs + '.bak';
-  try { await fsp.copyFile(abs, backup); } catch (_) { /* не блокер */ }
-  try { await wb.xlsx.writeFile(abs); } catch (e) {
-    return { ok: false, error: 'файл не записан: ' + String(e.message || '').slice(0, 120) };
-  }
+  await doBackup();
+  const werr = await writeBook();
+  if (werr) return { ok: false, error: werr };
 
   return {
     ok: true,
     count,
     what: 'заменено ячеек: ' + count + ' (' + hits.slice(0, 8).join(', ') + ')',
-    backup: path.basename(backup)
+    backup: path.basename(backup),
+    changed: changed.slice(0, 50),
+    sheets
   };
 }
 
-module.exports = { editDocx, editXlsx, replaceInDocxXml, xmlEscape, xmlUnescape };
+/**
+ * Прочитать `.xlsx` с АДРЕСАМИ ячеек (27.12.2026).
+ *
+ * Зачем: `read_file` отдавал xlsx плоским текстом без `A1`/`B2`, и модель не
+ * могла сказать, куда писать в `edit_agent_file(cells/range)`. Теперь —
+ * значения с адресами, формулы как `=…`, даты `dd.mm.yyyy`, лимит строк.
+ *
+ * @param {string} abs
+ * @param {{sheet?:string|number, range?:string, limit?:number}} args
+ * @returns {Promise<{ok:true, sheets:string[], sheet:string, cells:Array, text:string,
+ *          rows_total:number, truncated:boolean}|{ok:false, error:string}>}
+ */
+async function readXlsx(abs, args) {
+  const a = args || {};
+  const ext = path.extname(String(abs || '')).toLowerCase();
+  if (ext === '.xlsm') {
+    return { ok: false, error: 'книга .xlsm содержит макросы — читать её можно только после сохранения как .xlsx' };
+  }
+  if (ext === '.xls') return { ok: false, error: 'формат .xls не поддерживается — сохраните книгу как .xlsx' };
+  let ExcelJS;
+  try { ExcelJS = require('exceljs'); } catch (_) {
+    return { ok: false, error: 'нет библиотеки exceljs — чтение xlsx недоступно' };
+  }
+  const wb = new ExcelJS.Workbook();
+  try { await wb.xlsx.readFile(abs); } catch (e) {
+    return { ok: false, error: 'файл не прочитан: ' + String(e.message || '').slice(0, 120) };
+  }
+  const picked = pickXlsxSheet(wb, a.sheet);
+  if (picked.error) return { ok: false, error: picked.error };
+  const sheet = picked.sheet;
+  const sheets = wb.worksheets.map((s) => ({ name: s.name, rows: s.rowCount, cols: s.columnCount }));
+  const limit = Math.min(Math.max(Number(a.limit) > 0 ? Number(a.limit) : 200, 1), 500);
+  let rng = null;
+  if (a.range) {
+    rng = parseXlsxRange(a.range);
+    if (!rng) return { ok: false, error: 'некорректный range (нужно вида A1:D50): ' + String(a.range).slice(0, 40) };
+  }
+  const maxRow = rng ? Math.min(rng.r2, rng.r1 + limit - 1) : Math.min(sheet.rowCount || 0, limit);
+  const r1 = rng ? rng.r1 : 1;
+  const c1 = rng ? rng.c1 : 1;
+  const c2 = rng ? rng.c2 : Math.min(sheet.columnCount || 0, 200);
+  const cells = [];
+  const lines = [];
+  for (let r = r1; r <= maxRow; r += 1) {
+    const rowParts = [];
+    for (let c = c1; c <= c2; c += 1) {
+      const cell = sheet.getCell(r, c);
+      const v = cell.value;
+      const txt = xlsxCellText(v);
+      if (txt === '') continue;
+      let type = 'string';
+      let formula = null;
+      if (v && typeof v === 'object' && (v.formula || v.sharedFormula)) {
+        type = 'formula'; formula = '=' + String(v.formula || v.sharedFormula);
+      } else if (typeof v === 'number') type = 'number';
+      else if (v instanceof Date) type = 'date';
+      else if (typeof v === 'boolean') type = 'boolean';
+      cells.push({ sheet: sheet.name, cell: cell.address, value: txt.slice(0, 300), type, formula });
+      // В тексте формулы без двойного «=»: D2=B2*C2.
+      rowParts.push(cell.address + '=' + (formula ? formula.slice(1) : txt).slice(0, 60));
+    }
+    if (rowParts.length) lines.push(rowParts.join(' | '));
+  }
+  const rows_total = rng ? (rng.r2 - rng.r1 + 1) : (sheet.rowCount || 0);
+  const truncated = maxRow < (rng ? rng.r2 : (sheet.rowCount || 0));
+  const header = 'Лист «' + sheet.name + '» (листов в книге: ' + sheets.length
+    + ': ' + sheets.map((s) => s.name).join(', ') + '). Показаны строки ' + r1 + '–' + maxRow
+    + (truncated ? ' из ' + rows_total + ' (передай range или limit, чтобы увидеть дальше)' : '');
+  return {
+    ok: true,
+    sheets: sheets.map((s) => s.name),
+    sheet: sheet.name,
+    cells,
+    rows_total,
+    truncated,
+    text: header + '\n' + lines.join('\n')
+  };
+}
+
+module.exports = { editDocx, editXlsx, readXlsx, parseXlsxRange, replaceInDocxXml, xmlEscape, xmlUnescape };

@@ -1,7 +1,7 @@
 /**
- * АСГАРД CRM — Геокодинг (Nominatim/OSM) + Скоринг клиентов
+ * АСГАРД CRM — Геокодинг (Яндекс) + Скоринг клиентов
  *
- * 1. Расчёт расстояний через Nominatim (OpenStreetMap) / OSRM
+ * 1. Расчёт расстояний через серверный геокодер (Яндекс) / OSRM
  * 2. Светофор клиентов (конверсия + комбинированный скоринг)
  */
 window.AsgardGeoScore = (function(){
@@ -10,21 +10,19 @@ window.AsgardGeoScore = (function(){
   const BASE_CITY = 'Москва';
   const BASE_COORDS = [55.7558, 37.6173];
   
-  // Nominatim (OpenStreetMap) — бесплатный геокодер, без ключа
-  const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
-  // OSRM — бесплатный роутер на основе OSM
+  // OSRM — роутер для расчёта дорожного расстояния
   const OSRM_URL = 'https://router.project-osrm.org/route/v1/driving';
   
   // Кэш расстояний
   const distanceCache = new Map();
   
   // ============================================
-  // NOMINATIM/OSM — РАСЧЁТ РАССТОЯНИЙ
+  // ГЕОКОДИНГ И РАСЧЁТ РАССТОЯНИЙ
   // ============================================
 
   /**
    * Геокодирование города -> координаты
-   * Использует серверный прокси /api/sites/geocode (Nominatim)
+   * Использует серверный прокси /api/geo/geocode (Яндекс)
    */
   async function geocodeCity(cityName) {
     if (!cityName) return null;
@@ -453,7 +451,7 @@ window.AsgardGeoScore = (function(){
   }
 
   return {
-    // Nominatim/OSM
+    // Геокодинг
     geocodeCity,
     calculateDistance,
     openDistanceCalculator,

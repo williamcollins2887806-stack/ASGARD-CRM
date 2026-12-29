@@ -68,7 +68,10 @@ if (updMatch) {
     purpose_customer: '$29', purpose_asgard: '$30', purpose_consumables: '$31',
     counterparty_email: '$32', counterparty_phone: '$33',
     initiator_obs_wanted: '$34', original_path_url: '$35',
-    attachments: '$36', parsed_json: '$37'
+    attachments: '$36', parsed_json: '$37',
+    // 20.12.2026 (D-580): были $42/$43 при 39 параметрах → Postgres падал
+    // «could not determine data type of parameter $38», поля молча терялись.
+    counterparty_name: '$38', delivery_payer_source: '$39'
   };
   for (const [col, marker] of Object.entries(updPairs)) {
     // Тело SET-выражения для payment_schedule/parsed_json длиннее 220 символов
@@ -76,6 +79,11 @@ if (updMatch) {
     const re = new RegExp(`${col}\\s*=[\\s\\S]{0,600}?\\${marker}`);
     ok(`UPDATE ${col} ← ${marker}`, re.test(set));
   }
+  // D-580: в UPDATE нет параметров $40..$43 (их нет в массиве из 39 значений).
+  ok('UPDATE не ссылается на $40..$43',
+    !/\$(40|41|42|43)\b/.test(set), 'иначе Postgres упадёт на несуществующем параметре');
+  ok('counterparty_name → $38', /counterparty_name\s*=[\s\S]{0,320}?\$38/.test(set));
+  ok('delivery_payer_source → $39', /delivery_payer_source\s*=[\s\S]{0,240}?\$39/.test(set));
   // Ручная правка не затирается: у новых полей должно быть COALESCE(d.x, $n).
   ok('правило «заполняем только пустое» соблюдено',
     /original_path_url = COALESCE\(NULLIF\(d\.original_path_url,''\), \$35\)/.test(set)

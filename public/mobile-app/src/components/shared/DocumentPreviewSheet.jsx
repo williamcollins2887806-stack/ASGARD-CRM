@@ -6,7 +6,8 @@ import {
   FileText, Download, ExternalLink, ZoomIn, ZoomOut, RotateCw,
   AlertCircle, RefreshCw, Printer,
 } from 'lucide-react';
-import { printFile } from '@/lib/printFile';
+import { printFile, printerTitle } from '@/lib/printFile';
+import { PrintConfirmSheet } from '@/components/shared/PrintConfirmSheet';
 
 /**
  * DocumentPreviewSheet — универсальный просмотрщик документов (PDF и изображения).
@@ -48,6 +49,7 @@ export function DocumentPreviewSheet({
   const [zoom, setZoom] = useState(1);
   const [rotate, setRotate] = useState(0);
   const [printBusy, setPrintBusy] = useState(false);
+  const [printConfirm, setPrintConfirm] = useState(false);
   /** Последний тап для детекта двойного. */
   const lastTap = useRef(0);
   const pinchStart = useRef(null);
@@ -157,13 +159,19 @@ export function DocumentPreviewSheet({
     } catch (e) { setError(e.message || 'Не удалось скачать'); }
   };
 
-  /** Отправить оригинал на офисный принтер (Canon MF750C). */
-  const print = async () => {
+  /** Открыть лист выбора принтера, затем отправить оригинал. */
+  const print = () => {
+    if (!fileUrl || printBusy) return;
+    setPrintConfirm(true);
+  };
+
+  const sendPrint = async (printer, printerInfo) => {
     if (!fileUrl || printBusy) return;
     setPrintBusy(true);
     try {
-      await printFile({ url: fileUrl, fileName, title });
-      toast.success('Отправлено на принтер');
+      await printFile({ url: fileUrl, fileName, title, printer });
+      toast.success(`Отправлено на ${printerTitle(printerInfo) || printer || 'принтер'}`);
+      setPrintConfirm(false);
     } catch (e) {
       toast.error(e?.message || 'Не удалось отправить на печать');
     } finally {
@@ -292,6 +300,13 @@ export function DocumentPreviewSheet({
           )}
         </div>
       </div>
+      <PrintConfirmSheet
+        open={printConfirm}
+        onClose={() => { if (!printBusy) setPrintConfirm(false); }}
+        fileName={fileName || title || 'документ'}
+        busy={printBusy}
+        onConfirm={sendPrint}
+      />
     </BottomSheet>
   );
 }

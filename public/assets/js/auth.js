@@ -118,12 +118,15 @@ window.AsgardAuth = (function(){
     }
 
     // Проверяем статус от сервера
+    const displayName = (window.AsgardPersonName
+      ? AsgardPersonName.namePatronymic(data.user.name, data.user.patronymic)
+      : data.user.name) || data.user.name;
     if(data.status === 'need_setup' || data.user.must_change_password){
-      return { status: 'need_setup', userId: data.user.id, userName: data.user.name };
+      return { status: 'need_setup', userId: data.user.id, userName: displayName };
     }
 
     if(data.status === 'need_pin'){
-      return { status: 'need_pin', userId: data.user.id, userName: data.user.name };
+      return { status: 'need_pin', userId: data.user.id, userName: displayName };
     }
 
     return { status: 'ok', user: data.user, token: data.token };

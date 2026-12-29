@@ -310,6 +310,73 @@ check('сервер: сторож speakingNow не глушит микрофон
   return 'speakingNow снимается через 1.2 с тишины';
 });
 
+// ── 26.12.2026: Олав — дата МСК, нет противоречия 0в, офисный график ─────
+check('Олав: нет правила 0в «источника в CRM нет»', () => {
+  const brain = R('src/services/mimir-brain.js');
+  if (/источника в CRM нет/.test(brain)) throw new Error('правило 0в осталось — противоречит графику офиса');
+  if (!/get_office_schedule/.test(brain)) throw new Error('промпт мозга не ссылается на get_office_schedule');
+  return '0в убрано, ссылка на график есть';
+});
+
+check('Олав: дата МСК в промптах мозга и Live', () => {
+  const brain = require('../src/services/mimir-brain');
+  const live = require('../src/services/mimir-live');
+  const p1 = brain.buildVoiceSystem({ userName: 'Тест', previewMode: true });
+  if (!/Сейчас: \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2} МСК/.test(p1)) throw new Error('нет даты в buildVoiceSystem');
+  const p2 = live.buildInstructions({ user: { id: 1, role: 'ADMIN', name: 'Тест' } });
+  if (!/Сейчас: \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2} МСК/.test(p2)) throw new Error('нет даты в buildInstructions');
+  if (!/вчера — \d{4}-\d{2}-\d{2}/.test(p1)) throw new Error('нет строки «вчера»');
+  return 'brain + live, дата и вчера по МСК';
+});
+
+check('Олав: get_office_schedule в TOOL_NAMES и реестре', () => {
+  const tools = require('../src/services/mimir-agent-tools');
+  if (!tools.TOOL_NAMES.includes('get_office_schedule')) throw new Error('нет в TOOL_NAMES');
+  const reg = R('src/services/mimir-tools-registry.js');
+  if (!/name:\s*'get_office_schedule'/.test(reg)) throw new Error('нет в реестре');
+  const defs = tools.getToolDefinitions().map((d) => d.function.name);
+  if (!defs.includes('get_office_schedule')) throw new Error('нет в DEFS');
+  return 'TOOL_NAMES + DEFS + registry';
+});
+
+check('Олав: голосовой набор не содержит долгих инструментов', () => {
+  const brain = require('../src/services/mimir-brain');
+  for (const n of ['spawn_agent', 'wait_agent', 'start_research']) {
+    if (!brain.VOICE_SKIP_TOOLS.includes(n)) throw new Error('нет в VOICE_SKIP_TOOLS: ' + n);
+  }
+  if (brain.VOICE_SKIP_TOOLS.includes('get_office_schedule')) throw new Error('график офиса ошибочно скрыт голосом');
+  return brain.VOICE_SKIP_TOOLS.length + ' долгих инструментов скрыто, график доступен';
+});
+
+// ── 27.12.2026: xlsx-правка и ФСНБ ───────────────────────────────────────
+check('xlsx: read_file объявляет mode=xlsx, edit_* — cells/range/values', () => {
+  const tools = require('../src/services/mimir-agent-tools');
+  const defs = tools.getToolDefinitions();
+  const rf = defs.find((d) => d.function.name === 'read_file');
+  const mode = rf && rf.function.parameters.properties.mode;
+  if (!mode || !Array.isArray(mode.enum) || !mode.enum.includes('xlsx')) throw new Error('нет mode=xlsx у read_file');
+  for (const n of ['edit_agent_file', 'edit_shared_file']) {
+    const d = defs.find((x) => x.function.name === n);
+    const p = (d && d.function.parameters.properties) || {};
+    if (!p.cells || !p.range || !p.values) throw new Error(n + ': нет cells/range/values');
+  }
+  return 'read_file mode=xlsx + cells/range/values';
+});
+
+check('ФСНБ: fsnb_lookup/fsnb_index_get доступны голосом (не в VOICE_SKIP_TOOLS)', () => {
+  // 27.12.2026
+  const brain = require('../src/services/mimir-brain');
+  const tools = require('../src/services/mimir-agent-tools');
+  for (const n of ['fsnb_lookup', 'fsnb_index_get']) {
+    if (!tools.TOOL_NAMES.includes(n)) throw new Error('нет в TOOL_NAMES: ' + n);
+    if (tools.WRITE_TOOLS.has(n)) throw new Error('ошибочно write: ' + n);
+    if (brain.VOICE_SKIP_TOOLS.includes(n)) throw new Error('скрыт голосом: ' + n);
+  }
+  const reg = R('src/services/mimir-tools-registry.js');
+  if (!/name:\s*'fsnb_lookup'/.test(reg) || !/name:\s*'fsnb_index_get'/.test(reg)) throw new Error('нет в реестре');
+  return 'оба read-only, в голосе и реестре';
+});
+
 // ── Вывод ────────────────────────────────────────────────────────────────
 console.log('');
 for (const r of rows) {

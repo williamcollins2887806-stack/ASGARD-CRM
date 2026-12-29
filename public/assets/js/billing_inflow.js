@@ -65,6 +65,9 @@ window.AsgardBillingInflow = (function () {
   }
 
   function statusLabel(uiStatus, prelim) {
+    // V588: просрочка важнее «предв.» — иначе просроченный плановый этап
+    // подписан «предв.» и директор не видит долг.
+    if (uiStatus === 'overdue') return 'просрочено';
     if (prelim) return 'предв.';
     const map = {
       awaiting_sign: 'ждёт подписи',
@@ -77,8 +80,8 @@ window.AsgardBillingInflow = (function () {
   }
 
   function statusClass(uiStatus, prelim) {
-    if (prelim) return 'is-prelim';
     if (uiStatus === 'overdue') return 'is-overdue';
+    if (prelim) return 'is-prelim';
     if (uiStatus === 'paid') return 'is-paid';
     if (uiStatus === 'partial') return 'is-partial';
     if (uiStatus === 'awaiting_sign') return 'is-sign';
@@ -448,8 +451,11 @@ window.AsgardBillingInflow = (function () {
         <p class="inflow-nodue-hint">Акт ещё не подписан (или аванс без due) и даты оплаты в карточке нет. Это не баг: срок появится после подписания или когда укажете дату вручную / импортом.</p>
         <div class="inflow-day-panel-list">`;
       noDue.forEach((it) => {
+        const rowId = it.kind === 'act' ? it.act_id
+          : (it.kind === 'advance' ? it.invoice_id
+            : (it.plan_id || it.work_id || it.id));
         html += `<button type="button" class="inflow-day-row ${statusClass(it.status_ui, it.due_is_preliminary)}"
-          data-kind="${esc(it.kind)}" data-id="${it.kind === 'act' ? it.act_id : it.invoice_id}">
+          data-kind="${esc(it.kind)}" data-id="${esc(String(rowId))}">
           <span class="who">${esc(it.counterparty || '—')}</span>
           <span class="what">${esc(it.title)}${it.due_estimate ? ' · оценка ' + esc(it.due_estimate) : ''}</span>
           <span class="amt">${esc(money2(it.amount_open))}</span>
@@ -530,6 +536,7 @@ window.AsgardBillingInflow = (function () {
             ${it.status_ui === 'awaiting_sign' && it.kind === 'act' ? '<span class="tag">ждёт подписи</span>' : ''}
             ${it.status_ui === 'awaiting_pay' && it.confidence === 'signed' ? '<span class="tag">ждём оплату</span>' : ''}
             ${it.status_ui === 'partial' ? '<span class="tag">частично</span>' : ''}
+            ${it.kind === 'planned' && it.vat_pct != null && Number(it.vat_pct) > 0 ? '<span class="tag">НДС ' + esc(String(it.vat_pct)) + '%</span>' : (it.kind === 'planned' && it.vat_pct === 0 ? '<span class="tag">без НДС</span>' : '')}
             <span class="dates">${esc(datesHint(it))}</span>
           </span>
         </button>`;
@@ -663,11 +670,11 @@ window.AsgardBillingInflow = (function () {
       } else {
         dated.forEach((it) => {
           const cls = statusClass(it.status_ui, it.due_is_preliminary);
-          body += `<div class="inflow-cal-row ${cls}" style="--inflow-days:${dayCount}" data-kind="${esc(it.kind)}" data-id="${it.kind === 'act' ? it.act_id : it.invoice_id}">
+          body += `<div class="inflow-cal-row ${cls}" style="--inflow-days:${dayCount}" data-kind="${esc(it.kind)}" data-id="${esc(String(it.kind === 'act' ? it.act_id : (it.kind === 'advance' ? it.invoice_id : (it.plan_id || it.work_id || it.id))))}">
             <div class="inflow-cal-label">
               <div class="who">${esc(it.counterparty || '—')}</div>
               <div class="what">
-                <span class="tag">${it.kind === 'advance' ? 'аванс' : 'акт'}</span>
+                <span class="tag">${it.kind === 'advance' ? 'аванс' : (it.kind === 'planned' ? 'план' : 'акт')}</span>
                 ${esc(it.title)}
                 ${it.due_is_preliminary ? '<span class="tag is-prelim">предв.</span>' : ''}
                 ${it.status_ui === 'overdue' ? '<span class="tag is-overdue">просроч.</span>' : ''}
@@ -716,7 +723,7 @@ window.AsgardBillingInflow = (function () {
       </div><div class="inflow-day-panel-list">`;
       items.forEach((it) => {
         html += `<button type="button" class="inflow-day-row ${statusClass(it.status_ui, it.due_is_preliminary)}"
-          data-kind="${esc(it.kind)}" data-id="${it.kind === 'act' ? it.act_id : it.invoice_id}">
+          data-kind="${esc(it.kind)}" data-id="${esc(String(it.kind === 'act' ? it.act_id : (it.kind === 'advance' ? it.invoice_id : (it.plan_id || it.work_id || it.id))))}">
           <span class="who">${esc(it.counterparty || '—')}</span>
           <span class="what">${esc(it.title)} ${it.due_is_preliminary ? '· предв.' : ''} ${it.status_ui === 'overdue' ? '· просроч.' : ''}</span>
           <span class="amt">${esc(money2(it.amount_open))}</span>
@@ -823,6 +830,9 @@ window.AsgardBillingInflow = (function () {
     }) || null;
   }
 
+  // V588: запись оплаты по этапу плана (kind='planned') — добавляем сумму в план,
+  // привязать оплату к плану из графика нельзя (только карточка работы), поэтому
+  // в карточке действия «Деньги пришли» показываем подсказку.
   function openRowActions(kind, id, it) {
     const write = ['ADMIN', 'DIRECTOR_GEN', 'DIRECTOR_COMM', 'DIRECTOR_DEV', 'HEAD_PM', 'PM', 'BUH', 'TO', 'HEAD_TO']
       .includes((AsgardAuth.getAuth()?.user?.role) || '');
@@ -834,6 +844,9 @@ window.AsgardBillingInflow = (function () {
     const confTxt = conf === 'planned' ? 'плановая'
       : (conf === 'delivered' ? 'работы сданы'
         : (conf === 'signed' ? 'акт подписан' : ''));
+    const vatTxt = it && it.vat_pct != null && Number(it.vat_pct) > 0
+      ? ` · НДС ${Number(it.vat_pct)}%: ${esc(money2(it.vat_amount))} (без НДС: ${esc(money2(it.amount_net))})`
+      : (it && it.vat_pct === 0 ? ' · без НДС' : '');
     ui().showModal && ui().showModal(title, `
       <div class="inflow-row-act" id="inflowRowAct">
         <p><b>${esc(it?.counterparty || '')}</b></p>
@@ -841,8 +854,8 @@ window.AsgardBillingInflow = (function () {
           ${confTxt ? 'Точность: <b>' + esc(confTxt) + '</b> · ' : ''}
           Срок: ${esc(it?.due_date_effective || '—')}
           ${it?.due_is_preliminary ? ' (оценка)' : ''}
-          · ${esc(statusLabel(it?.status_ui, it?.due_is_preliminary))}
-          · ${esc(money2(it?.amount_open))}
+          · ${esc(statusLabel(it?.status_ui, false))}
+          · ${esc(money2(it?.amount_open))} (с НДС)${vatTxt}
           ${it?.work_number ? ' · работа ' + esc(it.work_number) : ''}
         </p>
         <div class="bill-ctor-foot">
@@ -854,6 +867,8 @@ window.AsgardBillingInflow = (function () {
               ? '<button type="button" class="btn ghost" data-ira="sign">Подписать</button>' : ''}
             ${write && !isPlanLike && it?.status_ui !== 'paid'
               ? '<button type="button" class="btn primary" data-ira="pay">Деньги пришли</button>' : ''}
+            ${write && kind === 'planned' && it?.work_id
+              ? '<button type="button" class="btn primary" data-ira="work">Оплата этапа — в карточке</button>' : ''}
           </div>
         </div>
       </div>`);

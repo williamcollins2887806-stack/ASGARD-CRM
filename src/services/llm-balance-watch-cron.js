@@ -68,7 +68,7 @@ async function _loadAiConfig(db) {
     const chatUrl = cfg.openai_url
       || process.env.OPENAI_URL
       || 'https://routerai.ru/api/v1/chat/completions';
-    const model = cfg.openai_model || 'deepseek/deepseek-v4.1-flash-1017';
+    const model = cfg.openai_model || 'deepseek/deepseek-v4.1-flash-1214';
     const backupUrl = cfg.backup_openai_url
       || process.env.AI_BACKUP_URL
       || PLUSVIBE_CHAT_URL;
@@ -136,9 +136,16 @@ async function probeChat(cfg, fetchImpl) {
   }
 }
 
+/**
+ * Получатели писем о казне — роли, которые могут пополнить счёт.
+ * D-588: до 25.12 запрос был `COALESCE(full_name, fio, name, login)` — колонки
+ * `full_name`/`fio` в таблице users НЕ существуют, запрос молча падал (`.catch`),
+ * и уведомления «Казна пуста» уходили в пустоту (notified_users=0). Теперь
+ * запрашиваем только реально существующие колонки (`name`, `login`).
+ */
 async function _recipients(db) {
   const r = await db.query(
-    `SELECT id, COALESCE(full_name, fio, name, login, 'ID ' || id) AS name
+    `SELECT id, COALESCE(name, login, 'ID ' || id) AS name
        FROM users
       WHERE is_active = true AND role = ANY($1::text[])`,
     [RECIPIENT_ROLES]

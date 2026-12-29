@@ -1,8 +1,8 @@
 export const ROLE_PERMISSIONS = {
   ADMIN:          ['*'],
   DIRECTOR_GEN:   ['*'],
-  HEAD_PM:        ['dashboard', 'tasks', 'chat', 'tenders', 'approvals', 'finances', 'works', 'personnel', 'profile', 'settings', 'inbox', 'personal_kanban', 'marketplace'],
-  PM:             ['dashboard', 'tasks', 'chat', 'tenders', 'works', 'finances', 'profile', 'settings', 'personal_kanban', 'marketplace'],
+  HEAD_PM:        ['dashboard', 'tasks', 'chat', 'tenders', 'approvals', 'finances', 'works', 'personnel', 'profile', 'settings', 'inbox', 'personal_kanban', 'marketplace', 'feed'],
+  PM:             ['dashboard', 'tasks', 'chat', 'tenders', 'works', 'finances', 'profile', 'settings', 'personal_kanban', 'marketplace', 'feed'],
   // D-369 (23.10.2026): TO и WAREHOUSE раньше не имели `finances`.
   // ПЕРВАЯ попытка добавить им `finances` дала ЭСКАЛАЦИЮ ПРАВ (нашёл
   // верификатор): под этой секцией 11 пунктов, включая /invoices и /acts —
@@ -12,17 +12,17 @@ export const ROLE_PERMISSIONS = {
   // Поэтому `finances` НЕ добавляем. Страница «Мои заявки» живёт в секции
   // `works`, которая у них уже есть, а доступ к ней дополнительно ограничен
   // списком ролей в пункте меню и в ROUTE_SECTIONS.
-  TO:             ['dashboard', 'tasks', 'chat', 'tenders', 'works', 'personnel', 'profile', 'settings', 'personal_kanban'],
-  BUH:            ['dashboard', 'tasks', 'chat', 'tenders', 'approvals', 'finances', 'works', 'personnel', 'profile', 'settings'],
-  DIRECTOR_DEV:   ['dashboard', 'tasks', 'chat', 'tenders', 'approvals', 'finances', 'works', 'personnel', 'profile', 'settings', 'inbox', 'personal_kanban'],
-  DIRECTOR_COMM:  ['dashboard', 'tasks', 'chat', 'tenders', 'approvals', 'finances', 'works', 'personnel', 'profile', 'settings', 'inbox', 'personal_kanban'],
-  OFFICE_MANAGER: ['dashboard', 'tasks', 'chat', 'tenders', 'finances', 'works', 'personnel', 'profile', 'settings'],
-  CHIEF_ENGINEER: ['dashboard', 'tasks', 'chat', 'tenders', 'finances', 'works', 'personnel', 'profile', 'settings'],
-  PROC:           ['dashboard', 'tasks', 'chat', 'finances', 'works', 'profile', 'settings'],
-  WAREHOUSE:      ['dashboard', 'tasks', 'chat', 'works', 'personnel', 'profile', 'settings'],
-  HEAD_TO:        ['dashboard', 'tasks', 'chat', 'tenders', 'works', 'personnel', 'finances', 'profile', 'settings', 'personal_kanban'],
-  HR:             ['dashboard', 'tasks', 'chat', 'personnel', 'finances', 'profile', 'settings'],
-  HR_MANAGER:     ['dashboard', 'tasks', 'chat', 'personnel', 'finances', 'profile', 'settings'],
+  TO:             ['dashboard', 'tasks', 'chat', 'tenders', 'works', 'personnel', 'profile', 'settings', 'personal_kanban', 'feed'],
+  BUH:            ['dashboard', 'tasks', 'chat', 'tenders', 'approvals', 'finances', 'works', 'personnel', 'profile', 'settings', 'feed'],
+  DIRECTOR_DEV:   ['dashboard', 'tasks', 'chat', 'tenders', 'approvals', 'finances', 'works', 'personnel', 'profile', 'settings', 'inbox', 'personal_kanban', 'feed'],
+  DIRECTOR_COMM:  ['dashboard', 'tasks', 'chat', 'tenders', 'approvals', 'finances', 'works', 'personnel', 'profile', 'settings', 'inbox', 'personal_kanban', 'feed'],
+  OFFICE_MANAGER: ['dashboard', 'tasks', 'chat', 'tenders', 'finances', 'works', 'personnel', 'profile', 'settings', 'feed'],
+  CHIEF_ENGINEER: ['dashboard', 'tasks', 'chat', 'tenders', 'finances', 'works', 'personnel', 'profile', 'settings', 'feed'],
+  PROC:           ['dashboard', 'tasks', 'chat', 'finances', 'works', 'profile', 'settings', 'feed'],
+  WAREHOUSE:      ['dashboard', 'tasks', 'chat', 'works', 'personnel', 'profile', 'settings', 'feed'],
+  HEAD_TO:        ['dashboard', 'tasks', 'chat', 'tenders', 'works', 'personnel', 'finances', 'profile', 'settings', 'personal_kanban', 'feed'],
+  HR:             ['dashboard', 'tasks', 'chat', 'personnel', 'finances', 'profile', 'settings', 'feed'],
+  HR_MANAGER:     ['dashboard', 'tasks', 'chat', 'personnel', 'finances', 'profile', 'settings', 'feed'],
 };
 
 export function hasPermission(userRole, section) {
@@ -33,6 +33,7 @@ export function hasPermission(userRole, section) {
 
 export const ROUTE_SECTIONS = {
   '/':          'dashboard',
+  '/feed':      'feed',
   '/tasks':     'tasks',
   '/chat':      'chat',
   '/chat/:id':  'chat',

@@ -391,7 +391,8 @@ async function register(fastify) {
     {
       const r = await db.query(
         `SELECT id, work_number, work_title, object_name, work_status,
-                contract_value AS amount, customer_inn, contract_id
+                contract_value AS amount, customer_inn, contract_id,
+                vat_pct, work_kind, parent_work_id, addendum_number, addendum_signed_date
            FROM works
           WHERE deleted_at IS NULL
             AND (
@@ -408,7 +409,8 @@ async function register(fastify) {
     if (cpInn) {
       const r = await db.query(
         `SELECT id, work_number, work_title, object_name, work_status,
-                contract_value AS amount, customer_inn
+                contract_value AS amount, customer_inn,
+                vat_pct, work_kind, parent_work_id, addendum_number, addendum_signed_date
            FROM works
           WHERE deleted_at IS NULL
             AND regexp_replace(COALESCE(customer_inn,''), '\\D', '', 'g') = $1
@@ -530,6 +532,11 @@ async function register(fastify) {
         status: r.work_status,
         amount: r.amount != null ? num(r.amount) : null,
         link: r.link,
+        vat_pct: r.vat_pct != null ? Number(r.vat_pct) : null,
+        work_kind: r.work_kind || null,
+        parent_work_id: r.parent_work_id || null,
+        addendum_number: r.addendum_number || null,
+        addendum_signed_date: d(r.addendum_signed_date),
       })),
       expenses: (expenses.rows || []).map((r) => ({
         id: r.id,
@@ -601,7 +608,7 @@ async function register(fastify) {
 
       const consRes = await db.query(
         `SELECT ct.id, ct.number, ct.type, ct.status, ct.subject, ct.amount,
-                ct.start_date, ct.end_date, ct.is_perpetual,
+                ct.vat_pct, ct.start_date, ct.end_date, ct.is_perpetual,
                 ct.counterparty_id, ct.counterparty_name, ct.customer_inn,
                 ct.customer_name, ct.work_id, ct.tender_id,
                 ct.service, ct.service_custom,
@@ -677,6 +684,7 @@ async function register(fastify) {
           status: r.status,
           subject: r.subject,
           amount: r.amount != null ? num(r.amount) : null,
+          vat_pct: r.vat_pct != null ? Number(r.vat_pct) : null,
           start_date: d(r.start_date),
           end_date: d(r.end_date),
           is_perpetual: !!r.is_perpetual,
@@ -1079,6 +1087,111 @@ async function register(fastify) {
       return reply.code(500).send({ error: 'Не удалось открыть файл договора' });
     }
   });
+
+  // ───────────────────────────────────────────────────────────────────────
+  // POST /:id/attachments — прикрепить скан / допсоглашение / спецификацию.
+  //
+  // Допник живёт в attachments карточки родителя (V518), отдельной строкой
+  // реестра его не заводим. Раньше файл попадал туда только из почты;
+  // с рабочего стола человек мог указать лишь ссылку на сам договор.
+  // kind: scan | addendum | spec | other.
+  // ───────────────────────────────────────────────────────────────────────
+  fastify.post('/:id/attachments', { preHandler: [fastify.requireRoles(CONTRACT_WRITE_ROLES)] },
+    async (req, reply) => {
+      const id = parseInt(req.params.id, 10);
+      if (!id || isNaN(id)) return reply.code(400).send({ error: 'Неверный id' });
+
+      const cur = await db.query(
+        `SELECT id, number, attachments, file_path, file_url FROM contracts WHERE id = $1`,
+        [id]
+      );
+      if (!cur.rows[0]) return reply.code(404).send({ error: 'Договор не найден' });
+
+      let data;
+      try {
+        data = await req.file();
+      } catch (e) {
+        return reply.code(400).send({ error: 'Нужен файл' });
+      }
+      if (!data) return reply.code(400).send({ error: 'Нужен файл' });
+
+      const { safeStoredExt } = require('../lib/upload-ext');
+      const ext = safeStoredExt(data.mimetype, data.filename, { allow: 'doc' });
+      if (!ext) return reply.code(415).send({ error: 'Недопустимый тип файла' });
+
+      const kindRaw = String(
+        (data.fields && data.fields.kind && data.fields.kind.value)
+        || req.query.kind
+        || 'addendum'
+      ).toLowerCase();
+      const kind = ['scan', 'addendum', 'spec', 'other'].includes(kindRaw) ? kindRaw : 'addendum';
+      const note = String(
+        (data.fields && data.fields.note && data.fields.note.value) || ''
+      ).trim().slice(0, 400) || null;
+
+      const path = require('path');
+      const fs = require('fs');
+      const crypto = require('crypto');
+      const uploadRoot = path.join(__dirname, '..', '..', 'uploads', 'contracts', String(id));
+      await fs.promises.mkdir(uploadRoot, { recursive: true });
+
+      const stem = String(data.filename || 'document')
+        .replace(/[^\w.\-а-яА-ЯёЁ]+/gi, '_')
+        .replace(/\.[^.]*$/, '')
+        .slice(0, 110) || 'document';
+      const fname = `${Date.now()}_${stem}${ext}`;
+      const abs = path.join(uploadRoot, fname);
+      const buf = await data.toBuffer();
+      if (!buf || !buf.length) return reply.code(400).send({ error: 'Пустой файл' });
+      await fs.promises.writeFile(abs, buf);
+
+      const rel = `uploads/contracts/${id}/${fname}`;
+      const sha = crypto.createHash('sha256').update(buf).digest('hex');
+      const origName = String(data.filename || fname).slice(0, 240);
+
+      try {
+        const { attachFileToContract } = require('../services/contract-from-document');
+        const attached = await attachFileToContract(db, {
+          contract: cur.rows[0],
+          filePath: rel,
+          fileName: origName,
+          kind,
+          note: note || (kind === 'addendum' ? 'допсоглашение, прикреплено вручную' : null),
+          log: fastify.log,
+        });
+        // attachFileToContract кладёт sha только если файл уже лежит в uploads
+        // и читается с диска — после записи выше это так. Если хеш не попал
+        // (гонка/ошибка чтения), допишем его точечно, чтобы повторная загрузка
+        // того же файла не плодила копии.
+        if (attached.action === 'attached') {
+          await db.query(
+            `UPDATE contracts
+                SET attachments = (
+                      SELECT COALESCE(jsonb_agg(
+                        CASE WHEN a->>'path' = $2 AND COALESCE(a->>'sha256','') = ''
+                             THEN a || jsonb_build_object('sha256', $3::text, 'size', $4::int)
+                             ELSE a END
+                      ), '[]'::jsonb)
+                        FROM jsonb_array_elements(attachments) a
+                    ),
+                    updated_at = NOW()
+              WHERE id = $1`,
+            [id, rel, sha, buf.length]
+          );
+        }
+        const fresh = (await db.query(`SELECT * FROM contracts WHERE id = $1`, [id])).rows[0];
+        return {
+          ok: true,
+          action: attached.action,
+          reason: attached.reason,
+          kind,
+          item: fresh,
+        };
+      } catch (err) {
+        logError(fastify, '[contracts] POST /:id/attachments', err, req);
+        return reply.code(500).send({ error: 'Не удалось прикрепить файл к договору' });
+      }
+    });
 
   // ───────────────────────────────────────────────────────────────────────
   // GET /:id/full — то же, id в пути

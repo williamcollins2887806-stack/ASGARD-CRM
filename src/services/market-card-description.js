@@ -7,8 +7,9 @@ const photo = require('./market-card-photo');
 const aiProvider = require('./ai-provider');
 
 const MAX_CHARS = 1000;
-// routerai: google/gemini-2.5-flash снят; lite отвечает 200 (10.12.2026)
-const MODEL = 'google/gemini-2.5-flash-lite';
+// routerai: google/gemini-2.5-flash-lite снят провайдером (29.12.2026 — 404 No endpoints found);
+// рабочая — google/gemini-3.1-flash-lite (проверено пробой на проде).
+const MODEL = 'google/gemini-3.1-flash-lite';
 
 const SYSTEM = `Ты редактор B2B-каталога промышленного снабжения (СИЗ, инструмент, насосы, сварка, расходники).
 Напиши описание на русском для карточки маркетплейса.

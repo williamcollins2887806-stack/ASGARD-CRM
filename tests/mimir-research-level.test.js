@@ -30,8 +30,14 @@ const CASES = [
   { text: 'сравни наши цены с рынком за год', expect: 'L3' },
   { text: 'стоит ли участвовать в этом тендере', expect: 'L3' },
   { text: 'изучи объект и разбери условия', expect: 'L3' },
-  { text: 'короткий факт', opts: { deepAnalysis: true }, expect: 'L3' },
-  { text: 'кто РП', opts: { verbose: true }, expect: 'L2' },
+  { text: 'сделай анализ роботов пылесосов', expect: 'L3' },
+  { text: 'подбери насос для объекта', expect: 'L3' },
+  { text: 'оцени предложение поставщика', expect: 'L3' },
+  { text: 'что лучше для промывки', expect: 'L3' },
+  { text: 'выбери оптимальный вариант', expect: 'L3' },
+  { text: 'оценка рисков', expect: 'L1' },
+  { text: 'короткий факт', expect: 'L1' },
+  { text: 'проанализируй кратко: что такое тендерный разбор', expect: 'L1' },
 ];
 
 for (const c of CASES) {

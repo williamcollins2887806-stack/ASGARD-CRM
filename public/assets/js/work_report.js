@@ -871,6 +871,27 @@ window.AsgardWorkReport = (function () {
       `<div class="wr-empty" style="padding:10px 0">По этой работе платежей ещё не зарегистрировано \u2014
         все ${m(d.contract_value)} \u20BD числятся в дебиторке.</div>`;
 
+    const statusLabel = p.status === 'paid'
+      ? '✅ Оплачен'
+      : p.status === 'partial'
+        ? '◐ Частично'
+        : p.status === 'overdue'
+          ? '⚠ Просрочен'
+          : '⏳ Ждём';
+    // V588: полная сумма к получению = договор + ДС; суммы этапов — С НДС.
+    const rs = d.receipt_summary || {};
+    const totalContract = rs.total_contract != null ? Number(rs.total_contract) : Number(d.contract_value || 0);
+    const addendaValue = Number(rs.addenda_value || 0);
+    const plansLeft = rs.plans_left != null ? Number(rs.plans_left) : 0;
+    const plansLeftVat = Number(rs.plans_left_vat || 0);
+    const plansOverdue = Number(rs.plans_overdue || 0);
+    const plansOverdueCount = Number(rs.plans_overdue_count || 0);
+    const unplannedLeft = Number(rs.unplanned_left || 0);
+    const workVatPct = d.vat_pct != null ? Number(d.vat_pct) : null;
+    const totalContractText = addendaValue > 0
+      ? `${m(totalContract)} \u20BD <span style="font-size:11px;color:var(--t2)">(договор ${m(d.contract_value)} + ДС ${m(addendaValue)})</span>`
+      : `${m(totalContract)} \u20BD`;
+
     return `<div class="wr-card wr-pay-section">
       <div class="wr-card-title">Оплата заказчиком</div>
       <div class="wr-pay-progress">
@@ -881,7 +902,7 @@ window.AsgardWorkReport = (function () {
         <div class="wr-pay-bar-bg"><div class="wr-pay-bar" style="width:${pctFilled}%;background:${barColor}"></div></div>
         <div class="wr-pay-progress-foot">
           <span>${m(p.confirmed)} \u20BD</span>
-          <span>из ${m(d.contract_value)} \u20BD</span>
+          <span>из ${totalContractText}</span>
         </div>
       </div>
 
@@ -896,6 +917,36 @@ window.AsgardWorkReport = (function () {
         <div class="wr-pay-stat"><div class="wr-pay-stat-label">Ожидается</div><div class="wr-pay-stat-val" style="color:#d4a843">${m(p.pending)} \u20BD</div></div>
         <div class="wr-pay-stat"><div class="wr-pay-stat-label">Дебиторка</div><div class="wr-pay-stat-val" style="color:${receivablesColor}">${m(p.receivables)} \u20BD</div></div>
       </div>
+
+      ${(d.receipt_plans && d.receipt_plans.length) ? `
+      <div style="margin-top:16px">
+        <div class="wr-card-title" style="margin-bottom:8px">План поступлений <span style="font-size:11px;font-weight:400;color:var(--t2)">— суммы С НДС${workVatPct != null ? ', ставка работы ' + workVatPct + '%' : ''}</span></div>
+        <table class="wr-pay-table">
+          <thead><tr><th>№</th><th>Этап</th><th class="wr-r">Сумма (с НДС)</th><th class="wr-r">В т.ч. НДС</th><th>Срок оплаты</th><th class="wr-r">Получено</th><th class="wr-r">Остаток</th><th>Статус</th></tr></thead>
+          <tbody>${d.receipt_plans.map((pl) => {
+            const vp = pl.vat_effective_pct != null ? pl.vat_effective_pct : workVatPct;
+            const vatTxt = vp != null && Number(vp) > 0 && Number(pl.vat_amount) > 0
+              ? `${m(pl.vat_amount)} \u20BD <span style="font-size:10px;color:var(--t2)">(${esc(String(vp))}%)</span>`
+              : '—';
+            const left = pl.left_amount != null ? Number(pl.left_amount) : Math.max(0, Number(pl.amount) - Number(pl.paid_amount || 0));
+            return `<tr>
+              <td>${esc(String(pl.seq || ''))}</td>
+              <td>${esc(pl.title || '')}</td>
+              <td class="wr-r">${m(pl.amount)} \u20BD</td>
+              <td class="wr-r">${vatTxt}</td>
+              <td>${pl.due_date ? fmtDate(pl.due_date) : '\u2014'}</td>
+              <td class="wr-r">${pl.paid_amount > 0 ? m(pl.paid_amount) + ' \u20BD' : '\u2014'}</td>
+              <td class="wr-r">${left > 0.009 ? m(left) + ' \u20BD' : '\u2014'}</td>
+              <td>${pl.status === 'paid' ? '<span class="wr-pay-ok">\u2705 Оплачен</span>' : (pl.status === 'overdue' ? '<span class="wr-pay-overdue">\u26A0 Просрочен</span>' : (pl.status === 'partial' ? '<span class="wr-pay-wait">\u25D0 Частично</span>' : '<span class="wr-pay-wait">\u23F3 Ждём</span>'))}</td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table>
+        <div class="wr-row-desc" style="display:flex;gap:14px;flex-wrap:wrap">
+          <span>Остаток по плану: <b>${m(plansLeft)} \u20BD</b>${plansLeftVat > 0 ? ' (в т.ч. НДС ' + m(plansLeftVat) + ' \u20BD)' : ''}</span>
+          ${plansOverdue > 0.009 ? `<span style="color:var(--err)">Просрочено этапов: ${plansOverdueCount} на ${m(plansOverdue)} \u20BD</span>` : ''}
+          ${unplannedLeft > 0.009 ? `<span style="color:var(--gold)">Не разложено по этапам: ${m(unplannedLeft)} \u20BD</span>` : ''}
+        </div>
+      </div>` : ''}
 
       ${p.overdue > 0 ? '<div class="wr-pay-alert">\u26A0 Просроченных платежей: ' + p.overdue + '</div>' : ''}
     </div>`;
@@ -1138,10 +1189,10 @@ window.AsgardWorkReport = (function () {
     const s8 = [
       ['Оплата заказчиком'],
       [''],
-      ['Тип', 'Описание', 'Сумма', 'Дата', 'Статус'],
+      ['Тип', 'Описание', 'Сумма (с НДС)', 'Дата', 'Статус'],
     ];
+    const typeLabels = { advance: 'Аванс', postpay: 'Постоплата', intermediate: 'Промежуточный', other: 'Прочее' };
     for (const inc of (d.payments.items || [])) {
-      const typeLabels = { advance: 'Аванс', postpay: 'Постоплата', intermediate: 'Промежуточный', other: 'Прочее' };
       s8.push([
         typeLabels[inc.type] || inc.type || '',
         inc.comment || '',
@@ -1154,8 +1205,41 @@ window.AsgardWorkReport = (function () {
     s8.push(['Всего получено', '', d.payments.confirmed]);
     s8.push(['Ожидается', '', d.payments.pending]);
     s8.push(['Дебиторка', '', d.payments.receivables]);
+    if (d.payments.advance_received != null) s8.push(['Аванс получено', '', d.payments.advance_received]);
+    if (d.payments.balance_received != null) s8.push(['Получено по этапам', '', d.payments.balance_received]);
+    if (d.receipt_summary) {
+      const rs = d.receipt_summary;
+      s8.push(['']);
+      s8.push(['Договор (с НДС)', '', rs.contract_value || 0]);
+      if (Number(rs.addenda_value) > 0) s8.push(['Доп. соглашения (с НДС)', '', rs.addenda_value]);
+      s8.push(['Итого к получению (с НДС)', '', rs.total_contract || 0]);
+      s8.push(['Осталось получить', '', rs.contract_left || 0]);
+      s8.push(['В т.ч. по плану этапов (с НДС)', '', rs.plans_left || 0]);
+      s8.push(['В т.ч. НДС в остатке этапов', '', rs.plans_left_vat || 0]);
+      if (Number(rs.plans_overdue) > 0) s8.push(['Просрочено этапов', '', rs.plans_overdue]);
+      if (Number(rs.unplanned_left) > 0.009) s8.push(['Не разложено по этапам', '', rs.unplanned_left]);
+    }
+    if (d.receipt_plans && d.receipt_plans.length) {
+      s8.push(['']);
+      s8.push(['План поступлений (суммы С НДС)']);
+      s8.push(['№', 'Этап', 'Сумма с НДС', 'НДС, %', 'В т.ч. НДС', 'Срок оплаты', 'Получено', 'Остаток', 'Статус']);
+      for (const pl of d.receipt_plans) {
+        const left = pl.left_amount != null ? pl.left_amount : Math.max(0, Number(pl.amount || 0) - Number(pl.paid_amount || 0));
+        s8.push([
+          pl.seq || '',
+          pl.title || '',
+          pl.amount || 0,
+          pl.vat_effective_pct != null ? pl.vat_effective_pct : '',
+          pl.vat_amount || 0,
+          pl.due_date ? fmtDate(pl.due_date) : '',
+          pl.paid_amount || 0,
+          left,
+          pl.status === 'paid' ? 'Оплачен' : (pl.status === 'overdue' ? 'Просрочен' : (pl.status === 'partial' ? 'Частично' : 'Ждём'))
+        ]);
+      }
+    }
     const ws8 = XLSX.utils.aoa_to_sheet(s8);
-    ws8['!cols'] = [{ wch: 16 }, { wch: 24 }, { wch: 14 }, { wch: 14 }, { wch: 12 }];
+    ws8['!cols'] = [{ wch: 26 }, { wch: 24 }, { wch: 14 }, { wch: 8 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 12 }];
     XLSX.utils.book_append_sheet(wb, ws8, 'Оплата');
 
     // 9. Crew

@@ -543,6 +543,25 @@ export default function Tasks() {
     setParams(next, { replace: true });
   }, [params, setParams]);
 
+  // D-586: deep-link из общей ленты «Все заявки» — #/tasks?id=ID.
+  // Задача может быть в любом статусе/вкладке: тянем её точечно с сервера.
+  const openTaskId = params.get('id');
+  useEffect(() => {
+    const id = parseInt(openTaskId, 10);
+    if (!id) return;
+    const fromList = tasks.find((t) => Number(t.id) === id);
+    if (fromList) { setDetail(fromList); return; }
+    let cancelled = false;
+    api.get(`/tasks/${id}`)
+      .then((res) => {
+        if (cancelled) return;
+        const t = res?.task || res?.item || res;
+        if (t && t.id) setDetail(t);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [openTaskId, tasks]);
+
   const filtered = useMemo(() => {
     if (filter === 'active')  return tasks.filter((t) => ['new','accepted','in_progress'].includes(t.status));
     if (filter === 'overdue') return tasks.filter((t) => isOverdue(t));

@@ -133,9 +133,13 @@ const NOISE_BASE_PATTERNS = [
   // D-442: пустой хвост `[FolderSorter] Error:` (ImapFlow без message) —
   // fingerprint LogMonitor 22.11. AI classification error НЕ глушим.
   '\\[FolderSorter\\]\\s*Error:\\s*(?:"|$)',
-  // D-578: shared-drive — права кэша и краткий обрыв SMB-моста не будят админа.
+  // D-578/D-588: shared-drive — права кэша и краткий обрыв SMB-моста не будят админа.
   '\\[shared-drive/render\\][^\\n]*(?:EACCES|нет прав на кэш|CACHE_EACCES)',
   '\\[shared-drive/list\\] SMB-мост не ответил',
+  // D-588 (25.12.2026): краткие сетевые отказы Яндекса — клиент сам
+  // переподключается (синк идёт через минуту, last_sync_error пуст), в
+  // medium-пуш это не должно попадать.
+  '\\[IMAP\\] Connection failed for account',
   // systemd-предупреждение при остановке (control group) — не ошибка приложения.
   'Failed to kill control group',
   // IMAP Already logged out уже глушим выше; дубль без JSON-обёртки:
@@ -205,7 +209,7 @@ const BACKGROUND_RE = new RegExp([
  */
 const MEDIUM_RE = new RegExp([
   '\\[shared-drive/render\\]',
-  '\\[IMAP\\][^\\n]*(?:Authentication failed|auth failed|credentials|Sync error|Connection failed)',
+  '\\[IMAP\\][^\\n]*(?:Authentication failed|auth failed|credentials|Sync error)',
   '\\[FolderSorter\\][^\\n]*(?:error|failed|Error:)',
   // MimirLive: в medium только реальные сбои чата; операционные warn
   // («сеанс открыт», «мозг ответил», «barge-in», «старт») — normal (в сводке).

@@ -136,15 +136,26 @@ function categoryOf(spendKind) {
       const ins = await db.query(`
         INSERT INTO work_expenses
           (work_id, category, subcategory, amount, date, description, document_number,
-           counterparty, supplier, status, source_table, source_key, source_id, created_by, payment_method)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'approved','doc_registry',$10,$11,$12,'bank')
+           counterparty, supplier, status, source_table, source_key, source_id, created_by, payment_method,
+           vat_rate, vat_amount, amount_ex_vat, vat_basis)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'approved','doc_registry',$10,$11,$12,'bank',$13,$14,$15,$16)
         ON CONFLICT (source_table, source_key) WHERE source_table IS NOT NULL AND source_key IS NOT NULL
         DO NOTHING
         RETURNING id`,
         [d.work_id, cat, subcat, Number(d.amount_gross), dt,
           `Восстановлено из реестра #${d.id}: ${d.counterparty_name || ''}`.trim(),
           d.invoice_number || null, d.counterparty_name || null, d.counterparty_name || null,
-          `doc_registry:${d.id}`, d.id, d.doc_owner_id || d.created_by || null]
+          `doc_registry:${d.id}`, d.id, d.doc_owner_id || d.created_by || null,
+          // D-597 (28.12.2026): не терять НДС при восстановлении — раньше вставляли
+          // только amount, и у 54 восстановленных строк НДС (4,7 млн ₽) пропал из вычета.
+          d.has_vat && Number(d.vat_amount) > 0
+            ? (Number(d.vat_rate) > 1 ? Number(d.vat_rate) : Number(d.vat_rate) * 100)
+            : null,
+          d.has_vat && Number(d.vat_amount) > 0 ? Number(d.vat_amount) : null,
+          d.has_vat && Number(d.vat_amount) > 0
+            ? Math.round((Number(d.amount_gross) - Number(d.vat_amount)) * 100) / 100
+            : null,
+          d.has_vat && Number(d.vat_amount) > 0 ? 'gross' : null]
       ).catch((e) => { console.log(`  ОШИБКА #${d.id}: ${e.message}`); return { rows: [] }; });
       if (ins.rows[0]) {
         await db.query('UPDATE doc_registry SET work_expense_id=$2, updated_at=NOW() WHERE id=$1',

@@ -93,27 +93,9 @@ async function routes(fastify, options) {
       if (!onSiteByEmp[a.employee_id]) onSiteByEmp[a.employee_id] = a;
     }
 
-    // «На объекте» — только тот, кто отметился на открытой смене и ещё не закрыл её.
-    // Назначение в бригаду само по себе — «В бригаде».
-    const presentByEmp = {};
-    if (Object.keys(onSiteByEmp).length) {
-      const { rows: present } = await db.query(`
-        SELECT DISTINCT m.employee_id
-          FROM attendance_marks m
-          JOIN attendance_shifts s ON s.id = m.shift_id AND s.closed_at IS NULL
-         WHERE m.employee_id = ANY($1::int[])
-           AND m.kind = 'checkin'
-           AND m.status = 'accepted'
-           AND NOT EXISTS (
-             SELECT 1 FROM attendance_marks r
-              WHERE r.employee_id = m.employee_id
-                AND r.shift_id = m.shift_id
-                AND r.kind = 'recheck'
-                AND r.status = 'accepted'
-           )
-      `, [empIds]);
-      for (const row of present) presentByEmp[row.employee_id] = true;
-    }
+    // «На объекте» — активное назначение на работу.
+    // Отметка смены сюда не входит: планшет пока проверяют только на объекте «Тест»,
+    // остальные работы с ним не связаны.
 
     // «Начало работ» для тех, кто на объекте — дата ПЕРВОЙ смены на этом объекте
     // (первый чек-ин в field_checkins по паре employee+work, кроме отменённых).
@@ -300,7 +282,7 @@ async function routes(fastify, options) {
       let approved_info = null;
 
       if (onSiteByEmp[e.id]) {
-        effective_status = presentByEmp[e.id] ? 'on_site' : 'in_brigade';
+        effective_status = 'on_site';
         const _work_id = onSiteByEmp[e.id].work_id;
         on_site_info = {
           work_id:    _work_id,
@@ -316,6 +298,9 @@ async function routes(fastify, options) {
           work_title: approvedByEmp[e.id].work_title,
           pm_name:    approvedByEmp[e.id].pm_name,
         };
+      } else if (e.readiness_status === 'on_site' || e.readiness_status === 'in_brigade') {
+        // Назначение уже закрыто, а в карточке остался старый статус объекта.
+        effective_status = 'not_ready';
       } else if (e.readiness_status === 'ready') {
         // ВСЕГДА 'ready' — и текущие готовы, и будущие (с readiness_date > today).
         // Раньше для будущих ставили 'ready_future', чего нет в группах фронта

@@ -1,6 +1,7 @@
 'use strict';
 
 const { VOICE_OPERATOR_SYSTEM, VOICE_OPERATOR_USER } = require('../prompts/voice-secretary-prompt');
+const { namePatronymic } = require('../lib/person-name');
 
 /**
  * ASGARD CRM — AI Voice Operator
@@ -75,9 +76,10 @@ class VoiceAgent {
     // Приветствие
     if (context.clientName && context.responsibleManager && context.isFullWorkHours) {
       // Известный клиент с менеджером в рабочее время
-      this._emit('greeting', { text: `Здравствуйте, ${context.clientName}! Соединяю с менеджером.`, client: context.clientName, company: context.clientCompany });
+      const clientGreeting = namePatronymic(context.clientName) || context.clientName;
+      this._emit('greeting', { text: `Здравствуйте, ${clientGreeting}! Соединяю с менеджером.`, client: context.clientName, company: context.clientCompany });
       await this._speak(channel,
-        `Здравствуйте, ${context.clientName}! Компания Асга+рд Се+рвис. Сейчас соединю вас с вашим менеджером, ${context.responsibleManager}. Одну минуточку.`
+        `Здравствуйте, ${clientGreeting}! Компания Асга+рд Се+рвис. Сейчас соединю вас с вашим менеджером, ${context.responsibleManager}. Одну минуточку.`
       );
       return {
         action: 'route',
@@ -616,16 +618,12 @@ class VoiceAgent {
   }
 
   /**
-   * Извлечь имя из ФИО: "Путков Дмитрий Вадимович" → "Дмитрий"
-   * Формат в БД: "Фамилия Имя Отчество"
+   * Извлечь имя для обращения: "Путков Дмитрий Вадимович" → "Дмитрий Вадимович".
+   * Формат в БД: "Фамилия Имя Отчество".
    */
   _extractFirstName(fullName) {
     if (!fullName) return 'воин';
-    const parts = fullName.trim().split(/\s+/);
-    // "Фамилия Имя Отчество" → parts[1] = Имя
-    if (parts.length >= 2) return parts[1];
-    // Только одно слово — возвращаем его
-    return parts[0];
+    return namePatronymic(fullName) || 'воин';
   }
 
   /**

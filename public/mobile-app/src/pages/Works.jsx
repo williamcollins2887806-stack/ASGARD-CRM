@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { useHaptic } from '@/hooks/useHaptic';
 import { api } from '@/api/client';
@@ -43,6 +43,7 @@ export default function Works() {
   const [filter, setFilter]         = useState('all');
   const [detailWork, setDetailWork] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [searchParams] = useSearchParams();
 
   const isAdmin  = user && ADMIN_ROLES.includes(user.role);
   const canCreate = user && CREATE_ROLES.includes(user.role);
@@ -61,6 +62,24 @@ export default function Works() {
   }, [isAdmin, user?.id]);
 
   useEffect(() => { fetchWorks(); }, [fetchWorks]);
+
+  // D-586: deep-link из общей ленты «Все заявки» — #/works?work_id=ID.
+  const openWorkId = searchParams.get('work_id') || searchParams.get('id');
+  useEffect(() => {
+    const id = parseInt(openWorkId, 10);
+    if (!id) return;
+    const fromList = works.find((w) => Number(w.id) === id);
+    if (fromList) { setDetailWork(fromList); return; }
+    let cancelled = false;
+    api.get(`/works/${id}`)
+      .then((res) => {
+        if (cancelled) return;
+        const w = res?.work || res?.item || res;
+        if (w && w.id) setDetailWork(w);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [openWorkId, works]);
 
   const stats = useMemo(() => {
     const total     = works.length;

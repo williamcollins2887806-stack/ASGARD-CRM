@@ -415,7 +415,7 @@ window.AsgardOfficeAcademyPage = (function () {
     var dirty = false;
 
     function refreshPage() {
-      render({ layout: window.AsgardLayout ? AsgardLayout.layout : null, title: 'Залы Асгарда' });
+      render({ layout: window.layout || null, title: 'Залы Асгарда' });
     }
 
     function closeLessonModal() {
@@ -634,7 +634,7 @@ window.AsgardOfficeAcademyPage = (function () {
     document.getElementById('btnQuizCancel').onclick = function () {
       closeModal();
       if (dirtyFromLesson) {
-        render({ layout: window.AsgardLayout ? AsgardLayout.layout : null, title: 'Залы Асгарда' });
+        render({ layout: window.layout || null, title: 'Залы Асгарда' });
       }
     };
     document.getElementById('btnQuizSubmit').onclick = async function () {
@@ -735,7 +735,7 @@ window.AsgardOfficeAcademyPage = (function () {
 
     document.getElementById('btnResultClose').onclick = function () {
       closeModal();
-      render({ layout: window.AsgardLayout ? AsgardLayout.layout : null, title: 'Залы Асгарда' });
+      render({ layout: window.layout || null, title: 'Залы Асгарда' });
     };
 
     var btnRR = document.getElementById('btnResultReread');

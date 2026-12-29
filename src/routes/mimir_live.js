@@ -23,11 +23,52 @@
 
 const WebSocket = require('ws');
 const live = require('../services/mimir-live');
+const { namePatronymic } = require('../lib/person-name');
+const liveErrors = require('../services/mimir-live-errors');
+const voiceLint = require('../services/mimir-voice-lint');
+const billingSvc = require('../services/mimir-billing');
 
 const CLIENT_AUDIO_CHUNK_MAX = 24000 * 2 * 5; // 5 секунд PCM16 24кГц
 
+/** D-580 (WP3-3.1): cooldown терминальных ошибок шлюза (code → until ms). */
+const TERMINAL_COOLDOWN = new Map();
+
+function terminalCooldownRemainSec(code) {
+  const until = Number(TERMINAL_COOLDOWN.get(code) || 0);
+  const left = until - Date.now();
+  return left > 0 ? Math.ceil(left / 1000) : 0;
+}
+
+function setTerminalCooldown(code, sec) {
+  if (!code || !sec) return;
+  TERMINAL_COOLDOWN.set(code, Date.now() + Number(sec) * 1000);
+}
+
+/** D-580 (WP3-3.3): seatle-сессии connecting/active старше N минут → error. */
+async function sweepStaleLiveSessions(db, log) {
+  try {
+    const r = await db.query(
+      `UPDATE mimir_live_sessions
+          SET status = 'error',
+              error_text = COALESCE(error_text, 'Сеанс не закрыт (stale): связь потеряна или рестарт'),
+              ended_at = COALESCE(ended_at, NOW()),
+              active_seconds = COALESCE(active_seconds, 0),
+              billed_seconds = COALESCE(billed_seconds, 0)
+        WHERE status IN ('connecting','active')
+          AND started_at < NOW() - INTERVAL '3 hours'`
+    );
+    if ((r.rowCount || 0) > 0 && log) log.warn('[MimirLive] закрыто stale-сеансов: ' + r.rowCount);
+    return r.rowCount || 0;
+  } catch (e) {
+    if (String(e.code || '') !== '42P01' && log) log.warn({ err: e.message }, '[MimirLive] sweepStaleLiveSessions');
+    return 0;
+  }
+}
+
 async function routes(fastify) {
   const db = fastify.db;
+  // D-580: stale-сеансы закрываем на старте (пережили рестарт).
+  setImmediate(() => { sweepStaleLiveSessions(db, fastify.log).catch(() => {}); });
 
   /** Конфиг для экрана: без ключа, только то, что можно показать. */
   fastify.get('/config', { preHandler: [fastify.authenticate] }, async (request) => {
@@ -126,6 +167,19 @@ async function routes(fastify) {
     let cfg = null;
     let lastUsageSeconds = 0;
     let createdConvId = null;
+    // D-580 (WP3-3.3): фактическое время открытия сеанса — для сверки
+    // billed_seconds (шлюз) с wall-clock. Раньше billed = active = usage.
+    let openedAt = 0;
+    // D-580 (WP3-3.3): последний чанк аудио для 1 ограниченного повтора при
+    // upstream_error param=audio; отдельный счётчик от отклонённых oversized.
+    let lastAudioFrame = null;
+    let audioUpstreamRejects = 0;
+    let audioRetried = false;
+    // D-580 (WP3-3.2): сторож «пообещал → делегируй» (7 мин обещаний в сессии 28).
+    let promiseGuardTimer = null;
+    let promisedNoDelegate = false;
+    let lastDelegationAt = 0;
+    let terminalSent = false;
     // Стоимость считается от уже потраченного за день: иначе второй сеанс
     // за день не увидит первого и лимит не сработает.
     let spentBeforeToday = 0;
@@ -342,12 +396,17 @@ async function routes(fastify) {
             tools: result && result.tools && result.tools.length,
           }, '[MimirLive] мозг ответил');
           if (result && result.answer) {
+            // D-580 (WP3-3.3): голосовой канон до commentary.append —
+            // термины/личность/латиница/числа словами (Silero режет цифры).
+            const voiceText = voiceLint.sanitizeVoiceText(String(result.answer), { numbers: true });
+            const lintRes = voiceLint.lintVoiceText(voiceText, { numbers: true });
+            if (!lintRes.ok) req.log.warn({ violations: lintRes.violations.slice(0, 3) }, '[MimirLive] voice-lint после sanitize');
             // 500 токенов — примерно 1800 символов русского текста.
             sendUpstream({
               type: 'session.commentary.append',
               event_id: 'ans_' + delegationId,
               delegation_id: delegationId,
-              content: String(result.answer).slice(0, 1800),
+              content: String(voiceText).slice(0, 1800),
             });
           } else {
             sendUpstream({
@@ -420,6 +479,38 @@ async function routes(fastify) {
     }, 500);
     try { socket.once('close', () => clearInterval(speakWatchdog)); } catch (_) {}
 
+    /**
+     * D-580 (WP3-3.1): закрыть сессию из-за терминальной ошибки шлюза.
+     *  - запись в mimir_live_sessions: status='error', error_text, ended_at,
+     *    active/billed/cost;
+     *  - клиенту terminal:true (клиент не переподключается);
+     *  - cooldown новых сессий на code (60 с), чтобы не долбить шлюз.
+     */
+    const failTerminal = async (code, message) => {
+      if (terminalSent) return;
+      terminalSent = true;
+      const cls = liveErrors.classify({ code, message });
+      setTerminalCooldown(cls.code, cls.cooldownSec);
+      send({ type: 'error', code: cls.code, message: cls.message, terminal: true });
+      if (sessionRowId) {
+        try {
+          const cost = cfg ? live.costFor(lastUsageSeconds, cfg) : 0;
+          const b = billingSvc.billingCheck({ openedAt, closedAt: Date.now(), billedSeconds: lastUsageSeconds, activeSeconds: lastUsageSeconds });
+          await live.touchSessionRow(db, sessionRowId, {
+            status: 'error',
+            error_text: cls.code + ': ' + cls.message,
+            ended_at: new Date(),
+            active_seconds: b.activeSeconds,
+            billed_seconds: b.billedSeconds,
+            cost_rub: cost,
+          });
+        } catch (_) { /* журнал не валит закрытие */ }
+        sessionRowId = null;
+      }
+      try { socket.close(1008, cls.code); } catch (_) {}
+      try { if (upstream) upstream.close(); } catch (_) {}
+    };
+
     const fail = (code, message) => {
       send({ type: 'error', code, message });
       try { socket.close(1008, code); } catch (_) {}
@@ -436,6 +527,13 @@ async function routes(fastify) {
       cfg = await live.loadConfig(db);
       if (!cfg.enabled) return fail('disabled', 'Голосовой режим выключен администратором');
       if (!cfg.live_api_key) return fail('no_key', 'Не настроен ключ голосового шлюза');
+      // D-580 (WP3-3.1): после терминальной ошибки шлюза — cooldown, не долбим.
+      for (const c of liveErrors.TERMINAL_CODES) {
+        const left = terminalCooldownRemainSec(c);
+        if (left > 0) {
+          return failTerminal(c, 'Голосовой шлюз временно недоступен (' + c + '), повторите через ' + left + ' с');
+        }
+      }
 
       const spent = await live.spentToday(db, user.id);
       spentBeforeToday = spent;
@@ -448,7 +546,7 @@ async function routes(fastify) {
       try {
         speaker = await live.resolveSpeaker(db, user);
       } catch (_) {
-        speaker = { name: user.name || 'коллега', role: user.role, roleTitle: live.roleTitleOf(user.role) };
+        speaker = { name: user.name || 'коллега', patronymic: user.patronymic || '', role: user.role, roleTitle: live.roleTitleOf(user.role) };
       }
 
       // Беседа голосового разговора — своя, kind='live', отдельно от чатов объектов.
@@ -491,7 +589,7 @@ async function routes(fastify) {
         // инструкцию с речью вызывающего и вела себя непредсказуемо.
         const history = [{
           role: 'developer',
-          text: `Поздоровайся с ${(speaker && speaker.name) || 'человеком'} по-русски одной короткой фразой и жди. Не объясняй, кто ты.`,
+          text: `Поздоровайся с ${(speaker && (namePatronymic(speaker.name, speaker.patronymic) || speaker.name)) || 'человеком'} по-русски одной короткой фразой и жди. Не объясняй, кто ты.`,
         }];
         const start = live.buildSessionStart(cfg, {
           instructions: live.buildInstructions({ user, speaker }),
@@ -522,7 +620,14 @@ async function routes(fastify) {
             const j = JSON.parse(body);
             code = (j.error && (j.error.code || j.error.type)) || code;
           } catch (_) {}
-          fail(code, 'Голосовой шлюз отклонил сеанс');
+          // D-580 (WP3-3.1): маппим HTTP-статус (401/402/403) и терминальные
+          // коды в terminal-ошибку, иначе клиент бесконечно переподключался.
+          const cls = liveErrors.classify({ code, status: res.statusCode });
+          if (cls.terminal) {
+            failTerminal(cls.code, cls.message);
+          } else {
+            fail(cls.code, cls.message);
+          }
         });
       });
 
@@ -546,6 +651,7 @@ async function routes(fastify) {
       switch (ev.type) {
         case 'session.started': {
           upstreamStarted = true;
+          openedAt = Date.now();
           send({ type: 'ready', model: cfg.live_model, voice: cfg.voice, price_per_min: Number(cfg.price_per_min_rub) || 0 });
           setStateOnce('idle');
           // НЕ шлём безусловный unmute: он отменял ручной mute пользователя,
@@ -602,11 +708,28 @@ async function routes(fastify) {
         case 'session.output_transcript.delta': {
           const delta = ev.delta || '';
           if (!delta) break;
+          // D-580 (WP3-3.3): субтитры — через голосовой канон (без API/CRM/id
+          // и ложных «Мимир — это я»); числа в субтитрах оставляем цифрами
+          // (человек читает, а не Silero).
+          const sub = voiceLint.sanitizeVoiceText(delta, { numbers: false });
           // Субтитр Олава — ровно то, что он произносит (и в темпе речи).
           if (!olavTurnOpen) olavTurnOpen = true;
-          outputTranscript += delta;
+          outputTranscript += sub;
           if (outputTranscript.length > 2000) outputTranscript = outputTranscript.slice(-2000);
-          send({ type: 'transcript', who: 'olav', text: delta, final: false });
+          send({ type: 'transcript', who: 'olav', text: sub, final: false });
+          // D-580 (WP3-3.2): сторож «пообещал → делегируй»: если Олав сказал
+          // «сейчас посмотрю/уточню» и через 1.5 с нет delegation.created —
+          // пишем warn и подсказываем модели делегировать.
+          if (!promisedNoDelegate && !brainBusy && /(?:сейчас|щас)\s+(?:уточню|посмотрю|гляну|вытащу|проверю|спрошу|подумаю)|минутку|секундочку/i.test(outputTranscript)) {
+            promisedNoDelegate = true;
+            if (promiseGuardTimer) clearTimeout(promiseGuardTimer);
+            promiseGuardTimer = setTimeout(() => {
+              promiseGuardTimer = null;
+              if (closed || brainBusy || lastDelegationId && Date.now() - lastDelegationAt < 1500) return;
+              req.log.warn({ promise: true, epoch: turnEpoch }, '[MimirLive] обещание без делегирования');
+              send({ type: 'promise_warn' });
+            }, 1500);
+          }
           break;
         }
 
@@ -659,6 +782,9 @@ async function routes(fastify) {
           }
           seenDelegations.add(delegationId);
           lastDelegationId = delegationId;
+          lastDelegationAt = Date.now();
+          promisedNoDelegate = false;
+          if (promiseGuardTimer) { clearTimeout(promiseGuardTimer); promiseGuardTimer = null; }
           if (seenDelegations.size > 500) seenDelegations.clear();
 
           // Вопрос читаем ДО любых await: иначе следующий input_transcript.delta
@@ -762,8 +888,22 @@ async function routes(fastify) {
           // Ошибки аудио поставщика не фатальны, но их надо считать:
           // раньше просто warn, и потеря чанков оставалась незамеченной.
           if (code === 'upstream_error' && param === 'audio') {
-            audioRejects += 1;
-            req.log.warn({ code, type, param, audioRejects }, '[MimirLive] поставщик отклонил чанк аудио');
+            // D-580 (WP3-3.3): отдельный счётчик от oversized; 1 ограниченный
+            // повтор последнего чанка с задержкой и логом bytes/ms.
+            audioUpstreamRejects += 1;
+            req.log.warn({ code, type, param, audioUpstreamRejects, bytes: lastAudioFrame ? lastAudioFrame.bytes : 0 },
+              '[MimirLive] поставщик отклонил чанк аудио');
+            if (lastAudioFrame && !audioRetried) {
+              audioRetried = true;
+              const frame = lastAudioFrame;
+              setTimeout(() => {
+                if (closed || !upstream || upstream.readyState !== WebSocket.OPEN) return;
+                try {
+                  upstream.send(JSON.stringify({ type: 'session.input_audio.append', audio: frame.b64 }));
+                  req.log.info({ bytes: frame.bytes, delay_ms: 250 }, '[MimirLive] повтор чанка аудио после отказа');
+                } catch (_) {}
+              }, 250);
+            }
             break;
           }
           // Аппенд с неверным/пустым delegation_id — отдельный класс:
@@ -775,6 +915,15 @@ async function routes(fastify) {
             }, '[MimirLive] аппенд отклонён: delegation_id');
             break;
           }
+          // D-580 (WP3-3.1): терминальная ошибка (деньги/ключ/права) —
+          // закрываем сессию в БД, отдаём terminal:true и cooldown.
+          const cls = liveErrors.classify({ code: errObj.code || code, type, message });
+          if (cls.terminal) {
+            await failTerminal(cls.code, cls.message);
+            break;
+          }
+          // D-580 (WP3-3.3): аудио-ошибка на тексте/субтитрах должна быть
+          // слышна; прочие ошибки пропускаем после фильтрации терминальных.
           req.log.warn({ code, type, param, clientEventId }, '[MimirLive] ошибка шлюза');
           send({ type: 'error', code, type, param, message });
           break;
@@ -787,11 +936,17 @@ async function routes(fastify) {
           if (sec > lastUsageSeconds) lastUsageSeconds = sec;
           if (sessionRowId) {
             const cost = cfg ? live.costFor(lastUsageSeconds, cfg) : 0;
+            // D-580 (WP3-3.3): wall-clock отдельно от billed_seconds.
+            const b = billingSvc.billingCheck({ openedAt, closedAt: Date.now(), billedSeconds: lastUsageSeconds, activeSeconds: lastUsageSeconds });
+            if (b.warn) {
+              req.log.warn({ wall: b.wallSeconds, billed: b.billedSeconds, pct: b.billingDeltaPct },
+                '[MimirLive] billed_seconds выше wall-clock >5%');
+            }
             await live.touchSessionRow(db, sessionRowId, {
               status: closingGraceful ? 'closed' : 'closed',
               ended_at: new Date(),
-              active_seconds: lastUsageSeconds,
-              billed_seconds: lastUsageSeconds,
+              active_seconds: b.activeSeconds,
+              billed_seconds: b.billedSeconds,
               cost_rub: cost,
             });
             sessionRowId = null;
@@ -837,6 +992,9 @@ async function routes(fastify) {
             req.log.warn({ bytes, audioRejects }, '[MimirLive] чанк микрофона больше 5 с — пропущен');
             return;
           }
+          // D-580 (WP3-3.3): запоминаем последний валидный кадр для 1 повтора.
+          lastAudioFrame = { b64, bytes };
+          audioRetried = false;
           try {
             upstream.send(JSON.stringify({ type: 'session.input_audio.append', audio: b64 }));
             if (!speakingNow) setStateOnce('listening');
@@ -927,15 +1085,23 @@ async function routes(fastify) {
         const current = await db.query(
           'SELECT status FROM mimir_live_sessions WHERE id = $1', [sessionRowId]
         ).then((r) => r.rows[0] && r.rows[0].status).catch(() => null);
-        const alreadyFinal = current === 'limit_stop' || current === 'closed';
+        const alreadyFinal = current === 'limit_stop' || current === 'closed' || current === 'error';
+        // D-580 (WP3-3.3): биллинг — wall-clock отдельно от billed (шлюза);
+        // при расхождении >5% — warn с числами.
+        const b = billingSvc.billingCheck({ openedAt, closedAt: Date.now(), billedSeconds: lastUsageSeconds, activeSeconds: lastUsageSeconds });
+        if (b.warn) {
+          req.log.warn({ wall: b.wallSeconds, billed: b.billedSeconds, pct: b.billingDeltaPct },
+            '[MimirLive] billed_seconds выше wall-clock >5%');
+        }
         await live.touchSessionRow(db, sessionRowId, {
           status: alreadyFinal ? current : (lastUsageSeconds > 0 ? 'closed' : 'error'),
           ended_at: new Date(),
-          active_seconds: lastUsageSeconds,
-          billed_seconds: lastUsageSeconds,
+          active_seconds: b.activeSeconds,
+          billed_seconds: b.billedSeconds,
           cost_rub: cost,
         });
       }
+      if (promiseGuardTimer) { clearTimeout(promiseGuardTimer); promiseGuardTimer = null; }
     });
   });
 }

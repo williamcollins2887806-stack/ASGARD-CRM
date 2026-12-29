@@ -50,7 +50,25 @@ const SUITES = [
   ['уровни L1/L2/L3', 'tests/mimir-research-level.test.js'],
   ['навигация research/load_skill', 'tests/mimir-research-nav.test.js'],
   ['рендер .xls → PDF', 'tests/shared-drive-xls.test.js'],
-  ['поиск по общей папке (OCR OR + fallback)', 'tests/shared-drive-search.test.js']
+  ['поиск по общей папке (OCR OR + fallback)', 'tests/shared-drive-search.test.js'],
+  // D-580 (WP5/WP7/WP8/WP10 + критичные фиксы):
+  ['ввод во время хода (Steer/очередь)', 'tests/mimir-inbox.test.js'],
+  ['личная память между чатами', 'tests/mimir-memory.test.js'],
+  ['субагенты чата', 'tests/mimir-subagents.test.js'],
+  ['глубокий ресёрч: web_fetch/web_search', 'tests/mimir-web-fetch.test.js'],
+  ['глубокий ресёрч: задание и отчёт', 'tests/mimir-research-job.test.js'],
+  ['серверный фолбэк session_uid', 'tests/mimir-session-resolve.test.js'],
+  ['verify-гейт и стриминг', 'tests/mimir-verify-gate.test.js'],
+  ['арифметика ответа', 'tests/mimir-calc-check.test.js'],
+  ['подписи подтверждений', 'tests/mimir-confirm-human.test.js'],
+  ['трассы/sweeper/drain', 'tests/mimir-sweep-traces.test.js'],
+  ['Олав: ошибки/люди/канон/биллинг', 'tests/mimir-live-errors.test.js'],
+  ['L3 object_key и evidence', 'tests/mimir-research-object-key.test.js'],
+  ['applyInvoiceFields SQL arity', 'tests/payment-mail-sql-arity.test.js'],
+  ['applyInvoiceFields аргументы', 'tests/payment-mail-apply-args.test.js'],
+  // D-585 (21.12.2026): утечка L3-плана 2272, «+ Новый чат», TOPIC_GUARD, «Уровень: …».
+  ['D-585: чистота нового чата и L3-плана', 'tests/mimir-d585-chat-leaks.test.js'],
+  ['одна пилюля Ресёрч и авто-режимы', 'tests/mimir-auto-modes.test.js']
 ];
 
 const results = [];
@@ -197,8 +215,20 @@ for (const [label, rel] of SUITES) {
         throw new Error(name + ' нет в mimir-agent-tools');
       }
     }
-    if (!/deep_analysis/.test(apiSrc)) {
-      throw new Error('в mimir_chat_api нет флага deep_analysis');
+    if (/deep_analysis/.test(apiSrc) || /b\.verbose/.test(apiSrc) || /b\.web_search/.test(apiSrc)) {
+      throw new Error('в mimir_chat_api остались ручные флаги verbose/web_search/deep_analysis');
+    }
+    if (/filter\(\(t\) => t\.function\.name !== 'web_search'\)/.test(apiSrc)) {
+      throw new Error('web_search всё ещё фильтруется из набора инструментов');
+    }
+    if (/jobsSvc\.createJob/.test(apiSrc)) {
+      throw new Error('research_mode снова сам создаёт задание — должна быть только подсказка модели');
+    }
+    if (!/classifyLevel\(text\)/.test(apiSrc)) {
+      throw new Error('classifyLevel должен вызываться без пользовательских флагов');
+    }
+    if (!/escalateToL3IfNeeded/.test(apiSrc)) {
+      throw new Error('нет авто-подъёма до L3 при research_plan/research_note');
     }
     if (!/mimir\.run\.l3/.test(apiSrc)) {
       throw new Error('нет structured-лога mimir.run.l3');
@@ -442,7 +472,12 @@ for (const [label, rel] of SUITES) {
     const t = path.join(ROOT, 'tests', 'llm-balance-watch.test.js');
     if (!fs.existsSync(t)) throw new Error('нет теста сторожа');
     try {
-      execFileSync(process.execPath, [t], { stdio: 'pipe', timeout: 30000 });
+      execFileSync(process.execPath, [t], {
+        stdio: 'pipe', timeout: 30000,
+        // Тест сторожа грузит db.js (CRIT-5: без DB_PASSWORD process.exit(1)) —
+        // передаём фиктивный пароль, как и для остальных сьютов.
+        env: Object.assign({}, process.env, { DB_PASSWORD: process.env.DB_PASSWORD || 'verify-no-connection' }),
+      });
     } catch (e) {
       throw new Error('тест сторожа красный: '
         + String((e.stderr || e.message) || '').split('\n').slice(-3).join(' ').slice(0, 200));

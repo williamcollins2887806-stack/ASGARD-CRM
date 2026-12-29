@@ -16598,6 +16598,12 @@ tar БЕЗ `--delete` именно по этой причине — повтор
 
 ---
 
+## D-580 — Никита: отменённые ответы, ошибочные решения и недостоверная эмуляция (20.12.2026)
+
+REVIEW. Архив OV-06c (9001 → 9002 → 9001), OV-14, OV-24, 463c (повтор dry-run). `tools/voice-realtime`: цепочка инструментов, пилот без финансовых записей, звук, завершение, журнал и кампании. В `index.js` при локальном закрытии пропускается финализация, при удалённом — ожидание WAV; выбор чужого свежего WAV недопустим. Приёмка: изолированные регрессии, клон, 29/29 и дополнительные эмуляции, независимая проверка до деплоя. Продовые звонки — только после допуска.
+
+**Факт 20.12.2026 (вечер):** независимый L3-верификатор нашёл 5 FAIL (догадка применялась по «да» после перебитого вопроса; в перезвоне «не слышу» давало «не понял время» и не разбиралось «час дня»; действия агента не сохранялись в журнал; прегены и манифест рассинхронизированы; тесты не покрывали эти случаи). Все 5 исправлены и повторно проверены верификатором — **VERIFIED по локальной части**: `run.js` — 96/96, `clone.test.js` — зелёный, `gen-fallbacks.js --check` — синхронизированы (прегены пересобраны через локальный Silero на сервере, `goodbye-evening` удалён, `voicemail.slin` добавлен), гейт оболочки 43/43 (20.28.1137), скан кодировки 41/41. **Остаётся блокер:** серверный ключ Yandex — `insufficient_permissions` (SpeechKit 403 на каталог), поэтому живая эмуляция 29+5, деплой и 10 звонков не выполнялись. Независимая приёмка реализации — VERIFIED (локально); приёмка живого стенда — после восстановления доступа.
+
 ## D-579 — Мимир-пуши по логам: три уровня (срочные / средние / обычные) + 409 на привязке объекта к черновику (19.12.2026)
 
 **Заказчик:** «переделай пуши от Мимира по логам на обычные, средние, срочные; срочные — мешают пользователям работать, средние — слегка заметны, обычные — не срочные и не пользовательские; чтобы шум не шёл, а только то, что реально нужно видеть».
@@ -16626,3 +16632,373 @@ tar БЕЗ `--delete` именно по этой причине — повтор
 - `verify_index_tags.js` — OK (0 MISSING/BROKEN); `verify_vendor_bundles.js` — OK; `bump_shell_version --check` — OK (20.28.1127).
 
 **L3-верификаторы 19.12.2026:** 1-й прогон — 8 FAIL (requireInteraction, RecordingFetcher, IMAP auth, 5xx статики/health, SIGKILL/UnhandledRejection, порядок BACKGROUND/MEDIUM, миграция legacy fingerprint, getSummary(fresh) вне Linux) → закрыты в 690181ba. 2-й прогон — 6 регрессий (non-fatal, legacy SIGKILL, MimirLive отказ шлюза, /h/sw.js silent, миграция при чистом прогоне, IMAP Connection failed) → закрыты в 5c465213. 3-й прогон — 5 FAIL (5xx /api/files/*.png, non-fatal с req, MimirLive info L30, FolderSorter init, client-error ingest failed) → закрыты в текущем коммите. 4-й прогон — 4 FAIL (MimirLive L50 с req → urgent, warn L40 [tag] error с URL → urgent, pino пустой FolderSorter Error:, nonfatal без дефиса) → закрыты в cc1c9e6c. 5-й прогон — 2 FAIL (MimirLive L50 с err TypeError → urgent, [estimates] L50 с URL → urgent) → закрыты. Тесты: severity 28/28, sight 5/5, runtime 18/18, urgent-push 7/7, huginn-sw 8/8; shell 20.28.1129. Статус: VERIFIED (финальный L3-верификатор fd0faf08, 0 FAIL) — выкачено на прод 19.12.2026, shell 20.28.1129.
+
+---
+
+## D-581 — Мимир: критичные фиксы платежей, сессий, трасс и drain (20.12.2026)
+
+**Заказчик:** системная починка Мимира и Олава по итогам недельного аудита (единый план `мимир_и_олав_план_починки_недельного_аудита_7a9b9421.plan.md`).
+
+**Сделано (WP1):**
+1. **`applyInvoiceFields` (WP1-A):** `src/services/payment-mail.js` — SQL ссылался на `$42/$43` при массиве из 39 параметров (`$38–$41` отсутствовали) → Postgres падал «could not determine data type of parameter $38», ошибка глоталась `console.error`, поля контрагента/источника доставки молча не переносились. Исправлено `$42 → $38::text`, `$43 → $39::text`; комментарий. Новый страж `tests/payment-mail-sql-arity.test.js` (все `db.query` в файле: `max($N)==params` и непрерывность `$1..$max`; негативный контроль `$42/$43`), `tests/payment-mail-apply-args.test.js` (мок: 39 параметров, `params[37]=supplier_name`, `params[38]=delivery_payer_source`), расширен `tests/v544-sql-mapping.test.js` (запрет `$40..$43`, проверка `$38/$39`).
+2. **`session_uid` фолбэк (WP1-B):** `src/services/mimir-agent-tools.js` — `resolveSessionUidForTool` + `contextRef` из `ctx.chain` в `/message`, `SESSION_FALLBACK_TOOLS`/`SESSION_NO_FALLBACK_TOOLS` (разрушительные `delete_session/reset_stage/undo_last/delete_positions` без фолбэка), честный `NOT_FOUND` «сессии разбора ещё нет — вызови create_analysis_session/run_analysis»; `session_uid` снят из `required` у 28 инструментов; `/confirm` восстанавливает контекст из `pending_args` (V580+). Тест `tests/mimir-session-resolve.test.js` (29 PASS).
+3. **Трассы/sweeper/drain (WP1-C):** `mimir-chat-traces.js` — enum `TRACE_STATUSES`, `sweepStaleTraces` (по мёртвым `run_id` и возрасту: running>10 мин, awaiting>60 мин); `sweepStaleRuns` вызывает его в `finally`; `/confirm` закрывает трассу (`confirmTraceId`), cancel → `cancelled`; `DRAINING` → новые `/message` 503 `SERVICE_DRAINING`; `/api/health` отдаёт `active_chat_runs`/`draining`; `src/index.js` shutdown: `DRAIN_MS` (8 с) + `waitForChatRunsIdle` + `interruptActiveOnShutdown`; `tools/asgard_drain.py`; `.claude/commands/deploy.md` обновлён. Тест `tests/mimir-sweep-traces.test.js` (25 PASS).
+
+## D-582 — Мимир: L3-классификатор, object_key, арифметика, verify-гейт, TurnBudget (20.12.2026)
+
+**Сделано (WP2):**
+1. **L3-классификатор + object_key (WP2-D):** `mimir-research.js` — «кратко/что такое/как работает/чем отличается» без объекта → L1, с явным объектом → L2; Unicode-границы (без `\b` с кириллицей); `objectKeyOf`; `loadState/saveState/ensurePlan/addNote/markChecklist/finishResearch` фильтруют по `object_key`; миграция `migrations/V579__mimir_research_object_key.sql` (колонка, уникальный индекс, PK (conversation_id, object_key)); `/message` передаёт `researchObjectKey` (корень цепочки/`general`). `evidence:{tool,at,auto}` + `note` при авто-закрытии; `formatStatusText` пишет «вызвано (tool), вывод не записан» вместо «готово» для авто. Тест `tests/mimir-research-object-key.test.js` (30 PASS).
+2. **Арифметика (WP2-F):** новый `src/services/tender-cost-formula.js` (копейки, единая формула: ФОТ-налог 55%, накладные 15% от прямых, расходные 3% от прямых, непредвиденные 12% от прямых+накладных+расходных, НДС 20%, наценка ≥2.0); инструмент `calc_check` (mode tender/items/expr); `verifyAnswerArithmetic(full)` перед `done` → `concern` с пересчётом (равенства и итоговые строки markdown-таблиц, текст не переписывается); промпт-правило. Тест `tests/mimir-calc-check.test.js` (32 PASS).
+3. **DB_SCHEMA/допуски/подписи (WP2-D/E):** `mimir-agent-tools.js` — при `DB_SCHEMA` в `query_data`/`export_query_xlsx` возвращаются реальные колонки таблиц, разрешённых роли (`columnsHintForTables`), `describe_schema` фильтруется по `tableAllowedForRole`; `get_permits`/`check_crew_ready` при `tender_id` без работы → `NOT_FOUND`; `src/services/mimir-confirm-titles.js` + 11 подписей, тест-страж `tests/mimir-confirm-human.test.js` (51 WRITE_TOOLS, 15 PASS).
+4. **Verify-гейт/стриминг/TurnBudget (WP2-E):** новый `src/services/mimir-verify-gate.js` (`decideAfterTurn`, `confirmNeedsVerify`), применён в `/message` и `/confirm`; буферизация текста до гейта (`pendingFinal`), откат при нудже; нарация итерации с `tool_calls` → `say`/«Думаю», `full`/delta — только финал; `TurnBudget`: `totalToolCalls` (L1/2/3 14/28/70), `totalResultChars`, `MAX_DEADLINE_EXTENSIONS=2`, `turnHardDeadline`, стоп необязательных инструментов (`blocked:'turn_budget'`); `TOOL_RESULT_TOKENS` 160k→30k; clamp `limit` в `read_file`/`readLocatedFile`/`readCatalog` до `MAX_DOC_OUT`. Тест `tests/mimir-verify-gate.test.js` (24 PASS).
+
+## D-583 — Олав: терминальные ошибки шлюза, люди-инструменты, голосовой канон, биллинг (20.12.2026)
+
+**Сделано (WP3):**
+1. `src/services/mimir-live-errors.js` — терминальные коды (`insufficient_funds`, `invalid_api_key`, `model_not_allowed`, `payment_required`, `auth` и HTTP 401/402/403) + cooldown 60 с; `mimir_live.js`: `failTerminal` (запись в `mimir_live_sessions` error/error_text/ended_at/active/billed/cost, `terminal:true`, закрытие сокетов), cooldown при старте сессии, маппинг `unexpected-response`.
+2. `src/services/mimir-people.js` + инструменты `search_employees`/`get_employee`/`get_user_activity` (честно «данные об активности не ведутся»), `OBJECT_FREE_TOOLS`, реестр, русские названия.
+3. `src/services/mimir-voice-lint.js` (числа/суммы/даты словами, латиница, запрещённые термины/личность/ложный десинхрон) применён в `mimir-brain.js` (до сохранения) и `mimir_live.js` (до `commentary.append` и субтитров); промпты: личность Олава/Мимира, запрет API/CRM, «пообещал → делегируй»; серверный promise-guard; аудио-счётчик `audioUpstreamRejects` + 1 повтор; `mimir-billing.js` (billed vs wall-clock, warn >5%); `sweepStaleLiveSessions`.
+4. Клиенты: `public/assets/js/mimir-live.js` (десктоп: `fatalError` + `terminal`/терминальные коды без reconnect), `public/mobile-app/src/components/chat/MimirLiveSheet.jsx` (`fatalErrorRef`). Тест `tests/mimir-live-errors.test.js` (34 PASS).
+
+## D-584 — Ввод во время ответа (Steer + очередь), личная память, субагенты, глубокий ресёрч (20.12.2026)
+
+**Сделано (WP5/WP7/WP8/WP10 + WP4):**
+1. **WP5 (Steer/очередь):** `migrations/V580__mimir_message_inbox.sql`, `src/services/mimir-inbox.js`; `mimir_chat_api.js`: при занятой беседе и `mode=steer|queue` → 202 + inbox (старый клиент без mode → 409), вклинивание на шаге и перед финалом, очередь → `done more:true` → `start turn:N+1`, `drainPending` на старте хода, `expireOld` в sweeper, SSE `inbox`; десктоп `mimir_chat_app.js` (переключатель «Вклинить/В очередь», ввод не блокируется, обработка `inbox`/`start turn>1`/`done more`), мобильный `Mimir.jsx` (то же + пересборка `/m/` — **сборка не прошла: на машине кончилась память при `vite build`**, см. примечание ниже).
+2. **WP7 (память):** `migrations/V581__mimir_user_memory.sql` (3 таблицы), `src/services/mimir-memory.js` (изоляция по user_id, лимит 60→архив, секреты/разовые цифры не сохраняются, scope `user`/`object:<root>`, инструкции, экспорт/импорт/аудит), инструменты `remember`/`recall_memory`/`forget`, блок в system prompt (уважает `memory_enabled` и `memory:false`), фоновое извлечение фактов после хода, SSE `memory`, API `src/routes/mimir_memory_api.js` (`/api/mimir/memory`), UI: десктоп-модалка «Память» в шапке + `public/mobile-app/src/components/chat/MimirMemorySheet.jsx` (кнопка «Память» в шапке).
+3. **WP8 (субагенты, без Conductor):** `migrations/V582__mimir_chat_subagents.sql` (`prompt_sent`, `answer_text`, `tool_calls`), `src/services/mimir-subagent-types.js` (researcher/reader/cross-checker/pricer/analyst/saga/web-scout/registries + ad hoc, только read), `src/services/mimir-subagents.js` (изолированный контекст, свой семафор max 2, ≤3 активных/ход, write запрещён, RBAC через executeTool, `wait/send/list/cancelAll/sweepStale`, SSE `subagent`), инструменты `spawn_agent`/`wait_agent`/`send_to_agent`/`list_agents`, API `GET /api/mimir-chat/subagent/:id` и `/subagents`, UI: карточка агента + модалка «Запрос Мимира / Ответ агента / Что сделал» (десктоп `openSubagentModal`, мобильный `MimirSubagentSheet.jsx`).
+4. **WP10 (глубокий ресёрч):** `migrations/V583__mimir_research_jobs.sql` (задание + журнал источников), `src/services/mimir-web-fetch.js` (реальное чтение HTML/PDF, SSRF-guard, robots.txt, rate-limit, дедуп по hash, кэш 24 ч, лимит 3 МБ/15 с), `src/services/mimir-web-search.js` (`searchMulti` — батч 3–8 запросов, дедуп URL/домена), `src/services/mimir-research-job.js` (фазы plan→collecting→verifying→synthesizing, бюджет 600–3600 с, 10–80 источников, 1 задание/пользователя, 2 на сервер, pause/resume/cancel, sweepStale, heartbeat), `src/services/mimir-research-report.js` (отчёт markdown: таблица источников, факты, пробелы, рекомендации), инструменты `web_fetch`/`web_search_multi`/`start_research`/`research_job_status`/`cancel_research`, API `src/routes/mimir_research_api.js` (`/api/mimir/research/jobs...`), `research_mode:true` в `/message` (запуск задания + ответ в ленте), UI: пилюля «Глубокий ресёрч» + карточка задания + модалка журнала источников/отчёта (десктоп `openResearchJobModal` + `pollResearchJob`, мобильный `MimirResearchJobSheet.jsx`).
+5. **WP4:** `chat-voice-stt.js` — backoff 5→60 с, circuit breaker после 5 ошибок, `recoverStaleJobs` (running>10 мин), structured-лог `tick_error`; `touchChatRun` не пишет во время drain; ledger-записи D-581..D-584.
+6. Тесты: `mimir-inbox` 33/33, `mimir-memory` 38/38, `mimir-subagents` 45/45, `mimir-web-fetch` 47/47, `mimir-research-job` 34/34, `mimir-session-resolve` 29/29, `mimir-verify-gate` 24/24, `mimir-calc-check` 32/32, `mimir-confirm-human` 15/15, `mimir-sweep-traces` 25/25, `mimir-live-errors` 34/34, `mimir-research-object-key` 30/30, `payment-mail-sql-arity` 14/14, `payment-mail-apply-args` 10/10; `verify_mimir_contracts.js` — CONTRACTS_OK; `verify_mimir.js` — все новые сьюты зелёные, остались 2 пред-существующих/зависимых от окружения FAIL (`mimir-boundaries` — 7 RBAC-проверок PM «видеть всё», не связаны с правками; «прогресс OCR» — исправлен в тесте).
+
+**Примечание по сборке `/m/`:** `vite build` в `public/mobile-app` падает `memory allocation of … bytes failed` — на машине занято ~14 ГБ из 16 ГБ (Cursor/Chrome), pagefile 6.6 ГБ. Исходники `Mimir.jsx`, `MimirLiveSheet.jsx`, `MimirMemorySheet.jsx`, `MimirSubagentSheet.jsx`, `MimirResearchJobSheet.jsx` проверены синтаксически; **пересобрать `/m/` (`npm --prefix public/mobile-app run build && node tools/sync-mobile-dist.js`) и бампнуть shell — после освобождения памяти**. До пересборки на мобильном работают старые клиенты (обратная совместимость: старый клиент без `mode` получает 409, старый бандл не ломается).
+
+## D-585 — Мимир: утечка L3-плана 2272 в новый чат, «+ Новый чат», TOPIC_GUARD, панель мыслей, деплой 20.28.1139 (21.12.2026)
+
+**Симптомы (чат 1283, 21.12.2026):** новый личный чат продолжал 2272 («Привет воин» → сводка по Космосу); «роботы-пылесосы» → отказ «вне моей работы» + снова разбор 2272; «кто такой Хосе Александр» → «личные справки не даю», хотя это сотрудник; мысли стримятся так быстро, что основной ответ уезжает вниз (замечено на телефоне); на мобильном прод стоял бандл 1132 без D-580.
+
+**Причины (кодом):**
+1. `buildResearchPromptBlock` печатал цель/чек-лист/заметки для ЛЮБОГО уровня (даже L1), поэтому старый L3-план 2272 попадал в промпт на «Привет»/«Хосе»; новый L3 по другой теме наследовал старые заметки.
+2. Сервер `/message` при личном чате без `conversation_id` искал ЛЮБУЮ личную беседу user_id и возвращал её — «+ Новый чат» переиспользовал последнюю (1283 с 2272).
+3. `TOPIC_GUARD` разрешал только «рабочие темы» и требовал отказ «Это вне моей работы»; сотрудники/техника/товары в whitelist не были (хотя инструменты `search_employees`/`get_employee` уже были в OBJECT_FREE_TOOLS).
+4. `verifyGateBrief`/промпт требовали печатать «Уровень: L1 — …» в начале ответа; модель выводила служебную строку в чат.
+5. Мобильная `.mimir-think-panel` без ограничения высоты: поток мыслей растягивал ленту и толкал ответ вниз.
+6. Прод-бандл `/m/` был 1132 (без D-580): пересборка не прошла в прошлой сессии (OOM).
+7. В `finally` хода: `pendingConfirm` объявлялся внутри try (ReferenceError после каждого хода; лок не снимался, SSE не закрывался); в ветке `research_mode` `full` присваивался до `let full` (TDZ: задание ресёрча молча уходило в обычный ход).
+
+**Исправлено:**
+- `mimir-research.js`: `buildResearchPromptBlock` печатает цель/чек-лист/заметки только для L3; `ensurePlan(fresh)` сбрасывает старый план; плейбук L3 по домену (`tenderDomain`): не-тендерный — общий (CRM/общая папка/web/calc_check), без «саги заказчика» и 2272.
+- `mimir_chat_api.js`: `isSameResearchTopic(goal, text)` — новый вопрос по другой теме → fresh-план; `wantNew` (`new_chat:true`/`force_new:true`) — новая личная беседа; `stripTechNoise` вырезает строку «Уровень: …»; `full`/`pendingConfirm`/`turnNo` объявлены ДО ветки research_mode и try; `finally` снимает лок и закрывает SSE в отдельных try.
+- `mimir-chat.js`/`mimir-skills.js`/`templates/mimir-rules/verify-gate.md`: уровень — внутренняя оценка, не строка ответа; `TOPIC_GUARD` — сотрудники (поиск по ФИО) и подбор техники/товаров рабочая тема, отказ только на явный офтоп.
+- `mimir_chat_app.js`/`Mimir.jsx`: `new_chat` в payload; панель мыслей `max-height:38vh` (десктоп) / `30vh` + внутренний скролл (мобильный, `panelRef` держит низ).
+- Чистая сборка `/m/` без чужой незавершённой фичи печати (откат 5 mobile-файлов к HEAD на время сборки, затем восстановление) → `public/m` (entry `index-COhEsJfj.js`); shell `20.28.1139`.
+- Тест `tests/mimir-d585-chat-leaks.test.js` (26 PASS), запись в `tools/verify_mimir.js`.
+
+**Деплой на прод (21.12.2026, 02:50–03:15):** snapshot `/root/snapshots/asgard-crm-pre-d585-20261221-025025`; залито 45 файлов (backend Мимир/Олав/платёж-фикс + desktop vanilla + shell + h/ting/oil) и `/m/` tar (без удаления старых чанков); применены V579–V583 (журнал `migrations`, source=targeted); drain active=0; рестарт; health=200; `/api/mimir/memory` и `/api/mimir/research/jobs` → 401 (живы); журнал после рестарта — 0 `DatabaseError/UnhandledRejection/uncaught`. Чужие прод-правки (voice-realtime, ai-calls, print/upload, contracts attachments) не тронуты; тег чужого `print.js` из прод-`index.html` убран (файла на проде нет). Живой прогон (JWT ADMIN, 127.0.0.1): A) новый чат «Кто такой Хосе Александр» → нашёл Вилявисенсио-Мятова, без 2272, без отказа, без строки «Уровень»; B) «роботы-пылесосы до 40–50 тыс.» → разбор по рынку без 2272; C) «Кудряшов Олег» → нашёл; D) `research_mode:true` → задание #2 создано и отвечено карточкой. Тестовые беседы/задания удалены после прогона.
+
+**Осталось:** `tests/mimir-boundaries.test.js` — 7 пред-существующих FAIL (PM «видеть всё» vs матрица 15.12.2026), не связаны с D-585; чужую фичу печати с устройства (другой агент) не выкатывали.
+
+## D-586 — «Все заявки и тендеры»: общая лента + живой поиск (22.12.2026)
+
+**Задача заказчика (22.12.2026):** «сделать краткий поиск по тендерам и заявкам по ключевым словам, чтобы понимать, на кого перевести и кто занимается; нужна общая страница для всех ролей, где кратко живут все заявки, задачи, тендеры, по каждой небольшая карточка и сверху интерактивный поиск».
+
+**Сделано (статус REVIEW, верификатор L3 — отдельно):**
+- API `GET /api/unified-feed` (`src/routes/unified-feed.js`, регистрация в `src/index.js`): UNION ALL по 12 источникам — `tenders`, `pre_tender_requests`, `inbox_applications`, `call_history` (целевые), `tasks`, `works`, `procurement_requests`, `pass_requests`, `staff_requests`, `hr_requests`, `training_applications`, `office_vacations` (если таблица есть). `tmc_requests` исключён — это VIEW поверх `procurement_requests` (57/57 дублей на dev). Колонки берутся через кэш `information_schema` (`getSchema`/`col`), чтобы dev-клоны без V223/V235 не падали 500.
+- Поиск серверный: слова через AND, `ё=е`, `ILIKE` по «стогу» полей (название/описание, клиент, автор, ответственный, статус, город/регион/площадка/адрес, заметки). Аббревиатуры: `src/services/search-synonyms.js` (МНПЗ, АГПЗ, АГХК, НЗНП, МЛСП и др.) + авто-паттерн `м%н%п%з%`; обратное «газпромнефть» → «МНПЗ». Проверено на dev: «МНПЗ» → 3 (в т.ч. АО «Газпромнефть-МНПЗ»), «Московский нефтеперерабатывающий» → 1, «Кемерово» → 2 (регион/город), «Андросов» → 14.
+- Ролевая фильтрация на сервере: суммы/ИНН — только ролям финансового доступа; текст звонков — только ролям с телефонией. HR/WAREHOUSE/CHIEF_ENGINEER/неизвестная роль получают `amount=null`, `customer_inn=null` (проверено curl-ом).
+- Десктоп vanilla: `public/assets/js/unified_feed.js` — страница `#/feed`, живой поиск (debounce 250 мс, отмена устаревших запросов), чипы типов со счётчиками, фильтры (период, ответственный, «только мои», «без ответственного»), «Показать ещё», подсветка совпадений, переход на источник. Пункт меню в группе «Главная» (`roles: ALL_ROLES`), кнопка «Все заявки и тендеры» в модалке Ctrl+K с передачей запроса в `#/feed?q=`. Скрипт подключён в `public/index.html`, shell 20.28.1142.
+- Мобильное приложение: `public/mobile-app/src/pages/UnifiedFeed.jsx` — экран `/feed` (паритет с десктопом), маршрут в `App.jsx`, секция `feed` в `rbac.js` всем ролям, пункт «Все заявки» в `More.jsx`; deep-link `?open=<id>` в `Tenders.jsx`, `?id=<id>` в `Tasks.jsx`, `?work_id=<id>` в `Works.jsx`, `?id=<id>` в `Procurement.jsx`. Сборка: `vite build` → `node tools/sync-mobile-dist.js`.
+
+**Проверки (артефакты):**
+- `python tools/shell_guard.py --expect-version 20.28.1142 --deploy-gate` — 43/43 PASS.
+- `node tools/verify_index_tags.js` — 0 MISSING/DUPLICATE/BROKEN; `node tools/verify_vendor_bundles.js` — 10/10 PASS.
+- Fastify-inject на dev и клоне `asgard_crm_test`: 15 запросов под 12 ролями — 200, ошибок нет; утечек сумм/ИНН нет.
+- Chromium (Playwright, Edge): `#/feed` — 30 карточек, поиск «МНПЗ» → 3, «Кемерово» → 2, «Показать ещё» 30→60, клик по карточке → `#/tenders?open=887`, роль HR — без ₽/ИНН, 0 pageerror; `/m/feed` — поиск, клик → `/m/tenders?open=887`, HR — без сумм, 0 pageerror.
+
+**Осталось:** L3-верификатор (отдельный агент), деплой — только по команде пользователя.
+
+**Деплой на прод (22.12.2026, 14:33–14:36, shell 20.28.1143):** snapshot `/root/snapshots/asgard-crm-pre-d586-20261222-143358.tgz`; залито 13 файлов + `/m/` tar (entry `index-DdZanVQ2.js`, чанк `UnifiedFeed-DhxVwyiq.js`) через `tools/deploy_d586_unified_feed_20_28_1143.py`; `systemctl restart asgard-crm` → active, health=200, версия 20.28.1143, 0 строк `level:50` в журнале. Живой прогон на проде (JWT ADMIN, 127.0.0.1): `/api/unified-feed` без токена 401; «МНПЗ» → 20 (в т.ч. АО «ГАЗПРОМНЕФТЬ-МНПЗ»), «Московский нефтеперерабатывающий» → 10, «Кемерово» → 11, «Андросов» → 252; all=1687 (tender 1406, application 102, call 59, task 76, work 27, procurement 5, staff 2, vacation 10); role HR → `amount=null, customer_inn=null` (утечки нет), role TO → суммы/ИНН видны; UI на проде (Edge): `#/feed` 30 карточек, «МНПЗ» → 20, «Кемерово» → 11, «Андросов» → 252, «Показать ещё» 30→60, клик → `#/tasks?id=394`, 0 pageerror; `/m/feed` — 30 карточек, «МНПЗ» → 20, 0 pageerror. Post-deploy: `restore_asset_sync.py plan` — index OK; `audit_silent_reverts.js --post-deploy` — 1549 OK / 24 DEPLOYED (наши `app.js`, `global_search.js`, `index.html`, `sw.js`, `h/*`, `ting*`, `public/m/index.html`), 1 PENDING_DEPLOY (`contracts.js` — чужие 2 прод-строки, не наши), 3 UNTRACKED (наши `unified_feed.js` + чужие `print.js`/`person_name.js`); `_icon_variants.json` — исторический PROD_MISSING. **Осталось:** независимый L3-верификатор не запускался (роутер субагентов вернул 402 — баланс), статус REVIEW.
+
+**D-586b (22.12.2026, 15:20–15:26, shell 20.28.1144) — клик по карточке ленты открывает краткую карточку, а не уводит в раздел.** Жалоба заказчика: «нажимаю на карточку — либо перебрасывает куда-то, либо пишет доступ закрыт». Причина: клик делал `location.hash = link` — у роли без доступа к разделу (`#/tenders` только TO/HEAD_TO/директора, `#/director-inbox` только PM/HEAD_PM/директора) роутер показывал тост «Доступ закрыт» и возвращал на `#/home`. Исправлено: `public/assets/js/unified_feed.js` — клик/Enter/Space открывает `AsgardUI.showModal` с краткими полями (тип, статус, название, клиент, место, автор, ответственный, сумма, дата, ИНН, описание ≤300 симв.), переход — только явной кнопкой «Открыть в разделе», которая показывается лишь при ролевом доступе (`canOpenLink` — зеркало `AsgardRouter.add` из `app.js`). `public/mobile-app/src/pages/UnifiedFeed.jsx` — тап открывает `BottomSheet` с теми же полями, URL не меняется, «Открыть в разделе» — отдельной кнопкой. Сборка `vite build` (entry `index-t7iufdjS.js`, `UnifiedFeed-Or7RQ3j1.js`) → `sync-mobile-dist.js`; shell 20.28.1144. Деплой: snapshot `/root/snapshots/asgard-crm-pre-d586b-20261222-152202.tgz`, 13 файлов + `/m/` tar, `systemctl restart` → active, health 200, версия 20.28.1144, 0 `level:50`. Проверка на проде (Edge, JWT ADMIN): desktop `#/feed` — клик по карточке: hash остался `#/feed`, открыта 1 модалка; клик по тендеру — модалка с полями «Клиент/Автор/Ответственный/Дата/ИНН» и кнопкой «Открыть в разделе», 0 pageerror; mobile `/m/feed` — тап по карточке открывает шторку, URL остался `/m/feed`, 0 pageerror. Post-deploy `audit_silent_reverts --post-deploy`: 1549 OK / 24 DEPLOYED / 1 PENDING_DEPLOY (`contracts.js` — чужие 2 прод-строки, не наши).
+
+## D-587 — разбор логов прода 23.12.2026: плечо GSM не пишется в журнал + EACCES на python venv (23.12.2026)
+
+**Найдено в логах (LogMonitor, 72ч):** `level:40/50`, 65× `[Telephony] shoulder insert: inconsistent types deduced for parameter $6`, 1× `[staff-docs] avatar: spawn /opt/asgard-face/.venv/bin/python EACCES` (21.12 15:17).
+
+**1. shoulder insert — 42P08, плечо молча терялось.** `src/routes/telephony.js`: в `INSERT INTO call_history` параметр `$6` (createTime) стоял и в `started_at` (timestamptz), и в `timestamp` (timestamp без зоны). Postgres не выводил тип → ошибка гасилась `.catch(console.warn)`, строки плеч (`call_history`, `parent_call_id`) не появлялись (проверено: 0 строк `shoulder_%`). Исправлено: `$6::timestamptz`, `$7::timestamptz`, `$6::timestamptz::timestamp` (московское wall-clock, как в остальных INSERT-ах). Проверено на проде: `PREPARE` точного SQL из файла — OK; транзакция с `INSERT`+`ROLLBACK` под node-pg — `started_at=18:03:06+03`, `timestamp=18:03:06.709`.
+
+**2. EACCES на `/opt/asgard-face/.venv/bin/python`.** Сервис работает под `ubuntu`, каталог `/opt/asgard-face` — `0750 www-data` → spawn падал EACCES, портрет из паспорта не готовился (`avatar_failed`). Исправлено в трёх местах: (а) на проде выдан ACL `setfacl -m u:ubuntu:r-x /opt/asgard-face` — живой `renderPortrait` от `ubuntu` прошёл (`whiteBg:true`, 7966 байт), `asgard-face` active; (б) `src/services/employee-avatar.js` — catch-гарды считают `EACCES` штатной недоступностью OpenCV и уходят на системный Pillow (белый фон отключается, портрет получается); (в) `face-id/deploy/install.sh` — шаг 2/9 закрепляет ACL идемпотентно.
+
+**Тесты:** `node tests/d587-shoulder-insert-avatar.test.js` — 10/10 PASS (включая негативный контроль старого SQL с голым `$6` и старого гарда без EACCES); `node tests/employee-avatar.test.js` — 35/35 PASS; `node --check` обоих файлов — OK.
+**Статус:** DEPLOYED 23.12.2026 23:27 (snapshot `/root/snapshots/asgard-crm-pre-d587-20261223-232705.tgz`, `tools/deploy_d587_telephony_avatar.py`, 3 файла + установка `install.sh` стенда в LF, md5 OK, `node --check` OK, рестарт `asgard-crm` → active, `/api/health` 200, 0 `level:50/60` и 0 `shoulder insert` в журнале после рестарта; живой `renderPortrait` от `ubuntu` — `whiteBg:true`; транзакция `INSERT`+`ROLLBACK` с залитым SQL — `started_at=18:03:06+03`, `timestamp=18:03:06.709`). Post-deploy `audit_silent_reverts` FAIL — только чужие файлы (`app.js`, `contracts.js`, `index.html`, `sw.js`, `employee.js`, `field-tab.js`, `attendance-admin.js`, `_icon_variants.json`), наши `telephony.js`/`employee-avatar.js` в `public/` не входят и залиты с md5-совпадением.
+
+## D-580b — Никита: «звонок другу», живой диалог и эмулятор «два Никиты» (23.12.2026)
+
+Свободный разговор без скрипта: Никита звонит другу, спрашивает факты через Мимира (`ask_mimir`) и интернет (`search_internet`), пересказывает ответ своими словами, помнит разговор, спорит и перебивает. Сценарий — `tools/voice-realtime/scenarios/friend-call.js`, мост — `mimir-bridge.js`, эмулятор — `two-nikitas.js` + `emulator-bus.js`.
+
+**Найдено на живых прогонах Яндекса (23.12.2026) и исправлено в ядре (`state.js`, `realtime-client.js`):**
+1. Yandex Realtime `speech-realtime-max-tts-live` игнорирует и `create_response:false`, и `interrupt_response:false` — сам открывает ответ на `speech_stopped` и сам отменяет при новом `speech_started` (`reason: turn_detected`); `input_audio_buffer.clear` не поддерживается. Удержать слово можно только отключением VAD (`turn_detection:null`) на время возражения; VAD возвращается по завершении/отмене/реконнекте.
+2. Серверные авто-ответы на отброшенный STT (`discarded_stt`) и поверх речи собеседника (`turn_hold`) подавляются; при `turn_hold` ход не теряется — повторяется после уступки.
+3. В эмуляторе при перебивании второй агент уступает слово (обрывает аудио и отменяет свой ответ); `transitionSemantic` не теряется.
+4. Промпт: запрет озвучивать внутренние рассуждения и «я голосовой помощник / бот / нейросеть» (был реальный дефект — B сказал «я просто голосовой помощник»).
+5. Порог перебивания по умолчанию поднят `3500 → 6500` мс: при 3500 перебивалось 19/20 реплик, при 6500 — 6/19.
+6. `response_cancel_not_active` от Яндекса гасится как штатная гонка (`yandex_cancel_noop`).
+7. Фрагменты VAD: «согласна»/«согласен» из «согласуй» удерживаются окном 800 мс и склеиваются с продолжением; без продолжения — диспатчатся.
+8. Стенд `live-emulate.js`: `pickupWaitMs=0` (эмулятор подаёт сразу деловую фразу) и сдвиг расписания после паузы 900 мс.
+
+**Живые прогоны (Яндекс пополнен):** 29 базовых — **29/29**, 5 положительных — **5/5**, 6 восстановления — **6/6** (манифест `ac56a9ac`, прогоны `91a5ba4a`/`3e7b2146`/`c757ce32`); «два Никиты» 3 мин — **34/34 перебивания `completed`**, 0 отмен, 0 дублей, 0 озвученных мыслей; 90 с с порогом 6500 — 6/6 перебиваний, `bug=0`, пауз >0.8 с — 6 (11.2 с). Локально: `run.js` зелёный, `friend-call` 25/25, `clone.test.js` 5/5.
+
+**Деплой-блокер снят:** прод-оболочка была `20.28.1149` (новее локальной `20.28.1145` — деплой откатил бы прод), оболочка поднята до **`20.28.1150`** (`bump_shell_version.js`), `VER` в `tools/deploy_d580_nikita_20_28_1139.py` обновлён. `shell_guard --expect-version 20.28.1150 --deploy-gate` — **43/43**, `--mojibake-all` — 41/41.
+
+**Осталось:** коммит и деплой — только по явной команде пользователя; затем пилот до 10 звонков на `89160614809` с разбором логов и транскрипции. Отчёт приёмки — `tests/reports/VOICE-REALTIME-ACCEPTANCE.md`.
+
+## D-588 — 25.12.2026: deepseek 1017 → 1214, PlusVibe без :mint, IMAP-шум, уведомления о казне, STT RouterAI, чистка диска
+
+**Заказчик (25.12.2026):** «переведи везде дип сик с 1017 на 1214; пополнил PlusVibe — убери мёртвые модели, замени на живые; почисти диск аккуратно; добавь `Connection failed for account` в шум IMAP; убери IMAP из medium-пуша».
+
+**Причина ТКП-ошибки у Гаджи (gazretov, TO):** 6× `POST /api/tkp/ai-draft` → 502 `ai_unparsed` из-за мёртвой AI-казны (sticky на backup PlusVibe, баланс был −49,96 ₽, канал `:mint` отключён 503). В 12:00 МСК сторож сам вернул `primary` (RouterAI 200).
+
+**Сделано (код, деплой 25.12 12:22, shell 20.28.1156):**
+1. `src/services/ai-models.js`: `MODEL_DEFAULT = deepseek/deepseek-v4.1-flash-1214`; `MODEL_DEFAULT_1017` оставлен legacy-алиасом, `LEGACY_MODEL_MAP` и `normalizeModelId` сводят 1017/`deepseek-v4.1-flash-1017` → 1214; цены 1214 (5/9 ₽ за 1M); `PLUSVIBE_DEFAULT_MODEL = deepseek-v4.1-flash-1214`, из `PLUSVIBE_MODEL_MAP` убран `:mint` (503 у провайдера), 1017/`:mint`/1214 → живой 1214.
+2. `settings.ai_config.openai_model` переведён 1017 → 1214 (SQL UPDATE; ключи/URL не тронуты).
+3. `src/services/llm-balance-watch-cron.js`: дефолт 1214; **`_recipients`**: `COALESCE(name, login, 'ID ' || id)` — раньше читал несуществующие `full_name`/`fio`, запрос молча падал (`.catch`), уведомления «Казна пуста» уходили в пустоту (`notified_users=0`). Проверено на проде: 5 получателей (ADMIN/DIRECTOR_GEN/DIRECTOR_COMM/DIRECTOR_DEV).
+4. `src/services/log-monitor-cron.js`: `[IMAP] Connection failed for account` добавлен в `NOISE_BASE_PATTERNS` (ignore); из `MEDIUM_RE` убрано `Connection failed`; `Authentication failed`/`Sync error` по-прежнему medium. Тест severity 28/28.
+5. STT: `src/services/speechkit.js` — `STT_PROVIDER` по умолчанию `routerai` (было `routerai,yandex,whisper`); `transcribe-routerai.js` — при sticky backup берёт первичный ключ RouterAI (убран `backup_no_stt`); `src/routes/telephony.js` `/calls/:id/transcribe` принимает RouterAI STT (не 503 из-за мёртвого ключа SpeechKit). Живой тест: `STT OK provider=routerai:mistralai/voxtral-small-transcribe-3-0`.
+6. `src/routes/admin-system.js` — паспорт: модель 1214.
+7. `public/v2/assets/index-DlBN6vAa.js` — чанк Composer: `1017 → 1214` (2 вхождения id + 1 label), `1017` не осталось. Внимание: локальная пересборка v2 захватывала 16 чужих незакоммиченных правок из `desktop-v2-src` — откатили `public/v2` из прод-сборки и точечно заменили модель в чанке.
+8. **Чистка диска (98% → 60%, 77 ГБ свободно):** обнулены старые ротации `/var/log/asterisk` (~29 ГБ), удалены снапшоты `/root/snapshots` старше 30 дней (329 записей, 16.6 ГБ), удалены бэкапы `/root/backups` старше 30 дней (48 записей, 22 ГБ; 4 SQL-дампа сохранены), обнулены `/root/.pm2/logs` (1.8 ГБ), удалён `/root/.cache/pip` (1.2 ГБ), `journalctl --vacuum-size=500M` (2.4 ГБ), обнулён docker-лог `asgard-livekit-livekit-sip-1` (1.7 ГБ, контейнер работает), обнулён `/var/log/syslog.1` (373 МБ). Не трогали: текущие `full`/`messages.log` asterisk, свежие снапшоты/бэкапы, SQL-дампы, рабочие worktree/stage.
+9. Тесты: `tests/d588-ai-models-imap-stt.test.js` 19/19, `log-monitor-severity` 28/28, `log-monitor-sight` 5/5, `jest tests/unit/ai-backup-failover.test.js` 13/13.
+
+**Деплой:** snapshot `/root/snapshots/asgard-crm-pre-d588-20261225-122244.tgz`; 8 файлов, md5 OK, `node --check` OK, restart → active, health 200; живой `ai.complete` → `gateway=primary model=deepseek/deepseek-v4.1-flash-1214 text="ок"`; `balance_watch`: primary 200, backup 200 (`deepseek-v4.1-flash-1214`). **Статус:** DEPLOYED.
+
+## D-589 — 26.12.2026: печать JPG (мусор `-quality` в корне приложения) + 409 у PATCH счетов при сохранении карточки реестра
+
+**Заказчик (26.12.2026):** «опять какие-то ошибки, в счетах и принтерах. проверь» → «1 — чини. проверь похожие ошибки и исправь всё, что может сломаться или сломано. 2 — тут подумай как правильнее, изучи все варианты, чтобы это не ломало логику и не рушило безопасность».
+
+### Дефект 1 — печать изображений 500
+- `POST /api/print/upload` (`.jpg`) отвечал 500 «Не удалось преобразовать изображение (.jpg) в PDF». В корне `/var/www/asgard-crm` лежал файл-артефакт `-quality` (403 Б, 18.11.2026) + мусор `=`, `=1150`, `=200`, `215`, `74`, `80` (не в git). `execFile('convert', [... '-quality','92', ...])` запускался с cwd сервиса, и ImageMagick разбирал файл `-quality` как свою опцию → `unable to open image '92'`.
+- Лечение: мусор удалён с прода (и локального `=`); `src/services/print-service.js` — `run()` задаёт нейтральный `cwd: opts.cwd || os.tmpdir()`, `imageToPdf` запасной `-define jpeg:quality=92`, `fontPath` ищет шрифт от `__dirname`; `src/services/preview.js` — `tiffToPng` cwd=temp + запасной `-define jpeg:quality=88`; `src/services/employee-avatar.js` — `spawn` с нейтральным cwd (`const os = require('os')`).
+
+### Дефект 2 — 409 на `PATCH /api/payment-invoices/:id`
+- Карточка реестра (`doc-hub.js`) при КАЖДОМ «Сохранить» шлёт PATCH `{approval_deadline,is_urgent}` в связанную заявку; сервер разрешал `canFixIntent` ТОЛЬКО в `awaiting_dir`. Для `pending_payment`/`paid`/`rework` — 409 «Счёт уже отправлен», ошибка молча гасилась. В логах 26.12: 27× 409 (Piraev, заявки 650 pending_payment, 670 paid, 598…).
+- Решение (осторожно, без ослабления денежных барьеров):
+  1. `src/routes/payment-invoices.js`: `canFixIntent` — статусы `draft/awaiting_dir/pending_payment/rejected/rework` И `!hasPaymentFacts(pay)` И `!isInvoicePaused(pay)` И `!(await hasInvoiceMoney(db, pay))` (частичные платежи). Гейт `hasPaymentFacts` больше не пропускает `intentOnly` для счетов с деньгами.
+  2. `src/routes/doc-registry.js`: `payment_intent_editable` (+ `payment_intent_locked_reason`) — правка только автору заявки (как в PATCH) в допустимом статусе без следов оплаты/паузы.
+  3. `public/assets/js/doc-hub.js`: поля «Согласовать до»/«Срочный» показываются только при наличии заявки и disabled, если нельзя; PATCH уходит только при `payment_intent_editable !== false`, ошибка показывается тостом.
+
+**Попутно найдено (не трогал — чужие выкладки):** 4 файла на проде новее локальных (`app.js`, `attendance-admin.js`, `attendance-tab.js` — геозона 1000/500 м —, `employee.js`). В `restore_asset_sync plan` помечены ПРОД НОВЕЕ (skip), файлы D-589 их не везут. Для `attendance-tab.js` добавлена запись разбора в `tests/reports/ASSET-PROD-DIFF-ACK.json` (`PROD_HANDEDIT` стал 0).
+
+**Тесты:** `tests/d589-print-cwd-invoice-intent.test.js` 13/13; `print-security` 45/45; `print-route` 33/33; `employee-avatar` 35/35; живой тест на проде: `normalizeToPdf(jpg)` → `PRINT_OK kind=image pages=1`; `PATCH 650` (pending_payment) → 200; `PATCH 670` (paid) → 409 `patch_paid_forbidden`; `doc-registry 2496` → `payment_intent_editable=true`, `2519 (paid)` → `false, reason=paid`.
+
+**Деплой:** snapshot `/root/snapshots/asgard-crm-pre-d589-20261226-181129.tgz`; 14 файлов, md5 OK, `node --check` OK; `systemctl restart` → active, health 200; оболочка 20.28.1163. **Статус:** DEPLOYED.
+
+## D-590 — 26.12.2026: срочный счёт после оплаты уходит в блок «Оплачен» (не висит первым в «Моих заявках»)
+
+**Заказчик (26.12.2026):** «в разделе Мои заявки → Согласование счетов у нас есть баннер Срочно… Почему-то срочные счета всегда на первом месте даже когда они уже оплачены. Надо после оплаты передвигать к оплаченным счетам, а не в начале оставлять».
+
+**Причина:** `src/services/my-invoices.js` `ORDER BY` ставил признак «срочный» (`is_urgent OR initiator_intent='urgent'`) ВЫШЕ стадии без оглядки на оплату — оплаченный срочный счёт (`id=670`, paid) навсегда висел первым. Плюс на десктопе плитка «Срочные» считала и оплаченные, а клик по ней (`payStageOf(r).code === 'urgent'`) никогда не совпадал → пустой список.
+
+**Исправлено:**
+1. `src/services/my-invoices.js`: срочность приоритетна только если статус НЕ `paid/archived/expired`, `payment_status` НЕ `paid/cash_issued/cash_received/expense_reported`, и нет следов оплаты (`pp_number/pp_date/payment_doc_id`). Оплаченный срочный уходит в общий блок «Оплачено» (по стадии и id).
+2. `public/assets/js/procurement-page.js`: плитка «Срочные» = только `!payHasMoney(r)`; клик по плитке фильтрует `list` по метке срочности и `!payHasMoney`; подсказка фильтра. Мобильный JSX не менял (бандл `/m/` пересобирается отдельно — сортировка общая серверная).
+
+**Тесты:** `tests/d590-urgent-sort.test.js` 8/8. Живой прогон на проде (`myInvoices` для Piraev, id 4701): всего 74, порядок — `686` (активный срочный возврат), затем 702, 672, 671, 650…; оплаченный срочный `670` на позиции 43 = начало блока `paid`; оплаченные срочные `670,405` в блоке `paid`.
+
+**Деплой:** snapshot `/root/snapshots/asgard-crm-pre-d590-20261226-183538.tgz`; 10 файлов, md5 OK, `node --check` OK; `systemctl restart` → active, health 200; оболочка 20.28.1164. **Статус:** DEPLOYED.
+
+## D-591 — 26.12.2026: Олав (график офиса, дата МСК) + Мимир (сценарий разбора тендера «как Cursor»), живой тест выгрузки под TO
+
+**Причины (разбор диалогов Олава 23–26.12, беседа #1258):**
+1. `mimir-brain.js` правило **0в** «Кто заходил/активность — источника в CRM нет» противоречило правилу 7 «график офиса — смотри схему» → на «кто сегодня был в офисе» Олав отвечал «данных нет».
+2. В промпты `buildVoiceSystem` (мозг) и `buildInstructions` (Live) не передавалась текущая дата МСК → «вчера = 23 декабря» при сессии 26.12 в 00:16.
+3. Инструмента офисного графика не было: путь `describe_schema → query_data` не укладывался в `VOICE_DEADLINE_MS = 12 с` → на таймауте «данных нет».
+4. В `role_presets` у роли TO не было модуля `office_schedule` (в UI «График офиса» открыт) — SQL-доступ Мимира и новый инструмент отвечали TO отказом.
+5. Субагенты/фоновый ресёрч предлагались голосу, чей таймаут 120–180 с против 12 с дедлайна.
+6. На запрос про электробезопасность в Excel (беседа #1293) путь проверен заново; внешний шлюз RouterAI на 26.12 пуст (0.13 ₽ — запрос Мимира стоит 0.72 ₽), поэтому живой прогон выполнен на локальном мок-LLM.
+
+**Исправлено:**
+- `src/lib/msk.js`: `mskNowLine()` — «Сейчас: 26.12.2026, 18:20 МСК (суббота); 26 декабря — это сегодня (2026-12-26), вчера — 2026-12-25» + запрет брать «вчера» из последней даты данных.
+- `src/services/mimir-brain.js`: убрано 0в (замена → `get_office_schedule`/`get_user_activity`, «не отмахивайся до проверки»); дата МСК правилом 0д; 5б различает «не нашёл в записях» и «не успел заглянуть»; дедлайн-ответ «Не успел заглянуть — время вышло…»; `TOOL_STAGE.get_office_schedule`; `VOICE_SKIP_TOOLS` (субагенты, start_research, web_search_multi) и фильтр набора в `runVoiceTurn`; правило 7 → `get_office_schedule` + query_data.
+- `src/services/mimir-live.js`: `buildInstructions` — строка `ВРЕМЯ: …` и запрет «вчера из данных».
+- `src/services/mimir-chat.js`: блок `## СЕЙЧАС` (правило L1 на него ссылалось, блока не было); блок `## РАЗБОР ТЕНДЕРА КАК CURSOR` (сага тендеров → документы/общая папка → цена и «тогда vs сейчас» → параллельный `spawn_agent` → честный вывод «похожих работ нет» / таблица + обсуждение; запись только после `research_finish`).
+- `src/services/mimir-agent-tools.js`: DEFS + HANDLER `get_office_schedule` (staff_plan + office_hours_daily + staff/users/works; дата по умолчанию `mskDay()`; `mode=board|hours|both`; права `tableAllowedForRole('office_hours_daily')` → честный `NO_ACCESS`; пустая дата → `count:0` с датой); в `OBJECT_FREE_TOOLS`.
+- `src/services/mimir-tools-registry.js`: запись `get_office_schedule` (tables `staff_plan`, `office_hours_daily`, `office_presence_flags`, `staff`, `users`, `works`).
+- `src/services/mimir-subagent-types.js`: `saga.allowed_tools` расширен для аналогов (`get_analysis`, `get_smeta`, `get_work`, `compare_prices`, `list_shared_drive`, `read_file`, `search_files`, `find_in_document`, `get_permits`, `get_invoices`, `get_acts`, `search_employees`); write-инструментов нет (фильтр `spawn` подтверждён тестом).
+- `migrations/V586__office_schedule_role_presets.sql`: `can_read=true` на `office_schedule` для ADMIN, TO, HEAD_TO, HEAD_PM, BUH, HR, HR_MANAGER, DIRECTOR_GEN/COMM/DEV, DIRECTOR, OFFICE_MANAGER, CHIEF_ENGINEER (идемпотентно, без понижения).
+- Отчёт `tests/reports/MIMIR-VS-CURSOR-TOOLS-2026-12-26.md`: сверка 652 строк Cursor-набора с 134 инструментами Мимира; полезно добавить первым приоритетом — правка присланного xlsx по ячейкам и read-only прослойка ФСНБ; Shell/браузер/CAD/Figma/Origin — не нужны.
+
+**Тесты:** новые `tests/mimir-office-schedule.test.js` 21/21, `tests/mimir-tender-playbook.test.js` 16/16; обновлён `tools/mimir-live-selfcheck.js` (28/28); зелёные `mimir-live-brain` 12/12, `mimir-live-errors` 34/34, `mimir-tools-registry` 230/230, `mimir-subagents` 45/45, `mimir-export-root-cause` 25/25, `mimir-module-sql-parity` 17/17, `mimir-auto-modes` 24/24, `mimir-research-level` 21/21, `mimir-rbac-pm` 20/20, `mimir-verify-gate` 24/24, `mimir-memory` 38/38, `mimir-d585-chat-leaks` 26/26, `mimir-pagination` 10/10, `mimir-classify` 14/14, `mimir-chat-hygiene` 7/7.
+
+**Живой тест выгрузки под TO (клон `:3100`, `asgard_crm_dev`):**
+- внешний RouterAI: 402 `insufficient_funds` (баланс 0.13 ₽, запрос 0.72 ₽) — внешний блокер, не код;
+- тот же SSE-путь на локальном OpenAI-совместимом мок-LLM (`tools/_mock_llm.js`, `tools/_live_test_to_mimir.js`): `POST /api/mimir-chat/message` 200 SSE; события `start, phase, tool, confirm, done`; `query_data` (права TO на `employee_permits`) → `confirm` `export_query_xlsx` («Выгрузить Excel из запроса»); `blocked:false`, `error:null`, 0.46 с; тестовый TO и его беседы удалены, `:3100`/`:3199` погашены.
+
+**Гейты:** `python tools/shell_guard.py --expect-version 20.28.1164 --deploy-gate` — 43/43 PASS. Скрипт выкладки: `tools/deploy_mimir_olav_fix_20261226.py` (маркеры → shell_guard → тесты → snapshot → tar → md5 → V586 → drain → restart → health → probe).
+
+**Деплой (27.12.2026, по команде пользователя):**
+- Snapshot `/root/snapshots/asgard-crm-pre-mimir-olav-20261227-170138`; 8 файлов, md5 tar + 8 md5 OK; V586 применена и в журнале (`V586__office_schedule_role_presets`, source=targeted); drain active=0; рестарт → active; health 200; 0 `DatabaseError/UnhandledRejection/uncaught`.
+- Probe: `role_presets` office_schedule — 14 ролей (ADMIN, BUH, CHIEF_ENGINEER, DIRECTOR, DIRECTOR_COMM/DEV/GEN, HEAD_PM, HEAD_TO, HR, HR_MANAGER, OFFICE_MANAGER, PM, TO) can_read; `tableAllowedForRole(TO, office_hours_daily)` = true; `mskNowLine` на проде — «Сейчас: 27.12.2026, 17:03 МСК (воскресенье)…»; блок `## РАЗБОР ТЕНДЕРА КАК CURSOR` и `## СЕЙЧАС` в промпте чата; 0в нет, `VOICE_SKIP_TOOLS` = 8.
+- Живой вызов под TO: `get_office_schedule` за 27.12 → 2 чел. (Путков — выходной, Пираев — встреча), за 23.12 → 20 чел. (в офисе 12).
+- Хотфикс 27.12 17:09: `first_in/last_out` — `timestamp without time zone`, `pg` отдаёт `Date`, `String(Date).slice(0,5)` давал «Wed D» → исправлено на `hhmmWallClock` (`src/lib/msk.js`); тест дополнен кейсом с `Date` (22/22); snapshot `/root/snapshots/asgard-crm-pre-office-timefmt-20261227-170925`, md5 `5cfd4f8a…`, рестарт → health 200; probe: «Андросов 09:19-18:23, Газретов 10:35-18:25…», `bad_time=0`.
+- Post-deploy аудит: `restore_asset_sync.py plan` — `differ_prod_newer=4` (чужие `app.js`, `attendance-admin.js`, `attendance-tab.js`, `employee.js`); `audit_silent_reverts --post-deploy` красный по чужим `app.js`/`contracts.js` (наш пакет их не везёт; 3 файла в ACK) — не регресс D-591.
+
+**Баланс шлюзов (27.12.2026 17:04 MSK):**
+- Primary RouterAI: `GET /credits` → **0.09 ₽** (запрос Мимира ~0.33–0.72 ₽ → 402 `insufficient_funds`), но `/balance` и пробный чат — 200.
+- Backup PlusVibe (`gw.plusvibeapi.ru/v1`, ключ len=38): **449.39 ₽**; чат `deepseek-v4.1-flash-1214` → 200 (одна точка); `/models` 200. `llm_balance_watch` показывал `backup_http=503` в момент плановой проверки 16:03 — вручную резерв отвечает 200.
+- Failover сработал сам: `STICKY → backup (PlusVibe): insufficient_funds_on_primary`; живой `aiProvider.complete` → `AI_OK gateway=backup model=deepseek/deepseek-v4.1-flash-1214 text="Работает"`. Пока primary пуст, весь ИИ идёт через PlusVibe; `llm_balance_watch` вернёт primary на `balance_watch_primary_ok`, когда баланс RouterAI позволит запрос.
+
+**Статус:** DEPLOYED. Живой голосовой тест Олава возможен после пополнения баланса голосового шлюза (PlusVibe-голос, `insufficient_funds` в сессии 31 — не проверен отдельно).
+
+## D-592 — 27.12.2026: Мимир — правка присланного xlsx по ячейкам/диапазонам + read-only прослойка ФСНБ/ФГИС ЦС
+
+**Основание:** сверка `tests/reports/MIMIR-VS-CURSOR-TOOLS-2026-12-26.md` — два реальных пробела приоритета 1; остальное (графики/сводные/формат Excel, todo, граф Obsidian) признано ненужным и не делалось.
+
+**Правка xlsx (без новых инструментов):**
+- `src/services/office-edit.js`: `editXlsx` — `cells` (массив `{cell, value}`: число/строка/`=формула`/`null`), `range`+`values` (2D, проверка формы), `cell`+`replace`, `find`+`replace`; неверный лист → отказ со списком; `.xlsm` (макросы) и `.xls` → отказ; результат `{count, what, backup, changed:[{sheet,cell,old,new}], sheets}`. Новая `readXlsx` — значения с адресами `A1/B2`, формулы `=…`, даты `dd.mm.yyyy`, `sheet`/`range`/`limit`, признак `truncated`.
+- `src/services/agent-file-tools.js`: `read_agent_file` для `.xlsx` отдаёт `{kind:'xlsx', cells, text}` с адресами (раньше «бинарный, не прочитать»); `edit_agent_file` пробрасывает `changed`/`sheets`.
+- `src/services/mimir-agent-tools.js`: `read_file` — ветка `.xlsx` (в т.ч. `mode=xlsx`); `edit_shared_file(source='upload_path')` → `editUploadedXlsx`: копия `<исходное>_правленый.xlsx` в `agent_files/{uid}`, оригинал в `uploads/` не меняется (права — `safeUploadPath` + `assertFilePathAccess`), возврат через `attachChangedAgentFile` (SSE `file` + привязка к карточке при `tender_id`); `shared-drive-ops.editFile` отдаёт `changed`/`sheets`.
+- DEFS: `read_file` — `mode: xlsx` + `sheet`/`range`/`limit`; `read_agent_file` — `sheet`/`range`/`limit`; `edit_agent_file`/`edit_shared_file` — `cells`, `range`, `values`, `source=upload_path`, `document_id`, `output_name`.
+- Промпты `mimir-chat.js`: xlsx — сначала адреса (`read_file(mode="xlsx")` / `read_agent_file`), потом `cells`/`range`; файл из карточки — `edit_shared_file(source="upload_path")`, оригинал не перезаписываем.
+
+**ФСНБ/ФГИС ЦС (2 инструмента, read-only):**
+- `src/services/fsnb_bridge.py` (python3.12 + sqlite3 URI `mode=ro`, FTS5): `search`, `rate_get` (префиксы `fer:`/`gesn:`/кириллица, `bases_available`+`ambiguity`), `resolve` (exact → same-name в действующей редакции, без арифметической перенумерации ГЭСНр), `composition` (labor/labor_machinists/machines/materials), `bases`, `index_get`, `index_meta`; атрибуция ФГИС ЦС (Минстрой России, письмо 08.02.2021 № 4350-ИТ/09) в ответах с индексами.
+- `src/services/mimir-fsnb.js`: обёртка `execFile` (`FSNB_PYTHON`, `FSNB_DATA_DIR`/`FSNB_DB`/`FSNB_INDICES_DB`, дефолт `/opt/fsnb/data`), таймаут 15 с, лимит `limit ≤ 50`, никакого SQL от модели.
+- Инструменты `fsnb_lookup` (`search|rate_get|resolve|composition|bases`) и `fsnb_index_get` (`meta|indices`): read-only, в `OBJECT_FREE_TOOLS`, не в `WRITE_TOOLS`, не в `VOICE_SKIP_TOOLS`; в реестре (`tables: []`); промпты `mimir-chat.js` (блок файлов, шаг 3 разбора тендера) и `mimir-brain.js` (правило 6б).
+- `tests/mimir-agent.test.js`: `TOOL_COUNT` 133 → 136 (вчерашний `get_office_schedule` + два ФСНБ).
+
+**Тесты:** новые `tests/mimir-xlsx-edit.test.js` 19/19, `tests/mimir-fsnb.test.js` 22/22 (реальные запросы к локальной базе: search, rate_get `fer:12-01-004-04`, ambiguity, resolve `58-3-1`, composition, bases, index meta/indices + атрибуция); обновлены `tests/agent-file-tools.test.js` (52/52: L3.3 — xlsx с адресами, L4.4 — отказ на несуществующий текст не меняет файл), `tools/mimir-live-selfcheck.js` (30/30: xlsx-режим в DEFS, ФСНБ доступны голосом). Зелёные: `mimir-agent` 21/21, `mimir-tools-registry` 230/230, `mimir-shared-drive` 19/19, `mimir-office-schedule` 22/22, `mimir-tender-playbook` 16/16, `mimir-export-root-cause` 25/25, `mimir-module-sql-parity` 17/17, `mimir-subagents` 45/45, `mimir-chat-hygiene` 7/7, `mimir-live-brain` 12/12, `mimir-live-errors` 34/34, `mimir-auto-modes` 24/24, `mimir-research-level` 21/21, `mimir-rbac-pm` 20/20, `mimir-verify-gate` 24/24.
+
+**Выкладка:** скрипт `tools/deploy_mimir_xlsx_fsnb_20261227.py` (маркеры → shell_guard → тесты → snapshot → tar кода → md5 → базы ФСНБ в `/opt/fsnb/data` (`fsnb.sqlite` 801 МБ, `indices.sqlite` 390 МБ, `manifest.json`, `chmod 0444`) → drain → restart → health → probe fsnb_*/xlsx).
+
+**Деплой (27.12.2026, 22:06–22:18 MSK, по команде пользователя):**
+- Snapshot `/root/snapshots/asgard-crm-pre-mimir-xlsx-fsnb-20261227-220640`; 9 файлов, md5 tar + 9 md5 OK; базы: `fsnb.sqlite` 801 546 240 B, `indices.sqlite` 390 332 416 B, `manifest.json` 8 751 B → `/opt/fsnb/data` (`ubuntu:ubuntu`, `0444`/`0555`); проверка на проде `rates=187045`, `indices=541369`.
+- drain active=0; рестарт → `active`; health 200; 0 `DatabaseError/UnhandledRejection/uncaught`.
+- Probe: `fsnb_lookup rate_get fer:12-01-004-04` → ФЕР-2020, `search «разборка покрытий кровель»` → 2 (ГЭСН-2022), `fsnb_index_get meta` → атрибуция ФГИС ЦС + зоны/периоды, `indices zone=157 period=427` → 45 846 строк, `has_tools: true true count=136`; xlsx: `read_agent_file` → ячейки с адресами `A1`/`B1`, `edit_agent_file(cells)` → `changed B2 1→250, C2 =B2*2`, после чтения `B2=250 C2={formula:'B2*2'}` (временный `_probe_xlsx.xlsx` удалён).
+- Post-deploy: `restore_asset_sync.py plan` — `differ_prod_newer=4` (чужие `app.js`, `attendance-admin.js`, `attendance-tab.js`, `employee.js`); `audit_silent_reverts --post-deploy` FAIL по чужим `app.js`/`contracts.js` (`PENDING_DEPLOY`), `PROD_HANDEDIT: 0` — не регресс D-592.
+
+**Статус:** DEPLOYED.
+
+## D-592 — 27.12.2026: Excel-вложение к еженедельной рассылке допусков (горизонты 30/90 дн., данные для заказа новых)
+
+**Заказчик (26.12.2026):** «к еженедельной рассылке по допускам и удостоверениям прикреплять эксель-таблицу: все допуски/удостоверения, которые просрочены и скоро просрочатся. Обычные — за месяц, МЛСП, ФСБ, БОСИЕТ и прочее — за 3 месяца до истечения. Эксель удобный: 1 лист, одна строка на один допуск, ФИО, телефон и все данные — СНИЛС, паспорт, прописка, всё, что есть, чтобы заказать новые. Проверь, как выгружается, читабельно ли, красиво ли, деплой и верификатор».
+
+**Что сделано:**
+1. `src/services/permits-weekly-excel.js` (новый) — `buildPermitsXlsx(items, opts)`: лист «Допуски и удостоверения», шапка закреплена (`ySplit:1`), автофильтр, 29 колонок (№, Статус, Дней, ФИО, Должность/роль, Телефон, Телефон 2, WhatsApp, СНИЛС, ИНН, Дата рождения, Место рождения, Допуск/документ, Категория, Номер документа, Кем выдан, Дата выдачи, Действует до, Горизонт, Паспорт: серия/номер/кем/код/дата, Прописка, Адрес, Город, Примечание, ID допуска). Даты — настоящие Date + формат `DD.MM.YYYY`, цвет строк по срочности (просрочен/≤14/≤30/≤90), сортировка «горящие сверху», печать: A4 альбомная, `fitToWidth:2`, повтор шапки на каждой странице, `printArea`.
+2. `src/services/permits-weekly-digest.js`: горизонты — обычные 30 дн., offshore (МЛСП, ФСБ, БОСИЕТ, РУКАВ и др.) 90 дн., паспорт 90 дн.; просроченные всегда; в SQL добавлены полные данные сотрудника (телефоны, СНИЛС, ИНН, паспорт, прописка, адрес, город, место рождения) и поля допуска; `buildDigest` собирает xlsx, `sendDigest` кладёт его во вложение письма (`attachments[0]`, contentType xlsx, filename `Допуски_и_удостоверения_YYYY-MM-DD.xlsx`) и упоминает в тексте/HTML; фильтр тестовых сотрудников (`fio ~* '^(тестовый|тестовая|тест|проверка\s+ролей|test)'`); `passportDeadline`: просроченный дедлайн приоритетнее будущего (просроченный 20-летний паспорт больше не выпадает из рассылки, если 45-летний впереди), возвращает `milestone`.
+3. Верификатор (L3, отдельный агент) нашёл 3 бага — исправлены: «Номер документа» больше не подменяется паспортом (`e.passport_data` убран); колонка «ID допуска» = `employee_permits.id` (у паспорта пусто); просроченный паспорт попадает в рассылку. Повторная верификация отметила FAIL по граничным случаям паспорта, но проверка расчётом показала ошибку в датах контрпримеров верификатора (20 лет для b=2006-04-27 наступило в 2026-04, а не 2027; 45 лет для b=1981-09-10 — в сентябре 2026); логика совпадает с продуктовой `mlsp-passes-rules.js` (`overdue` приоритетнее `upcoming`). Добавлены 6 граничных тестов паспорта (milestone 20/45, выдан после 20 лет, будущий 45 за горизонтом).
+4. Тесты: `tests/d592-permits-weekly-excel.test.js` 59/59; d589 13/13, d590 8/8. Проверка на проде: Excel 49 строк (1 шапка + 48 данных: 47 допусков + 1 просроченный паспорт Урачаева, days=-3968), 29 колонок, даты Date (163), автофильтр A1:AC49, pageSetup landscape/fitToWidth 2/printTitlesRow 1:1, цветов 48, тестовых 0; письмо: TO 5 адресов ТО + Cc n.androsov; xlsx 18.9 КБ (PK).
+5. Нумерация: D-591 в ledger занят другой задачей (Олав/Мимир) → эта задача D-592.
+
+**Деплой:** snapshot `/root/snapshots/asgard-crm-pre-d592-20261227-181146.tgz`; 2 файла, md5 OK, `node --check` OK; `systemctl restart asgard-crm` → active, health 200; оболочка 20.28.1164. **Статус:** DEPLOYED.
+
+**Follow-up (27.12.2026, 18:25 MSK, заказчик):** порядок колонок Excel изменён на «Статус → Допуск / документ → ФИО → остальное» (№ уехал в конец); форматирование привязано к ключам колонок (`COLUMNS`), а не к номерам ячеек. Тест D-592 — 63/63 (добавлены проверки порядка колонок). Передеплоено (snapshot `/root/snapshots/asgard-crm-pre-d592-20261227-182516.tgz`), health 200. **Верификатор (L3): VERIFIED** (59/59 на момент проверки; после follow-up — 63/63).
+
+## D-593 — 27.12.2026: разбор утреннего «Конвейер счетов: 1 FAIL» (позиции #695/#696, «Добро», #2163/#2402)
+
+**Заказчик (27.12.2026):** «Проверь, что за проблема. Что за „Добро“? Кто-то на почту счета отправляет? Кто-то через почту согласует счета? Все баги закрыл, которые за вчера и сегодня обсуждали?»
+
+**Что такое «Добро».** Механика из V398/`src/services/approval-thread.js`: директор (Гажилиев, `go@asgard-service.com`, id 3456 — настройка `doc_approver_user_id`) отвечает на письмо-заявку по счёту словом «Добро»; `approval-detector` распознаёт согласие, `handleApprovalReply` проверяет отправителя по точному адресу (fail-closed), находит заявку по треду / references / номеру счёта в теме и применяет `payment-mail.applyDecision('approve')` от лица директора. Счета на почту **не отправляют** — почта только канал согласования. Если заявки в треде ещё нет, согласие сохраняется в `doc_approval_grant` (TTL 72 ч, гасится `expireStaleGrants`). `grant#32/#33` — это отложенные «Добро» от 27.11 и 30.11 на письма «Тендерный отдел. Счет на оплату тарифа на ЭТП ГПБ» и «Офис: Счет ООО Интернет Решения»; заявок по ним не создавали, согласия погашены по TTL (`[просрочено, не применено]`) — это не потеря и не ошибка, просто информационное предупреждение (проверяет инициатор).
+
+**Почему #695/#696 без позиций.** Оба счёта заведены вручную 24.12.2026 (695 — «АГПЗ (офис)», 696 — Тумаева, OFFICE_MANAGER), у обоих `line_items_json = []`. При создании шёл фоновый `recognize` — в логах `[AI Provider] HTTP 503 … deepseek-v4.1-flash-1017 :mint` и `402 insufficient_quota` (та самая мёртвая казна PlusVibe 24.12, до D-588 25.12). Текстовый слой PDF был (2437 и 1892 симв.), но ИИ не ответил — позиции не записались. Сейчас казна жива (D-588), поэтому штатная утилита `tools/backfill_invoice_lines.js --ids 695,696 --ai --apply` восстановила позиции: #695 — 6 позиций на 9 475,95 ₽ (сходится), #696 — 2 позиции на 33 182,10 ₽ (сходится). Это штатная запись только `line_items_json` (суммы/статусы не тронуты).
+
+**Результат на проде после дозаполнения:** `node tools/pipeline_check.js` → **PASS: 21, FAIL: 0, предупреждений: 9** (было 19/1/10). Остались только `note`-предупреждения (не блокируют): доставка не уточнена (20), договор-оферта без цифр, 148 разовых без рамочного договора, `grant#33` без заявки, #695/#700 ждут >48ч, `#2163/#2402` spend=work без объекта, ответственный не задан (#695/#700/#702), заявки на согласовании без документа реестра (#695/#700/#702). #2163/#2402 — старые оплаченные счета (заявки 383/551), `doc_registry.spend_kind='work'` без `work_id` (данные исторические; у заявок `spend_kind` пуст — счёт «не упадёт в проект», предупреждение, не FAIL).
+
+**Статус:** исправлено на проде штатной утилитой (без деплоя кода); D-593.
+
+## D-595 — 28.12.2026: «Академия Асгарда» падает при перерисовке — `TypeError: layout is not a function`
+
+**Заказчик (28.12.2026):** «Проверь логи за 24 часа. Мне Мимир пишет, что есть какие-то ошибки — заметные и срочные. Проверь, что живо, а что уже починили» → затем «Давай чини».
+
+**Симптом (прод, 28.12 09:46:35, 09:49:36, 09:51:26):** `TypeError: layout is not a function at render (office_academy.js:297:11)`, `#/office-academy`. Пользователи `d.kartunov` (id 4705) и `r.zuban` (id 4697), IP 91.232.13.114, Chrome 159 / Yandex 26.11. Это уровень `urgent` в `log-monitor-cron.js` (`is not a function` → `URGENT_TEXT_RE`), поэтому Мимир и сообщил о «срочных».
+
+**Причина (две):**
+1. `public/assets/js/office_academy.js` в трёх местах перерисовки (строки 418, 637, 738) передавал `window.AsgardLayout ? AsgardLayout.layout : null`. Глобала `AsgardLayout` в проекте нет вообще — всегда уходил `null`, а `render()` на строке 297 зовёт `await layout(...)` → падение. При первом открытии страница работает, потому что роутер в `app.js` передаёт `layout` замыканием; падает при обновлении после модалки/квиза/перечитывания урока.
+2. В `public/assets/js/app.js` присваивание `window.layout = layout` лежало внутри функции `placeholder()`, которую никто не вызывает (вызовов `placeholder(` в файле нет). Значит, глобал `window.layout` не появлялся никогда.
+
+**Правки:**
+- `public/assets/js/office_academy.js` — все 3 места: `render({ layout: window.layout || null, title: 'Залы Асгарда' })`; упоминаний `AsgardLayout` не осталось.
+- `public/assets/js/app.js` — экспорт `window.layout = layout;` вынесен из `placeholder()` в тело IIFE сразу после `layout()` (рядом с `asgard:layout-ready`).
+- Оболочка поднята `20.28.1164 → 20.28.1165` (`node tools/bump_shell_version.js`): `index.html`, `sw.js`, `h/*`, `ting*`, `oil-asgard`.
+- Тест `tests/d595-office-academy-layout.test.js` — 3/3 PASS (нет `AsgardLayout`; 3 перерисовки через `window.layout`; экспорт вне `placeholder()`).
+- Deploy-скрипт `tools/deploy_d595_office_academy_layout.py` (маркеры → `shell_guard` → snapshot → tar → md5 → `node --check`).
+
+**Pre-deploy гейты (все зелёные):** `shell_guard --expect-version 20.28.1165 --deploy-gate` — 43/43 PASS, `HEAD=0a629e97`, `.last-verified=c9d15de3`, деплой-путей=0; `verify_index_tags.js` — 0 MISSING/DUPLICATE/BROKEN; `verify_vendor_bundles.js` — 10/10; `audit_silent_reverts.js --pre-deploy` — `PROD_HANDEDIT=0` (PENDING_DEPLOY=2: `attendance-tab.js`, `employee.js` — чужая прод-работа, не трогали); `restore_asset_sync.py plan` — exit 0 (3 prod-newer чужих файла, не в очереди); `verify_rp_modal_render.js` — 19/19.
+
+**Деплой (28.12.2026, 10:25 MSK):** snapshot `/root/snapshots/asgard-crm-pre-d595-20261228-102505.tgz`; 10 файлов, md5 OK; `node --check` OK; рестарт сервиса не требовался (фронт), health 200 (после короткой паузы). Проверка на проде: `ASGARD_SHELL_VERSION = '20.28.1165'`, `SHELL_VERSION = '20.28.1165'`, `window.layout || null` — 3 вхождения, `AsgardLayout` — 0, `window.layout = layout` — строка 1256; живые ответы `https://asgard-crm.ru/assets/js/office_academy.js?v=20.28.1165` → 3, `app.js?v=20.28.1165` → 1. Ошибок `layout is not a function`/`client-error` после 10:25:30 — 0 (старые записи 09:46–09:51 и 10:24–10:25 были на кэше `?v=20.28.1164`).
+
+**Попутно разобрано (логи за 24 часа):**
+- `D-594` (деплой 28.12 09:38, `daily-presence.js`) — уже починен: 44×400 `week_incomplete` до 09:38 (календарь праздников грузился только на диапазон присланных дат, 31.12 и 01.01 не попадали в `cal`); после деплоя 400 прекратились. В ledger запись D-594 не заведена — это чужая выкладка.
+- 32×502 в 09:38 — рестарт сервиса при деплое D-594.
+- 6×L40 `body must have required property 'login'` — пустые пробы `/api/auth/login` с localhost, не влияют.
+- 403/404 скан-запросы (`NEMESIIS-RCE`, `/.well-known/assetlinks.json`, `/app.js`, `/api/mcp`) — внешнее сканирование.
+- 5xx приложения за сутки — 0.
+
+**Статус:** DEPLOYED (фронт, 20.28.1165). L2 — отдельный верификатор не требовался; регрессионный тест 3/3 и live-проверка ассетов приложены.
+
+
+## D-596 — 28.12.2026: работа #424 «НЗНП» — деньги в карточке и фин-отчёте, НДС договора, допсоглашения
+
+**Запрос (Антон Яковлев, PM #424):** «не понимает, куда вносить что уже получено и где видно, сколько осталось получить и когда; в фин. отчёте должно быть видно, что пришло и что должно прийти; не понятно, цена договора с НДС или без; нет привязки к договору, где указывать допсоглашения, если в договоре НДС, а в ДС без НДС».
+
+**Что было.**
+- План поступлений (#424: 4 этапа = 35 128 782,88 = остаток после аванса) не имел факта оплаты по этапу; «Остаток получено» лежал в карточке «Закрытие» и с этапами не был связан; статус «просрочен» не показывался; сводки «договор / получено / осталось» не было.
+- Фин-отчёт (GET /api/works/:id/financial-summary) считал «Оплата заказчиком» только из таблицы incomes. У #424 там пусто → отчёт показывал получено 0, дебиторка 49,7 млн, хотя аванс 14 626 621,24 ₽ внесён в карточке. eceived / due_to_customer в ответе не было вовсе.
+- syncWorkFinanceFromDocs (кнопка «Обновить из счетов/актов») затирал ручной аванс нулём, если счетов/актов нет.
+- В карточке работы не было поля НДС договора (в БД works.vat_pct есть), а в форме договора реестра поле at_pct не показывалось и не сохранялось (хотя API его принимает).
+- Допсоглашения (работы work_kind='addendum') из карточки работы не видны и не редактировались.
+
+**Что сделано.**
+- Миграция V587__work_receipt_plans_paid (применена на проде): work_receipt_plans.paid_amount, paid_date.
+- src/routes/works.js:
+  - GET /:id/receipt-plans — этапы с paid_amount/paid_date/status (planned|partial|paid|overdue)/payment_pct, сводка plans_sum / plans_paid / plans_left / advance_received / balance_received / received_total / contract_left;
+  - PATCH /:id/receipt-plans/:planId/pay — отметка оплаты этапа (сумма ≤ остатка этапа, дата), пересчёт works.balance_received и payment_date_fact;
+  - PUT /:id/receipt-plans — сохраняет факт оплаты этапов (по id/seq), синхронизирует alance_received;
+  - GET /:id/addenda — список ДС работы с суммой/НДС и итогом «договор + ДС»;
+  - POST /addendum — ДС наследует contract_id родителя;
+  - inancial-summary — фактические поступления из карточки (аванс + оплаченные этапы), eceived, due_to_customer, eceipt_plans, строки payments.items (аванс, этапы: оплачено/остаток, incomes без дублей), payments.plans_left.
+- src/services/inflow-schedule.js: syncWorkFinanceFromDocs не обнуляет ручной аванс/остаток при отсутствии документов, учитывает оплату этапов; график поступлений показывает остаток этапа (mount_open = amount − paid_amount) и не тянет оплаченные этапы.
+- public/assets/js/pm_works.js: блок «План поступлений» — сводка (договор / получено (аванс + этапы) / осталось), колонки «Получено, ₽» и «Статус», кнопка «Оплачен»; поле «НДС договора, %» и подсказка «без НДС / НДС / с НДС»; блок «Доп. соглашения» (список, создание, правка); в карточке договора — показ НДС и в списке поиска.
+- public/assets/js/work_report.js: «Оплата заказчиком» из карточки работы + таблица «План поступлений» (сумма, срок, получено, статус), Excel-лист «Оплата» дополнен планом.
+- public/assets/js/contracts.js + src/routes/contracts.js: форма договора сохраняет at_pct; карточка договора показывает «Сумма (с НДС) · НДС X% (сумма НДС)», в списке работ — НДС и пометка ДС.
+- React v2 (desktop-v2-src) — правки откачены: заказчик работает только в ваниле.
+
+**Проверка.** 	ests/unit/v587-receipt-plans-pay.test.js на клоне — **43/43 PASS** (план → оплата этапа → пересохранение → financial-summary → sync-finance → addenda; негативные: повторная оплата 400, переплата 400). Прод: статика 8/8 (	ools/verify_d596_prod.js), health 200, shell 20.28.1166; estore_asset_sync plan → 	o_upload=0; ledger.
+
+## D-597 — 28.12.2026: НДС в расходах #424 «НЗНП» потерян при вводе/восстановлении (1 172 строки, 33,97 млн ₽)
+
+**Жалоба (А. Яковлев):** «80 % расходов с НДС, а в фин. отчёте они без НДС».
+
+**Причина (данные, не логика).** У 1 172 расходов (20 работ; #424 — 32 строки) work_expenses.amount равна doc_registry.amount_gross (С НДС), но at_amount=0/NULL, at_basis='net', mount_ex_vat=amount, при этом в реестре has_vat=true, НДС 22 % (в т.ч. doc_registry.vat_amount > 0). Отчёт честно считал их нетто → вычет терялся. Источники: массовый импорт 05.10.2026 (1 464 строки, created_by=1) и 	ools/restore_lost_work_expenses.js (06.12.2026, 54 строки — вставлял только mount без НДС-полей).
+
+**Что сделано.**
+- Данные: 	ools/fix_expense_vat_from_registry.js --apply на проде — 1 172 строки, НДС восстановлен 33 970 266,92 ₽ (at_amount = d.vat_amount, at_rate в %, mount_ex_vat = amount_gross − vat_amount, at_basis='gross'; mount не менялся). По #424: НДС к вычету 68 246 → **1 850 325,23 ₽**, нетто расходов 15 646 120 → 13 864 041,50 ₽ (по сумме 82 строк без новой ручной строки 7627). Снимок до правки: 	mp/_vat_snapshot_prod.txt (1 172 строки).
+- src/services/vat-calc.js: esolveExpense при at_amount=0, at_rate>0, at_basis='net' → inconsistent:true, vatMissing:true (раньше молча считал нетто).
+- src/routes/works.js: inancial-summary добавляет такие строки в data_quality (eason='vat_missing_with_rate', severity material).
+- 	ools/restore_lost_work_expenses.js: при восстановлении пишет at_rate/vat_amount/amount_ex_vat/vat_basis из реестра.
+- Деплой: 	ools/deploy_d597_vat_fix.py (snapshot, md5, node --check, restart, health 200).
+
+**Проверка.** После правки на проде: lost_left = 0; #424 — 42 строки с НДС, at = 1 850 325,23 ₽; 	ests/vat-calc.test.js 23/23.
+
+## D-598 — 28.12.2026: НДС в плане поступлений + недосчёты плана (просрочка, ДС, «не разложено»)
+
+**Вопрос заказчика:** «в плане поступлений (35 128 782,88) есть указание с НДС или без? Проверь, что ещё не учтено и неправильно считается».
+
+**Что было.**
+- У этапа плана не было признака НДС: сумма — просто число, подписи «с НДС» ни в карточке, ни в графике, ни в фин-отчёте. Никто не мог понять, брутто это или нетто.
+- В графике поступлений плановый этап всегда получал status_ui='awaiting_pay' — просроченные этапы (у #424: 3 этапа на 34,3 млн сроками 22/25.12) НЕ попадали в KPI «Просрочено» и в фильтр (показывались только по дате, а в statusLabel/statusClass «предв.» перекрывал «просрочен»).
+- «Осталось получить» считалось только от contract_value — доп. соглашения (ДС) в остаток не входили.
+- В графике: у плановых строк data-id брался из invoice_id (null) в календаре/дне, поэтому клик по плану в календаре не находил строку; в блоке «без срока» — тоже.
+- inancial-summary: atPct работы   подменялся дефолтом 22; ДС наследовал parent.vat_pct || 20 (0 превращался в 20).
+
+**Сделано (V588 + код, прод).**
+- Миграция V588__work_receipt_plans_vat: work_receipt_plans.vat_pct (NULL = ставка работы, 0 = без НДС, 20/22 = своя). **Канон: mount этапа — ВСЕГДА С НДС** (деньги, приходящие на счёт); paid_amount — тоже с НДС.
+- src/services/receipt-plans.js (новый) — единый расчёт: effectiveVatPct, splitVat, mapPlan (статус paid/overdue/partial/planned, vat/net/left_vat/left_net), summarizePlans, loadAddendaValue, uildReceiptSummary (договор + ДС, получено, осталось, просрочено, не разложено), локальная дата 	odayLocalIso.
+- src/routes/works.js: GET/PUT/PATCH receipt-plans и financial-summary через сервис; at_pct работы 0 не подменяется; приоритет статуса: paid → overdue → partial → planned; ДС наследует 0 % родителя; в eceipt_summary отдаются 	otal_contract / addenda_value / plans_vat / plans_net / plans_left_vat / plans_overdue / unplanned_left.
+- src/services/inflow-schedule.js: просроченный плановый этап → status_ui='overdue' (идёт в KPI «Просрочено»), в item добавлены at_pct / vat_amount / amount_net; выборка плана берёт works.vat_pct.
+- pm_works.js: колонка «НДС, %» (пусто = как у работы, 0 = без НДС), подсказка «в т.ч. НДС X%: ...», сводка из 4 плиток (Договор+ДС / Получено / Осталось с НДС / Просрочено), «не разложено по этапам».
+- work_report.js: таблица плана с колонками «Сумма (с НДС) / В т.ч. НДС / Остаток», строка остатка по плану с НДС и просрочкой, Excel-лист «Оплата» с НДС, ДС и остатком.
+- illing_inflow.js: просрочка важнее «предв.», НДС этапа в карточке строки, исправлен data-id плановых строк в календаре/дне/«без срока».
+- Оболочка 20.28.1167.
+
+**Проверка (клон).** 	ests/unit/v588-receipt-plans-vat.test.js — **42/42**; 	ests/unit/v588-inflow-planned.test.js — PASS; 	ests/unit/v587-receipt-plans-pay.test.js — **43/43** (обновлён: частично оплаченный этап с истёкшим сроком = overdue).
+
+**Прод (факт по #424):** 4 этапа 35 128 782,88 = остаток после аванса 14 626 621,24; НДС работы 20 % → в т.ч. НДС в этапах **5 854 797,14 ₽**, без НДС 29 273 985,74 ₽; этапы 1–3 (34 328 782,88, сроки 22/25.12) — **просрочены**, этап 4 (800 000, 11.01.2027) — ждём; plans_overdue=34 328 782,88 (3), unplanned_left=0, overdue в KPI графика = 34 328 782,88. Деплой deploy_d598_plan_vat.py, snapshot pre-d598-20261228-215922, health 200.

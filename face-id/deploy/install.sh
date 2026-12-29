@@ -28,6 +28,12 @@ echo "  → $SNAPDIR/nginx-asgard-crm-pre-face-$STAMP.conf"
 
 log "2/9 каталоги и права"
 install -d -o www-data -g www-data -m 0750 "$APP" "$APP/models" "$APP/web"
+# D-587: asgard-crm работает под ubuntu и запускает .venv/bin/python для
+# вырезания фона портрета. Без ACL на /opt/asgard-face (0750 www-data) spawn
+# падает EACCES и портрет сотрудника не готовится. Даём только обход/чтение.
+if command -v setfacl >/dev/null 2>&1; then
+  setfacl -m u:ubuntu:r-x "$APP"
+fi
 install -d -o www-data -g www-data -m 0700 "$DATA" "$DATA/photos"
 install -d -m 0750 /etc/asgard-crm
 

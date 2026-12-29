@@ -507,6 +507,38 @@ function decorate(row, viewerId, extra) {
     out.payment_is_paused = !!(row.payment_pause_reason && String(row.payment_pause_reason).trim());
     out.payment_pause_label = out.payment_is_paused
       ? ('На паузе: ' + String(row.payment_pause_reason).trim()) : null;
+    /* D-589 (26.12.2026): карточка реестра показывает «Согласовать до» и
+       «Срочный счёт» — они живут в заявке (payment_invoices), а не в реестре.
+       Раньше карточка ВСЕГДА слала PATCH в заявку при сохранении, и для
+       счетов в статусе после awaiting_dir (pending_payment/paid/rework)
+       сервер отвечал 409, хотя человек всего лишь жал «Сохранить» в реестре.
+       Отдаём признак, можно ли править эти поля сейчас: инициатору (или
+       ADMIN/PROC/директору — у них PATCH-права на чужие счета нет, см.
+       payment-invoices.js isPriv в PATCH) в статусах draft/awaiting_dir/
+       pending_payment/rejected/rework, кроме счетов с признаками оплаты/паузы. */
+    const paySt = String(row.payment_invoice_status || '').toLowerCase();
+    const payPs = String(row.payment_invoice_pay_status || '').toLowerCase();
+    const isInvoiceAuthor = viewerId != null
+      && Number(row.payment_invoice_created_by) === Number(viewerId);
+    const hasMoneyTraces = !!(
+      paySt === 'paid' || payPs === 'paid'
+      || payPs === 'cash_issued' || payPs === 'cash_received' || payPs === 'expense_reported'
+      || String(row.pp_number || '').trim() || row.pp_date || row.has_pp || row.has_pp_file
+      || Number(row.paid_amount || 0) > 0 || row.pay_status === 'partial'
+    );
+    const intentEditableStatus = ['draft', 'awaiting_dir', 'pending_payment', 'rejected', 'rework'].includes(paySt);
+    /* Право правки — как в PATCH /api/payment-invoices/:id: только АВТОР заявки
+       (сервер сверяет created_by с req.user.id), статус допускает правку,
+       денег ещё не было и счёт не на паузе. */
+    out.payment_intent_editable = !!row.payment_invoice_id
+      && isInvoiceAuthor && intentEditableStatus && !hasMoneyTraces && !out.payment_is_paused;
+    out.payment_intent_locked_reason = out.payment_intent_editable
+      ? null
+      : (!row.payment_invoice_id ? 'no_invoice'
+        : (!isInvoiceAuthor ? 'not_owner'
+          : (out.payment_is_paused ? 'paused'
+            : (hasMoneyTraces ? 'paid'
+              : (paySt === 'archived' ? 'archived' : 'not_draft')))));
     // Записка инициатора бухгалтерии (баннер в карточке). `unread` нужен,
     // чтобы снимать его после прочтения, а не показывать вечно.
     const noteText = String(row.initiator_buh_note || '').trim();

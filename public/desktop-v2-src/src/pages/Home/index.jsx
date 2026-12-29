@@ -21,6 +21,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/api/useAuth';
 import { api } from '@/api/client';
+import { namePatronymic } from '@/lib/personName';
 import { useModal, PickerModal, ConfirmModal } from '@/modals';
 import { toast } from '@/modals/Notifications';
 import { Btn } from '@/modals/parts';
@@ -303,7 +304,7 @@ export default function Home() {
         Для обычных страниц используй <TopActionsBar /> из @/blocks/Blocks.
       */}
       <HomeHeader
-        userName={user.name || user.login}
+        userName={namePatronymic(user.name || user.login, user.patronymic) || user.login}
         role={user.role}
         widgetsCount={layout.length}
         onAdd={handleAddWidget}

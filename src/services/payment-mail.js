@@ -1618,7 +1618,7 @@ async function applyInvoiceFields(db, pay, docId) {
               -- не подставлялось. Заполняем ПУСТОЕ — ручную правку не ломаем.
               counterparty_name = CASE WHEN COALESCE(TRIM(d.counterparty_name),'') = ''
                                           OR d.counterparty_name = 'Контрагент из заявки'
-                                       THEN COALESCE(NULLIF($42,''), d.counterparty_name)
+                                       THEN COALESCE(NULLIF($38,''), d.counterparty_name)
                                        ELSE d.counterparty_name END,
               comment_text    = CASE WHEN COALESCE(TRIM(d.comment_text),'') = '' THEN $13 ELSE d.comment_text END,
               -- V483: за чей счёт доставка. Правило то же, что у comment_text:
@@ -1630,7 +1630,7 @@ async function applyInvoiceFields(db, pay, docId) {
               -- значения из заявки в карточке оставался бы старый источник
               -- (или NULL), и UI не мог бы показать «распознано, проверьте».
               delivery_payer_source = CASE
-                WHEN COALESCE(NULLIF(d.delivery_payer,''), '') = '' THEN COALESCE($43, d.delivery_payer_source)
+                WHEN COALESCE(NULLIF(d.delivery_payer,''), '') = '' THEN COALESCE($39, d.delivery_payer_source)
                 ELSE d.delivery_payer_source END,
               -- ═══ V544 (03.12.2026): поля реестра, которых заявка раньше не несла.
               -- Правило то же, что у доставки: заполняем ПУСТОЕ, ручную правку
@@ -1724,9 +1724,13 @@ async function applyInvoiceFields(db, pay, docId) {
         scanAttach,
         Array.isArray(pay.line_items_json) && pay.line_items_json.length
           ? JSON.stringify(pay.line_items_json) : null,
-        // $42/$43 — 04.12.2026 (Виктория): имя контрагента и источник доставки
+        // $38/$39 — 04.12.2026 (Виктория): имя контрагента и источник доставки
         // в ветке «строка уже существует». Раньше обновлялись только в INSERT,
         // поэтому у строк, заведённых из почты, имя и источник оставались старыми.
+        // Нумерация — по факту списка параметров (39 элементов, $1..$39), а не
+        // по номерам колонок: до 20.12.2026 здесь стояло $42/$43, которых в
+        // запросе не было → Postgres падал с «could not determine data type of
+        // parameter $38» (D-580), и поля счёта молча не переносились.
         pay.supplier_name ? String(pay.supplier_name).slice(0, 250) : null,
         ['ai', 'manual'].includes(String(pay.delivery_payer_source || ''))
           ? pay.delivery_payer_source

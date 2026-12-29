@@ -203,6 +203,12 @@
   justify-content: space-between;
 }
 
+.welcome-v2-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
 .welcome-v2-form-actions {
   display: flex;
   gap: 10px;

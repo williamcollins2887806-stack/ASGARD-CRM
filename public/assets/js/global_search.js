@@ -12,6 +12,7 @@ window.AsgardSearch = (function(){
 
   const NAV_GROUPS_FOR_SEARCH = [
     { icon: '🏠', label: 'Главная', route: '#/home' },
+    { icon: '🔎', label: 'Все заявки и тендеры', route: '#/feed' },
     { icon: '📋', label: 'Тендеры', route: '#/tenders' },
     { icon: '⚒️', label: 'Работы', route: '#/pm-works' },
     { icon: '💰', label: 'Финансы', route: '#/finances' },
@@ -239,6 +240,7 @@ window.AsgardSearch = (function(){
           ${renderResults([], '')}
         </div>
         <div class="search-footer">
+          <button class="btn ghost mini" id="openUnifiedFeed" type="button" title="Открыть общую ленту заявок и тендеров">🔎 Все заявки и тендеры</button>
           <span><kbd>↑</kbd><kbd>↓</kbd> навигация</span>
           <span><kbd>Enter</kbd> открыть</span>
           <span><kbd>Esc</kbd> закрыть</span>
@@ -334,6 +336,11 @@ window.AsgardSearch = (function(){
     });
     
     $('#closeSearch').addEventListener('click', closeSearchModal);
+    $('#openUnifiedFeed')?.addEventListener('click', () => {
+      const q = String(input.value || '').trim();
+      closeSearchModal();
+      location.hash = '#/feed' + (q ? '?q=' + encodeURIComponent(q) : '');
+    });
     
     bindResultEvents();
     input.focus();

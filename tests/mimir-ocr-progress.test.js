@@ -130,7 +130,9 @@ console.log('\n=== 4. КЛИЕНТ: десктоп и мобильный ===');
     assert.ok(/prAct\.text = prText/.test(desk), 'строка действия не обновляется');
   });
   check('десктоп перерисовывает блок «Думаю» по прогрессу (kind=delta)', () => {
-    assert.ok(/obj\.type === 'tool' \|\| obj\.type === 'progress'\) \? 'delta'/.test(desk),
+    // D-580: к progress добавился research (та же ветка paint), а перенос строки
+    // между условием и `? 'delta'` — обычное форматирование; проверяем по смыслу.
+    assert.ok(/\(obj\.type === 'tool' \|\| obj\.type === 'progress'(?:\s*\|\|\s*obj\.type === 'research')?\)\s*\?\s*'delta'/.test(desk),
       'progress не вызывает paint()');
   });
   const mob = read('public/mobile-app/src/pages/Mimir.jsx');

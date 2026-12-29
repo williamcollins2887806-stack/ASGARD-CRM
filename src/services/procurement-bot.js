@@ -19,6 +19,7 @@
  */
 
 const green = require('./green-api');
+const { namePatronymic } = require('../lib/person-name');
 
 // Парсер строки списка — переиспользуем ту же логику, что в procurement.js
 const PROC_UNITS = ['метров','мешков','штука','рулонов','литров','тонн','штук','мешок','рулон','метр','смены','смен','упак','компл','банка','пачка','вёдер','ведро','пара','пар','шт','кг','уп','м','т','л']
@@ -208,7 +209,7 @@ async function handleMessage(db, createNotification, chatId, text, reply) {
     const works = await getActiveWorks(db, user.id);
     if (works.length === 0) {
       await upsertSession(db, chatId, { user_id: user.id, state: 'awaiting_items', draft_json: {} });
-      await reply(`👋 Здравствуйте, ${user.name || ''}!\nУ вас нет активных работ — заявку создам без привязки.\n\nПришлите список материалов (по строке на позицию).`);
+      await reply(`👋 Здравствуйте, ${namePatronymic(user.name) || ''}!\nУ вас нет активных работ — заявку создам без привязки.\n\nПришлите список материалов (по строке на позицию).`);
       return;
     }
     await startWorkSelection(db, chatId, user, works, reply);
@@ -246,7 +247,7 @@ async function startWorkSelection(db, chatId, user, works, reply, pendingText) {
   if (pendingText) draft.pending_text = pendingText;
   await upsertSession(db, chatId, { user_id: user.id, state: 'awaiting_work', draft_json: draft });
   let list = works.map((w, i) => `${i + 1}. ${workLabel(w)}${w.city ? ' — ' + w.city : ''}`).join('\n');
-  await reply(`👋 Здравствуйте, ${user.name || ''}!\nНа какую работу заявка? Отправьте номер:\n\n${list}`);
+  await reply(`👋 Здравствуйте, ${namePatronymic(user.name) || ''}!\nНа какую работу заявка? Отправьте номер:\n\n${list}`);
 }
 
 module.exports = { handleMessage, parseTextLine, findUserByPhone, getActiveWorks, _chatToPhone: chatToPhone };

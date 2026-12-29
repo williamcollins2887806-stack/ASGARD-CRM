@@ -438,8 +438,10 @@ window.AsgardCustomDashboard = (function(){
   async function renderWelcome(el, user) {
     const hour = new Date().getHours();
     const _fullName = user.name || user.login;
-    const _firstName = (_fullName || "").split(" ")[0];
-    const name = _firstName || _fullName;
+    // Единое обращение «Имя Отчество» (см. src/lib/person-name.js).
+    const name = (window.AsgardPersonName
+      ? AsgardPersonName.namePatronymic(_fullName, user.patronymic)
+      : (_fullName || "").split(" ")[0]) || _fullName;
 
     let greetLabel;
     if (hour >= 6 && hour < 12) greetLabel = 'Доброе утро';

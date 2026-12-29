@@ -1259,7 +1259,8 @@ window.AsgardPmWorksPage=(function(){
             </div>
             <div style="font-size:11px;opacity:.75;margin-top:4px">Рамочный договор можно привязать к нескольким работам. Отсрочка для графика — из договора.</div>
           </div>
-          <div><label>Стоимость договора</label><input id="w_value" value="${esc(w.contract_value!=null?String(w.contract_value):"")}" placeholder="руб."/></div>
+          <div><label>Стоимость договора (с НДС)</label><input id="w_value" value="${esc(w.contract_value!=null?String(w.contract_value):"")}" placeholder="руб."/><div id="w_value_hint" style="font-size:11px;opacity:.7;margin-top:3px"></div></div>
+          <div><label>НДС договора, %</label><input id="w_vat_pct" type="number" min="0" max="99" step="1" value="${esc(String(w.vat_pct!=null?w.vat_pct:20))}" placeholder="20"/></div>
           <div><label>Аванс %</label><input id="w_adv_pct" value="${esc(w.advance_pct!=null?String(w.advance_pct):"30")}" placeholder="30"/></div>
           <div><label>Аванс получено</label><input id="w_adv_got" value="${esc(w.advance_received!=null?String(w.advance_received):"0")}" placeholder="руб."/></div>
           <div><label>Дата аванса факт</label><input type="date" id="w_adv_date" value="${esc(String(w.advance_date_fact||"").slice(0,10))}"/></div>
@@ -1270,19 +1271,34 @@ window.AsgardPmWorksPage=(function(){
           <div style="grid-column:1/-1"><button type="button" class="btn ghost mini" id="w_sync_inflow">Обновить из счетов/актов</button></div>
         </div>
 
+        <!-- V587: доп. соглашения к работе (цены, НДС) -->
+        <div class="cr-f-section" id="w_addenda_section"><span class="cr-f-section__icon" style="color:var(--blue-l)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span><span>Доп. соглашения</span></div>
+        <div id="w_addenda_box" style="margin-bottom:12px">
+          <div id="w_addenda_summary" style="display:grid;grid-template-columns:repeat(3,minmax(120px,1fr));gap:8px;margin:0 0 10px"></div>
+          <div id="w_addenda_list" style="font-size:12px;color:var(--t2)">Загрузка…</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">
+            <button type="button" class="btn ghost mini" id="w_addendum_add">＋ Создать ДС</button>
+            <span style="font-size:11px;opacity:.7">ДС — отдельная работа-аддендум со своей суммой и НДС; цена работы в КП/актах — с НДС.</span>
+          </div>
+        </div>
+
         <div class="cr-f-section" id="w_receipt_plans_section"><span class="cr-f-section__icon" style="color:var(--amber,#c90)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15l3-6 3 3 4-7"/></svg></span><span>План поступлений</span></div>
         <div id="w_receipt_plans_box" style="margin-bottom:12px">
+          <div id="w_receipt_summary" style="display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:8px;margin:0 0 10px"></div>
           <div style="font-size:12px;color:var(--t2);margin:0 0 8px;line-height:1.4">
-            Этапы уходят на график директора как <b>плановые</b>. Когда появится акт — точность станет «работы сданы» / «акт подписан».
+            Суммы этапов — <b>С НДС</b> (деньги, которые придут на счёт). НДС этапа по умолчанию = НДС работы, можно задать свой (0 = без НДС). Этапы уходят на график директора как <b>плановые</b>; отметьте оплату этапа — сумма попадёт в «Получено».
           </div>
           <div id="w_receipt_plans_warn" style="display:none;font-size:12px;color:var(--amber,#c90);margin:0 0 8px"></div>
           <table class="tbl" id="w_receipt_plans_tbl" style="width:100%;font-size:12px">
             <thead><tr>
-              <th style="width:40px">№</th>
+              <th style="width:34px">№</th>
               <th>Название</th>
-              <th style="width:130px">Сумма, ₽</th>
-              <th style="width:140px">Срок оплаты</th>
-              <th style="width:44px"></th>
+              <th style="width:120px">Сумма, ₽ (с НДС)</th>
+              <th style="width:74px">НДС, %</th>
+              <th style="width:130px">Срок оплаты</th>
+              <th style="width:110px">Получено, ₽</th>
+              <th style="width:96px">Статус</th>
+              <th style="width:100px"></th>
             </tr></thead>
             <tbody id="w_receipt_plans_body"></tbody>
           </table>
@@ -1812,8 +1828,9 @@ window.AsgardPmWorksPage=(function(){
           const pp = meta.postpay_days != null
             ? (' · отсрочка <b>' + esc(String(meta.postpay_days)) + ' ' + dayTypeLabel(meta.postpay_day_type) + '</b>')
             : ' · <span style="color:var(--amber,#c90)">отсрочка в договоре не задана</span>';
+          const vat = meta.vat_pct != null ? (' · НДС <b>' + esc(String(meta.vat_pct)) + '%</b>') : '';
           curEl.innerHTML = '№ <b>' + esc(meta.number || ('#' + meta.id)) + '</b>'
-            + fw + pp
+            + fw + pp + vat
             + (meta.customer_name ? (' · ' + esc(meta.customer_name)) : '')
             + ' <a href="#/contracts?id=' + encodeURIComponent(meta.id) + '" style="margin-left:6px">открыть</a>';
         }
@@ -1825,6 +1842,7 @@ window.AsgardPmWorksPage=(function(){
           w.linked_contract_postpay_day_type = meta && meta.postpay_day_type || null;
           w.linked_contract_is_framework = !!(meta && meta.is_framework);
           w.linked_contract_customer_name = meta && (meta.customer_name || meta.counterparty_name) || null;
+          w.linked_contract_vat_pct = meta && meta.vat_pct != null ? meta.vat_pct : null;
           hid.value = w.contract_id != null ? String(w.contract_id) : '';
           renderCurrent(meta && meta.id ? {
             id: w.contract_id,
@@ -1832,7 +1850,8 @@ window.AsgardPmWorksPage=(function(){
             postpay_days: w.linked_contract_postpay_days,
             postpay_day_type: w.linked_contract_postpay_day_type,
             is_framework: w.linked_contract_is_framework,
-            customer_name: w.linked_contract_customer_name
+            customer_name: w.linked_contract_customer_name,
+            vat_pct: w.linked_contract_vat_pct
           } : null);
           if (resEl) { resEl.style.display = 'none'; resEl.innerHTML = ''; }
         }
@@ -1845,7 +1864,8 @@ window.AsgardPmWorksPage=(function(){
             postpay_days: w.linked_contract_postpay_days,
             postpay_day_type: w.linked_contract_postpay_day_type,
             is_framework: w.linked_contract_is_framework,
-            customer_name: w.linked_contract_customer_name
+            customer_name: w.linked_contract_customer_name,
+            vat_pct: w.linked_contract_vat_pct
           });
         } else {
           renderCurrent(null);
@@ -1873,10 +1893,11 @@ window.AsgardPmWorksPage=(function(){
                 : 'без отсрочки';
               const fw = c.is_framework ? ' · рамочный' : '';
               const wc = c.works_count != null ? (' · работ: ' + c.works_count) : '';
+              const vp = c.vat_pct != null ? (' · НДС ' + c.vat_pct + '%') : '';
               return '<button type="button" class="btn ghost" data-cid="' + esc(String(c.id)) + '" style="display:block;width:100%;text-align:left;margin:2px 0;font-size:12px">'
                 + '<b>' + esc(c.number || ('#' + c.id)) + '</b>'
                 + ' — ' + esc(c.customer_name || c.counterparty_name || '—')
-                + ' · ' + esc(pp) + esc(fw) + esc(wc)
+                + ' · ' + esc(pp) + esc(fw) + esc(wc) + esc(vp)
                 + '</button>';
             }).join('');
             resEl.querySelectorAll('[data-cid]').forEach((btn) => {
@@ -1923,6 +1944,8 @@ window.AsgardPmWorksPage=(function(){
               w.balance_received = s.balance_received;
               const el = document.getElementById('w_bal_got');
               if (el) el.value = s.balance_received;
+              receiptBalance = Number(s.balance_received) || 0;
+              if (Number(s.balance_received) > 0) receiptPaid = Number(s.balance_received) || 0;
             }
             if (s.payment_date_fact) {
               w.payment_date_fact = s.payment_date_fact;
@@ -1949,46 +1972,171 @@ window.AsgardPmWorksPage=(function(){
         Authorization: 'Bearer ' + (localStorage.getItem('asgard_token') || localStorage.getItem('auth_token') || ''),
         'Content-Type': 'application/json'
       });
+      // V587: агрегаты «получено / осталось» из плана этапов.
+      let receiptPaid = receiptPlans.reduce((s, p) => s + (Number(p.paid_amount) || 0), 0);
+      let receiptAdvance = Number(w.advance_received || 0) || 0;
+      let receiptBalance = Number(w.balance_received || 0) || 0;
+      let receiptMeta = { addenda_value: 0, addenda_count: 0 };
+      function receiptStatusInfo(p) {
+        const amount = Number(p.amount || 0);
+        const paid = Number(p.paid_amount || 0);
+        if (amount > 0 && paid >= amount - 0.009) return { label: '✅ Оплачен', color: 'var(--ok-t)' };
+        // V588: просрочка важнее «частично» — как в бэкенде (остаток просрочен).
+        if (p.due_date && String(p.due_date).slice(0, 10) < new Date().toISOString().slice(0, 10)) {
+          return { label: '⚠ Просрочен', color: 'var(--err-t)' };
+        }
+        if (paid > 0.009) return { label: '◐ Частично', color: 'var(--amber,#c90)' };
+        return { label: '⏳ Ждём', color: 'var(--t2)' };
+      }
+      function paintReceiptSummary() {
+        const box = document.getElementById('w_receipt_summary');
+        if (!box) return;
+        const workVat = w.vat_pct != null && w.vat_pct !== '' ? Number(w.vat_pct) : null;
+        const sum = receiptPlans.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+        const paid = receiptPaid;
+        const left = Math.max(0, sum - paid);
+        const receivedTotal = receiptAdvance + paid;
+        const totalContract = (receiptContractValue || 0) + (receiptMeta.addenda_value || 0);
+        const contractLeft = Math.max(0, totalContract - receivedTotal);
+        const unplanned = Math.max(0, contractLeft - left);
+        const overdue = receiptPlans
+          .filter((p) => {
+            const st = receiptStatusInfo(p);
+            return st.label === '⚠ Просрочен';
+          })
+          .reduce((s, p) => s + Math.max(0, (Number(p.amount) || 0) - (Number(p.paid_amount) || 0)), 0);
+        // НДС внутри остатка этапов (ставка этапа или работы)
+        let leftVat = 0;
+        for (const p of receiptPlans) {
+          const amtLeft = Math.max(0, (Number(p.amount) || 0) - (Number(p.paid_amount) || 0));
+          const pct = p.vat_pct != null && p.vat_pct !== '' ? Number(p.vat_pct) : workVat;
+          if (amtLeft > 0 && pct != null && Number(pct) > 0) {
+            leftVat += amtLeft - amtLeft * 100 / (100 + Number(pct));
+          }
+        }
+        leftVat = Math.round(leftVat * 100) / 100;
+        const vatLabel = workVat != null && workVat > 0 ? `в т.ч. НДС ${workVat}%` : 'без НДС';
+        box.innerHTML = `
+          <div style="background:var(--bg3);border-radius:8px;padding:8px 10px">
+            <div style="font-size:11px;color:var(--t2)">Договор${(receiptMeta.addenda_count || 0) > 0 ? ' + ДС (' + receiptMeta.addenda_count + ')' : ''} · с НДС</div>
+            <div style="font-size:14px;font-weight:700">${money(totalContract)}</div>
+            ${(receiptMeta.addenda_value || 0) > 0 ? `<div style="font-size:11px;color:var(--t2)">договор ${money(receiptContractValue || 0)} · ДС ${money(receiptMeta.addenda_value)}</div>` : ''}
+          </div>
+          <div style="background:var(--bg3);border-radius:8px;padding:8px 10px">
+            <div style="font-size:11px;color:var(--t2)">Получено (аванс + этапы)</div>
+            <div style="font-size:14px;font-weight:700;color:var(--ok-t)">${money(receivedTotal)}</div>
+            <div style="font-size:11px;color:var(--t2)">аванс ${money(receiptAdvance)} · этапы ${money(paid)}</div>
+          </div>
+          <div style="background:var(--bg3);border-radius:8px;padding:8px 10px">
+            <div style="font-size:11px;color:var(--t2)">Осталось получить · ${vatLabel}</div>
+            <div style="font-size:14px;font-weight:700;color:var(--amber,#c90)">${money(contractLeft)}</div>
+            <div style="font-size:11px;color:var(--t2)">по плану этапов ${money(left)}${leftVat > 0 ? ' (НДС ' + money(leftVat) + ')' : ''}${unplanned > 0.009 ? ' · не разложено ' + money(unplanned) : ''}</div>
+          </div>
+          <div style="background:var(--bg3);border-radius:8px;padding:8px 10px">
+            <div style="font-size:11px;color:var(--t2)">Просрочено</div>
+            <div style="font-size:14px;font-weight:700;color:${overdue > 0.009 ? 'var(--err-t)' : 'var(--ok-t)'}">${money(overdue)}</div>
+            <div style="font-size:11px;color:var(--t2)">${overdue > 0.009 ? 'срок оплаты этапа прошёл' : 'просрочки нет'}</div>
+          </div>`;
+      }
       function paintReceiptPlans() {
         const body = document.getElementById('w_receipt_plans_body');
         const sumEl = document.getElementById('w_receipt_plans_sum');
         const warnEl = document.getElementById('w_receipt_plans_warn');
         if (!body) return;
+        const workVat = w.vat_pct != null && w.vat_pct !== '' ? Number(w.vat_pct) : null;
         if (!receiptPlans.length) {
-          body.innerHTML = '<tr><td colspan="5" style="opacity:.6;padding:10px">Нет этапов — добавьте, например: «1-й акт» через месяц после старта</td></tr>';
+          body.innerHTML = '<tr><td colspan="8" style="opacity:.6;padding:10px">Нет этапов — добавьте, например: «1-й акт» через месяц после старта</td></tr>';
         } else {
-          body.innerHTML = receiptPlans.map((p, i) => `
+          body.innerHTML = receiptPlans.map((p, i) => {
+            const st = receiptStatusInfo(p);
+            const paid = Number(p.paid_amount || 0) || 0;
+            const amount = Number(p.amount || 0) || 0;
+            const left = Math.max(0, amount - paid);
+            const canPay = p.id != null && left > 0.009;
+            const planVatRaw = p.vat_pct;
+            const ownVat = planVatRaw != null && planVatRaw !== '' && String(planVatRaw) !== String(workVat);
+            const effVat = planVatRaw != null && planVatRaw !== '' ? Number(planVatRaw) : workVat;
+            let vatHint = '';
+            if (effVat != null && Number(effVat) > 0 && amount > 0) {
+              const vatSum = Math.round(amount - amount * 100 / (100 + Number(effVat))) * 1;
+              vatHint = `в т.ч. НДС ${Number(effVat)}%: ${money(Math.round((amount - amount * 100 / (100 + Number(effVat))) * 100) / 100)}`;
+            } else if (effVat != null && Number(effVat) === 0 && amount > 0) {
+              vatHint = 'без НДС';
+            }
+            return `
             <tr data-idx="${i}">
               <td>${i + 1}</td>
               <td><input class="inp wrp-title" value="${esc(p.title || '')}" placeholder="1-й акт"/></td>
-              <td><input class="inp wrp-amount" type="number" step="0.01" min="0" value="${p.amount != null ? esc(String(p.amount)) : ''}"/></td>
+              <td><input class="inp wrp-amount" type="number" step="0.01" min="0" value="${p.amount != null ? esc(String(p.amount)) : ''}"/>${vatHint ? `<div style="font-size:10px;color:var(--t2);margin-top:2px">${esc(vatHint)}</div>` : ''}</td>
+              <td><input class="inp wrp-vat" type="number" step="1" min="0" max="99" value="${ownVat ? esc(String(planVatRaw)) : ''}" placeholder="${workVat != null ? 'как работа · ' + workVat + '%' : 'как работа'}"/></td>
               <td><input class="inp wrp-due" type="date" value="${esc((p.due_date || '').slice(0, 10))}"/></td>
-              <td><button type="button" class="btn ghost mini wrp-del" title="Удалить">✕</button></td>
-            </tr>`).join('');
+              <td>
+                <input class="inp wrp-paid" type="number" step="0.01" min="0" max="${amount}" value="${paid > 0 ? esc(String(paid)) : ''}" placeholder="0" ${p.id == null ? 'disabled' : ''}/>
+                ${paid > 0 && p.paid_date ? `<div style="font-size:10px;color:var(--t2);margin-top:2px">${esc(String(p.paid_date).slice(0, 10))}</div>` : ''}
+              </td>
+              <td><span style="color:${st.color};font-size:11px;font-weight:600">${st.label}</span></td>
+              <td style="white-space:nowrap">
+                ${canPay ? `<button type="button" class="btn ghost mini wrp-pay" title="Отметить оплату остатка этапа">Оплачен</button>` : ''}
+                <button type="button" class="btn ghost mini wrp-del" title="Удалить">✕</button>
+              </td>
+            </tr>`;
+          }).join('');
         }
         const sum = receiptPlans.reduce((s, p) => s + (Number(p.amount) || 0), 0);
         if (sumEl) {
-          sumEl.textContent = 'Итого план: ' + money(sum)
-            + (receiptContractValue != null ? ' · договор ' + money(receiptContractValue) : '');
+          const paidSum = receiptPaid;
+          sumEl.textContent = 'Итого план (с НДС): ' + money(sum)
+            + ' · получено: ' + money(paidSum)
+            + ' · осталось: ' + money(Math.max(0, sum - paidSum))
+            + (receiptContractValue != null ? ' · договор (с НДС) ' + money(receiptContractValue) : '');
         }
         if (warnEl) {
           const over = receiptContractValue != null && sum > receiptContractValue + 0.009;
           warnEl.style.display = over ? '' : 'none';
           warnEl.textContent = over
-            ? 'Сумма этапов больше стоимости договора — проверьте цифры (сохранить всё равно можно).'
+            ? 'Сумма этапов больше стоимости договора (с НДС) — проверьте цифры (сохранить всё равно можно).'
             : '';
         }
+        paintReceiptSummary();
       }
       function readReceiptPlansFromDom() {
         const rows = [...document.querySelectorAll('#w_receipt_plans_body tr[data-idx]')];
-        return rows.map((tr, i) => ({
-          seq: i + 1,
-          title: (tr.querySelector('.wrp-title')?.value || '').trim() || ('Этап ' + (i + 1)),
-          amount: Number(tr.querySelector('.wrp-amount')?.value || 0) || 0,
-          due_date: (tr.querySelector('.wrp-due')?.value || '').trim() || null,
-          linked_act_id: receiptPlans[i]?.linked_act_id || null,
-          anchor_note: receiptPlans[i]?.anchor_note || null
-        }));
+        return rows.map((tr, i) => {
+          const amount = Number(tr.querySelector('.wrp-amount')?.value || 0) || 0;
+          const paidRaw = tr.querySelector('.wrp-paid')?.value;
+          let paid = paidRaw != null && paidRaw !== '' ? Number(paidRaw) : (Number(receiptPlans[i]?.paid_amount) || 0);
+          if (!Number.isFinite(paid) || paid < 0) paid = 0;
+          if (paid > amount) paid = amount;
+          const vatRaw = tr.querySelector('.wrp-vat')?.value;
+          let vatPct = null;
+          if (vatRaw != null && vatRaw !== '') {
+            const n = Number(vatRaw);
+            if (Number.isFinite(n) && n >= 0 && n <= 99) vatPct = Math.round(n);
+          }
+          return {
+            id: receiptPlans[i]?.id ?? null,
+            seq: i + 1,
+            title: (tr.querySelector('.wrp-title')?.value || '').trim() || ('Этап ' + (i + 1)),
+            amount,
+            vat_pct: vatPct,
+            due_date: (tr.querySelector('.wrp-due')?.value || '').trim() || null,
+            paid_amount: paid,
+            paid_date: receiptPlans[i]?.paid_date || null,
+            linked_act_id: receiptPlans[i]?.linked_act_id || null,
+            anchor_note: receiptPlans[i]?.anchor_note || null
+          };
+        });
+      }
+      function applyReceiptMeta(data) {
+        if (data && data.contract_value != null) receiptContractValue = Number(data.contract_value);
+        if (data && data.plans_paid != null) receiptPaid = Number(data.plans_paid) || 0;
+        else receiptPaid = receiptPlans.reduce((s, p) => s + (Number(p.paid_amount) || 0), 0);
+        if (data && data.addenda_value != null) {
+          receiptMeta = {
+            addenda_value: Number(data.addenda_value) || 0,
+            addenda_count: Number(data.addenda_count) || 0
+          };
+        }
       }
       async function loadReceiptPlans() {
         try {
@@ -1996,24 +2144,67 @@ window.AsgardPmWorksPage=(function(){
           const data = await resp.json().catch(() => ({}));
           if (!resp.ok) throw new Error(data.error || data.message || 'HTTP ' + resp.status);
           receiptPlans = Array.isArray(data.plans) ? data.plans : [];
-          if (data.contract_value != null) receiptContractValue = Number(data.contract_value);
+          if (data.advance_received != null) receiptAdvance = Number(data.advance_received) || 0;
+          if (data.received_total != null) {
+            receiptBalance = Math.max(0, Number(data.received_total) - receiptAdvance);
+          }
+          applyReceiptMeta(data);
           paintReceiptPlans();
         } catch (e) {
           const body = document.getElementById('w_receipt_plans_body');
-          if (body) body.innerHTML = '<tr><td colspan="5" style="color:var(--err,#c44)">Не удалось загрузить план: '
+          if (body) body.innerHTML = '<tr><td colspan="8" style="color:var(--err,#c44)">Не удалось загрузить план: '
             + esc(String(e.message || e)) + '</td></tr>';
         }
       }
       document.getElementById('w_receipt_plan_add')?.addEventListener('click', () => {
         receiptPlans = readReceiptPlansFromDom();
         receiptPlans.push({
+          id: null,
           title: 'Этап ' + (receiptPlans.length + 1),
           amount: 0,
-          due_date: null
+          vat_pct: null,
+          due_date: null,
+          paid_amount: 0,
+          paid_date: null
         });
         paintReceiptPlans();
       });
-      document.getElementById('w_receipt_plans_body')?.addEventListener('click', (e) => {
+      document.getElementById('w_receipt_plans_body')?.addEventListener('click', async (e) => {
+        const payBtn = e.target.closest('.wrp-pay');
+        if (payBtn) {
+          const tr = payBtn.closest('tr[data-idx]');
+          const idx = Number(tr?.dataset?.idx);
+          receiptPlans = readReceiptPlansFromDom();
+          const plan = receiptPlans[idx];
+          if (!plan || plan.id == null) return;
+          const left = Math.max(0, (Number(plan.amount) || 0) - (Number(plan.paid_amount) || 0));
+          if (left <= 0.009) return;
+          payBtn.disabled = true;
+          try {
+            const resp = await fetch('/api/works/' + w.id + '/receipt-plans/' + plan.id + '/pay', {
+              method: 'PATCH',
+              headers: authHdr(),
+              body: JSON.stringify({ amount: left })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) throw new Error(data.error || data.message || 'HTTP ' + resp.status);
+            receiptPlans[idx] = data.plan || { ...plan, paid_amount: data.paid_amount, paid_date: data.paid_date };
+            receiptPaid = Number(data.balance_received) || receiptPlans.reduce((s, p) => s + (Number(p.paid_amount) || 0), 0);
+            receiptBalance = receiptPaid;
+            const balEl = document.getElementById('w_bal_got');
+            if (balEl) balEl.value = String(receiptBalance);
+            const payDateEl = document.getElementById('w_pay_date');
+            if (payDateEl && data.paid_date) payDateEl.value = String(data.paid_date).slice(0, 10);
+            w.balance_received = receiptBalance;
+            w.payment_date_fact = data.paid_date || w.payment_date_fact;
+            paintReceiptPlans();
+            toast('Оплата этапа', 'Отмечено: ' + money(data.paid_amount), 'ok');
+          } catch (err) {
+            toast('Оплата этапа', String(err.message || err), 'err');
+            paintReceiptPlans();
+          }
+          return;
+        }
         const del = e.target.closest('.wrp-del');
         if (!del) return;
         const tr = del.closest('tr[data-idx]');
@@ -2022,7 +2213,8 @@ window.AsgardPmWorksPage=(function(){
         if (Number.isFinite(idx)) receiptPlans.splice(idx, 1);
         paintReceiptPlans();
       });
-      document.getElementById('w_receipt_plans_body')?.addEventListener('change', () => {
+      document.getElementById('w_receipt_plans_body')?.addEventListener('change', (e) => {
+        if (!e.target.closest('.wrp-amount, .wrp-paid, .wrp-vat')) return;
         receiptPlans = readReceiptPlansFromDom();
         paintReceiptPlans();
       });
@@ -2037,8 +2229,13 @@ window.AsgardPmWorksPage=(function(){
           const data = await resp.json().catch(() => ({}));
           if (!resp.ok) throw new Error(data.error || data.message || 'HTTP ' + resp.status);
           receiptPlans = Array.isArray(data.plans) ? data.plans : plans;
-          if (data.contract_value != null) receiptContractValue = Number(data.contract_value);
+          applyReceiptMeta(data);
+          receiptBalance = receiptPaid;
+          const balEl = document.getElementById('w_bal_got');
+          if (balEl) balEl.value = String(receiptBalance);
+          w.balance_received = receiptBalance;
           paintReceiptPlans();
+          paintReceiptSummary();
           toast('План поступлений', data.over_contract
             ? 'Сохранено (сумма этапов выше договора)'
             : 'Сохранено', data.over_contract ? 'warn' : 'ok');
@@ -2047,6 +2244,202 @@ window.AsgardPmWorksPage=(function(){
         }
       });
       loadReceiptPlans();
+
+      // ── V587: НДС договора в подсказке + список доп. соглашений работы ──
+      (function initWorkVatHint() {
+        const valEl = document.getElementById('w_value');
+        const vatEl = document.getElementById('w_vat_pct');
+        const hint = document.getElementById('w_value_hint');
+        const repaint = () => {
+          if (!hint) return;
+          const raw = String(valEl?.value || '').replace(/\s/g, '').replace(',', '.');
+          const sum = parseFloat(raw);
+          const pct = parseFloat(vatEl?.value);
+          if (!Number.isFinite(sum) || sum <= 0) { hint.textContent = ''; return; }
+          if (!Number.isFinite(pct) || pct <= 0) {
+            hint.textContent = 'Без НДС';
+            return;
+          }
+          const net = Math.round(sum / (1 + pct / 100) * 100) / 100;
+          const vat = Math.round((sum - net) * 100) / 100;
+          hint.textContent = 'без НДС: ' + money(net) + ' · НДС ' + pct + '%: ' + money(vat) + ' · цена указана С НДС';
+        };
+        valEl?.addEventListener('input', repaint);
+        vatEl?.addEventListener('input', repaint);
+        repaint();
+      })();
+
+      let addendaList = [];
+      async function loadAddenda() {
+        const listEl = document.getElementById('w_addenda_list');
+        const sumEl = document.getElementById('w_addenda_summary');
+        if (!listEl) return;
+        try {
+          const resp = await fetch('/api/works/' + w.id + '/addenda', { headers: authHdr() });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(data.error || data.message || 'HTTP ' + resp.status);
+          addendaList = Array.isArray(data.items) ? data.items : [];
+          // V588: сумма ДС участвует в «Осталось получить» (сводка плана поступлений).
+          receiptMeta = {
+            addenda_value: Number(data.addenda_value) || 0,
+            addenda_count: addendaList.length
+          };
+          if (sumEl) {
+            sumEl.innerHTML = `
+              <div style="background:var(--bg3);border-radius:8px;padding:8px 10px">
+                <div style="font-size:11px;color:var(--t2)">Цена по договору (с НДС)</div>
+                <div style="font-size:14px;font-weight:700">${money(data.main_value || 0)}</div>
+              </div>
+              <div style="background:var(--bg3);border-radius:8px;padding:8px 10px">
+                <div style="font-size:11px;color:var(--t2)">Доп. соглашения (${addendaList.length})</div>
+                <div style="font-size:14px;font-weight:700">${money(data.addenda_value || 0)}</div>
+              </div>
+              <div style="background:var(--bg3);border-radius:8px;padding:8px 10px">
+                <div style="font-size:11px;color:var(--t2)">Итого с учётом ДС (с НДС)</div>
+                <div style="font-size:14px;font-weight:700;color:var(--blue-l)">${money(data.total_value || 0)}</div>
+              </div>`;
+          }
+          if (!addendaList.length) {
+            listEl.innerHTML = '<div style="color:var(--t3);font-size:12px">Нет доп. соглашений.</div>';
+            paintReceiptSummary();
+            return;
+          }
+          listEl.innerHTML = `<table class="tbl" style="width:100%;font-size:12px">
+            <thead><tr>
+              <th style="width:60px">№</th><th>Название</th>
+              <th style="width:110px" class="wr-r">Сумма (с НДС)</th>
+              <th style="width:50px">НДС</th>
+              <th style="width:110px" class="wr-r">В т.ч. НДС</th>
+              <th style="width:96px">Дата</th><th style="width:56px"></th>
+            </tr></thead>
+            <tbody>${addendaList.map((a) => `<tr>
+              <td style="font-weight:600">${esc(a.addendum_number || '—')}</td>
+              <td>${esc(a.work_title || '—')}</td>
+              <td style="text-align:right">${money(a.contract_value)}</td>
+              <td>${a.vat_pct != null ? esc(String(a.vat_pct)) + '%' : '—'}</td>
+              <td style="text-align:right">${a.vat_pct > 0 ? money(a.vat_amount) : '—'}</td>
+              <td>${a.addendum_signed_date ? AsgardUI.formatDate(a.addendum_signed_date) : '—'}</td>
+              <td><button type="button" class="btn ghost mini w-add-edit" data-add-id="${a.id}" title="Редактировать ДС">✎</button></td>
+            </tr>`).join('')}</tbody>
+          </table>`;
+          listEl.querySelectorAll('.w-add-edit').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const a = addendaList.find((x) => String(x.id) === String(btn.dataset.addId));
+              if (a) openAddendumEdit(a);
+            });
+          });
+          paintReceiptSummary();
+        } catch (e) {
+          listEl.innerHTML = '<span style="color:var(--err-t)">Не удалось загрузить ДС: ' + esc(String(e.message || e)) + '</span>';
+        }
+      }
+
+      function openAddendumEdit(a) {
+        const body = `
+          <div class="cr-f-field"><div class="cr-f-label">Название ДС</div>
+            <input id="dsETitle" class="inp" value="${esc(a.work_title || '')}" style="width:100%"/></div>
+          <div class="cr-f-row--2">
+            <div class="cr-f-field"><div class="cr-f-label">Сумма ДС, ₽ (с НДС)</div>
+              <input id="dsEValue" class="inp" type="number" step="0.01" value="${esc(String(a.contract_value || ''))}" style="width:100%"/></div>
+            <div class="cr-f-field"><div class="cr-f-label">НДС, %</div>
+              <input id="dsEVat" class="inp" type="number" min="0" max="99" step="1" value="${a.vat_pct != null ? esc(String(a.vat_pct)) : '0'}" style="width:100%"/></div>
+          </div>
+          <div class="cr-f-field"><div class="cr-f-label">Дата подписания</div>
+            <input id="dsESigned" class="inp" type="date" value="${esc(a.addendum_signed_date || '')}" style="width:100%"/></div>
+          <div class="cr-f-field"><div class="cr-f-label">Основание</div>
+            <textarea id="dsEReason" class="inp" rows="2" style="width:100%">${esc(a.addendum_reason || '')}</textarea></div>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button class="btn primary" id="btnDsESave">💾 Сохранить ДС</button>
+            <button class="btn ghost" id="btnDsECancel">Отмена</button>
+          </div>`;
+        showModal({ title: 'Доп. соглашение ' + (a.addendum_number || ''), html: body, icon: '📄' });
+        document.getElementById('btnDsECancel').addEventListener('click', () => hideModal());
+        document.getElementById('btnDsESave').addEventListener('click', async () => {
+          const btn = document.getElementById('btnDsESave');
+          const valEl = document.getElementById('dsEValue');
+          const val = parseFloat(String(valEl.value || '').replace(',', '.'));
+          if (!Number.isFinite(val) || val < 0) { toast('ДС', 'Укажите сумму ДС', 'err'); return; }
+          btn.disabled = true; btn.textContent = '⏳ Сохраняем…';
+          try {
+            const tok = localStorage.getItem('asgard_token') || localStorage.getItem('auth_token') || '';
+            const r = await fetch('/api/works/' + a.id, {
+              method: 'PUT',
+              headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                work_title: (document.getElementById('dsETitle').value || '').trim() || a.work_title,
+                contract_value: val,
+                vat_pct: Number(document.getElementById('dsEVat').value || 0),
+                addendum_signed_date: document.getElementById('dsESigned').value || null,
+                addendum_reason: (document.getElementById('dsEReason').value || '').trim() || null
+              })
+            });
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(data.error || data.message || ('HTTP ' + r.status));
+            hideModal();
+            toast('ДС', 'Сохранено', 'ok');
+            await loadAddenda();
+            await render({ layout, title });
+          } catch (e) {
+            toast('ДС', String(e.message || e), 'err');
+            btn.disabled = false; btn.textContent = '💾 Сохранить ДС';
+          }
+        });
+      }
+
+      document.getElementById('w_addendum_add')?.addEventListener('click', () => {
+        const html = `
+          <div class="cr-f-field"><div class="cr-f-label">Название ДС</div>
+            <input id="dsNTitle" class="inp" placeholder="Название работ по ДС" style="width:100%"/></div>
+          <div class="cr-f-row--2">
+            <div class="cr-f-field"><div class="cr-f-label">Сумма ДС, ₽ (с НДС)</div>
+              <input id="dsNValue" class="inp" type="number" step="0.01" placeholder="0" style="width:100%"/></div>
+            <div class="cr-f-field"><div class="cr-f-label">НДС, %</div>
+              <input id="dsNVat" class="inp" type="number" min="0" max="99" step="1" value="${esc(String(w.vat_pct != null ? w.vat_pct : 20))}" style="width:100%"/></div>
+          </div>
+          <div class="cr-f-field"><div class="cr-f-label">Дата подписания</div>
+            <input id="dsNSigned" class="inp" type="date" style="width:100%"/></div>
+          <div class="cr-f-field"><div class="cr-f-label">Основание</div>
+            <textarea id="dsNReason" class="inp" rows="2" placeholder="Расширение объёма работ…" style="width:100%"></textarea></div>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button class="btn primary" id="btnDsNSave">💾 Создать ДС</button>
+            <button class="btn ghost" id="btnDsNCancel">Отмена</button>
+          </div>`;
+        showModal({ title: 'Создать доп. соглашение', html, icon: '📄' });
+        document.getElementById('btnDsNCancel').addEventListener('click', () => hideModal());
+        document.getElementById('btnDsNSave').addEventListener('click', async () => {
+          const btn = document.getElementById('btnDsNSave');
+          const valEl = document.getElementById('dsNValue');
+          const val = parseFloat(String(valEl.value || '').replace(',', '.'));
+          if (!Number.isFinite(val) || val < 0) { toast('ДС', 'Укажите сумму ДС', 'err'); return; }
+          btn.disabled = true; btn.textContent = '⏳ Создаём…';
+          try {
+            const tok = localStorage.getItem('asgard_token') || localStorage.getItem('auth_token') || '';
+            const r = await fetch('/api/works/addendum', {
+              method: 'POST',
+              headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                parent_work_id: w.id,
+                work_title: (document.getElementById('dsNTitle').value || '').trim() || null,
+                contract_value: val,
+                vat_pct: Number(document.getElementById('dsNVat').value || 0),
+                addendum_signed_date: document.getElementById('dsNSigned').value || null,
+                addendum_reason: (document.getElementById('dsNReason').value || '').trim() || null
+              })
+            });
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(data.error || data.message || ('HTTP ' + r.status));
+            hideModal();
+            toast('ДС', 'Создано: ' + ((data.item && data.item.addendum_number) || ''), 'ok');
+            await loadAddenda();
+            await render({ layout, title });
+          } catch (e) {
+            toast('ДС', String(e.message || e), 'err');
+            btn.disabled = false; btn.textContent = '💾 Создать ДС';
+          }
+        });
+      });
+
+      loadAddenda();
 
       if (isHeadTo) {
         // Рук ТО: только сроки + план поступлений (без себестоимости / полного сохранения).
@@ -2093,6 +2486,7 @@ window.AsgardPmWorksPage=(function(){
         }
 
         w.contract_value = num($("#w_value").value);
+        w.vat_pct = num($("#w_vat_pct")?.value);
         w.advance_pct = num($("#w_adv_pct").value) ?? 30;
         w.advance_received = num($("#w_adv_got").value) ?? 0;
         w.advance_date_fact = $("#w_adv_date").value.trim()||null;
@@ -2132,6 +2526,9 @@ window.AsgardPmWorksPage=(function(){
         const moneyFields=["contract_value","advance_pct","advance_received","balance_received","cost_plan","cost_fact"];
         for(const f of moneyFields){
           if(!V.moneyGE0(w[f])){ toast("Валидация",`Поле ${f}: значение должно быть числом >= 0`,"err"); return; }
+        }
+        if(w.vat_pct != null && (!Number.isFinite(Number(w.vat_pct)) || w.vat_pct < 0 || w.vat_pct > 99)){
+          toast("Валидация","НДС договора: укажите число от 0 до 99","err"); return;
         }
         // Status change confirmation
         if(prevStatus && prevStatus!==w.work_status){

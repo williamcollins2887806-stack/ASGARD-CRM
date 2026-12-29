@@ -106,7 +106,6 @@ function extractNums(text) {
     const t0 = Date.now();
     const { status, events } = await streamMessage({
       text: 'проанализируй тендер КАО Азот',
-      deep_analysis: true,
       include_documents: true,
     });
     const tools = events.filter((e) => e.type === 'tool').map((e) => e.name);

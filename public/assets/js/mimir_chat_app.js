@@ -668,11 +668,33 @@
       '.mca-think.is-open .mca-think-body.mca-flow{padding:10px 12px 12px;',
       'margin-top:4px;border-radius:10px;background:var(--bg2);',
       'border:1px solid var(--brd-m);',
+      // D-585 (21.12.2026): поток мыслей ограничен по высоте и скроллится сам,
+      // чтобы основной ответ не уезжал вниз, пока мысли идут.
+      'max-height:38vh;overflow-y:auto;overscroll-behavior:contain;',
       'border-left:2px solid color-mix(in oklab,var(--gold) 48%,var(--brd-m))}',
       '.mca-flow{display:flex;flex-direction:column;gap:2px;padding:2px 0 4px}',
       '.mca-say{font-size:12.5px;line-height:1.58;color:var(--t3);padding:4px 0;',
       'font-family:Georgia,"Iowan Old Style","Palatino Linotype",serif;',
       'font-style:italic;font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere}',
+      // D-580 (WP8/WP10): карточки субагента и задания ресёрча в ленте.
+      '.mca-subagent,.mca-researchjob{display:flex;align-items:center;gap:8px;width:100%;',
+      'text-align:left;padding:8px 10px;margin:4px 0;border-radius:10px;cursor:pointer;',
+      'background:var(--bg2);border:1px solid var(--brd-m);color:var(--t2);font-size:12.5px;',
+      'transition:border-color .15s,background .15s}',
+      '.mca-subagent:hover,.mca-researchjob:hover{border-color:var(--gold);background:var(--bg3)}',
+      '.mca-subagent-ic{flex-shrink:0;color:var(--gold);font-size:13px}',
+      '.mca-subagent-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--t1)}',
+      '.mca-subagent-s{flex-shrink:0;color:var(--t3);font-size:11.5px}',
+      '.mca-subagent.is-running .mca-subagent-ic,.mca-researchjob.is-running .mca-subagent-ic{',
+      'animation:mcaPulse 1.2s ease-in-out infinite}',
+      '@keyframes mcaPulse{0%,100%{opacity:.35}50%{opacity:1}}',
+      '.mca-rj-bar{flex-shrink:0;width:54px;height:4px;border-radius:2px;background:var(--brd-m);overflow:hidden}',
+      '.mca-rj-bar i{display:block;height:100%;background:var(--gold)}',
+      '.mca-modal-box{background:var(--bg2,#1b1f27);border:1px solid var(--brd-m);',
+      'border-radius:14px;padding:16px;max-width:640px;width:min(640px,94vw);max-height:84vh;overflow:auto;color:var(--t1)}',
+      '.mca-modal-sec{margin:12px 0;padding:10px 12px;border-radius:10px;background:var(--bg3);',
+      'border:1px solid var(--brd-m);font-size:12.5px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}',
+      '.mca-modal-h{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--t3);margin:10px 0 4px}',
       // ── Мысль без перевода (12.12.2026) ───────────────────────────────
       // Модель ушла в англоязычный reasoning, сервер пропустил фразу как
       // есть, чтобы блок «Думаю» не пустел. Приглушаем и снимаем курсив
@@ -950,9 +972,8 @@
     pollConv: null,
     onDuty: false,
     // Пилюля документов убрана (А2, 18.11.2026): полные тексты документов
-    // уходят в модель ВСЕГДА, как в Cursor — агент сам видит файлы проекта.
-    // Остались два реальных переключателя поведения.
-    pills: { deep: false, analysis: false, web: false },
+    // уходят в модель ВСЕГДА. Осталась одна кнопка — «Ресёрч» (подсказка модели).
+    pills: { research: false },
     // ── Карта контекста (А2, 18.11.2026) ──────────────────────────────────
     // Ответ GET /context: имена, размеры и роли документов. Из него шапка
     // чата берёт счётчик «12 документов · 84 тыс. символов», а клик по нему
@@ -1342,6 +1363,13 @@
         + 'title="' + esc(confirmModeHint()) + '">'
         + '<span class="mca-cmode-ic">' + confirmModeIcon(S.confirmMode || 'always') + '</span>'
         + '<span class="mca-cmode-tx">' + esc(confirmModeLabel()) + '</span></button>'
+      // D-580 (WP7): личная память Мимира между чатами (как ChatGPT/Claude).
+      + '<button type="button" class="mca-cmode" data-mca-memory '
+        + 'title="Память Мимира: устойчивые предпочтения и правила, общие для всех чатов">'
+        + '<span class="mca-cmode-ic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" '
+        + 'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+        + '<path d="M12 3a4 4 0 0 0-4 4v1a3 3 0 0 0 0 6v2a4 4 0 0 0 8 0v-2a3 3 0 0 0 0-6V7a4 4 0 0 0-4-4z"/></svg></span>'
+        + '<span class="mca-cmode-tx">Память</span></button>'
       + '<button type="button" class="mca-iconbtn" data-mca-close title="Закрыть">' + ICON.close + '</button>';
   }
 
@@ -1460,6 +1488,224 @@
       .catch(function () { /* настройка не критична — останется «Спросит» */ });
   }
 
+  // ═══════════════════════════════════════════════════════════════════════
+  // D-580 (WP8/WP10): модалки субагента и задания ресёрча (как в Cursor)
+  // ═══════════════════════════════════════════════════════════════════════
+  function openSubagentModal(id) {
+    var old = document.getElementById('mcaSubagentDlg');
+    if (old) old.remove();
+    var dlg = document.createElement('div');
+    dlg.id = 'mcaSubagentDlg';
+    dlg.className = 'mca-cmode-dlg';
+    dlg.innerHTML = '<div class="mca-modal-box" role="dialog" aria-label="Субагент Мимира">'
+      + '<div data-sb-body style="font-size:13px;color:var(--t2)">Загружаю…</div>'
+      + '<div style="display:flex;justify-content:flex-end;margin-top:10px">'
+      + '<button type="button" class="mca-cmode-close" data-mca-sb-close="1">Закрыть</button></div></div>';
+    document.body.appendChild(dlg);
+    var body = dlg.querySelector('[data-sb-body]');
+    function render(sb) {
+      var stat = sb.status === 'done' ? 'готово' : (sb.status === 'error' ? 'ошибка' : (sb.status === 'cancelled' ? 'отменён' : 'работает…'));
+      var ms = (sb.started_at && sb.finished_at) ? Math.max(0, Math.round((new Date(sb.finished_at) - new Date(sb.started_at)) / 100) / 10) + ' с' : '';
+      var html = '<div style="font-size:15px;font-weight:650">Агент · ' + esc(sb.type || 'agent') + '</div>'
+        + '<div style="font-size:12px;color:var(--t3);margin-top:4px">' + esc(sb.goal || '') + '</div>'
+        + '<div style="font-size:11.5px;color:var(--t3);margin-top:4px">' + esc(stat) + (ms ? ' · ' + esc(ms) : '')
+        + ' · токены ' + (Number(sb.tokens_in) || 0) + '→' + (Number(sb.tokens_out) || 0)
+        + (Number(sb.cost_rub) ? ' · ' + Number(sb.cost_rub).toFixed(4) + ' ₽' : '') + '</div>';
+      html += '<div class="mca-modal-h">Запрос Мимира агенту</div><div class="mca-modal-sec">' + esc(sb.prompt_sent || '—') + '</div>';
+      html += '<div class="mca-modal-h">Ответ агента</div><div class="mca-modal-sec">' + esc(sb.answer_text || sb.result_summary || '—') + '</div>';
+      if (Array.isArray(sb.facts) && sb.facts.length) {
+        html += '<div class="mca-modal-h">Факты (' + sb.facts.length + ')</div><div class="mca-modal-sec">'
+          + sb.facts.slice(0, 30).map(function (f) { return '• ' + esc((f && f.text) || f) + (f && f.source ? ' — ' + esc(f.source) : ''); }).join('\n') + '</div>';
+      }
+      if (Array.isArray(sb.sources) && sb.sources.length) {
+        html += '<div class="mca-modal-h">Источники (' + sb.sources.length + ')</div><div class="mca-modal-sec">'
+          + sb.sources.slice(0, 30).map(function (s) { return '• ' + esc((s && (s.name || s.title || s.url)) || JSON.stringify(s)); }).join('\n') + '</div>';
+      }
+      if (Array.isArray(sb.tool_calls) && sb.tool_calls.length) {
+        html += '<div class="mca-modal-h">Что сделал агент (' + sb.tool_calls.length + ')</div><div class="mca-modal-sec">'
+          + sb.tool_calls.map(function (t) { return (t.ok ? '✓ ' : '✗ ') + esc(t.name) + ' · ' + (Number(t.ms) || 0) + ' мс · ' + (Number(t.chars) || 0) + ' симв.' + (t.error ? ' · ' + esc(t.error) : ''); }).join('\n') + '</div>';
+      }
+      if (sb.error_text) html += '<div class="mca-modal-h">Ошибка</div><div class="mca-modal-sec" style="color:#e05555">' + esc(sb.error_text) + '</div>';
+      body.innerHTML = html;
+    }
+    apiJson(API + '/subagent/' + encodeURIComponent(id))
+      .then(function (d) { if (d && d.subagent) render(d.subagent); else body.innerHTML = 'Субагент не найден'; })
+      .catch(function (e) { body.innerHTML = 'Не удалось загрузить: ' + esc(e.message || 'ошибка'); });
+    dlg.addEventListener('click', function (ev) {
+      if (ev.target === dlg || ev.target.closest('[data-mca-sb-close]')) dlg.remove();
+    });
+  }
+
+  function openResearchJobModal(id) {
+    var old = document.getElementById('mcaResearchJobDlg');
+    if (old) old.remove();
+    var RES_API = API.replace(/\/mimir-chat$/, '/mimir/research');
+    var dlg = document.createElement('div');
+    dlg.id = 'mcaResearchJobDlg';
+    dlg.className = 'mca-cmode-dlg';
+    dlg.innerHTML = '<div class="mca-modal-box" role="dialog" aria-label="Задание ресёрча">'
+      + '<div data-rj-body style="font-size:13px;color:var(--t2)">Загружаю…</div>'
+      + '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">'
+      + '<button type="button" class="mca-cmode-close" data-rj-action="cancel">Остановить</button>'
+      + '<button type="button" class="mca-cmode-close" data-rj-action="resume">Продолжить</button>'
+      + '<button type="button" class="mca-cmode-close" data-mca-rj-close="1">Закрыть</button></div></div>';
+    document.body.appendChild(dlg);
+    var body = dlg.querySelector('[data-rj-body]');
+    function render(job, sources) {
+      var stat = job.status === 'done' ? 'готово' : (job.status === 'error' ? 'ошибка' : (job.status === 'cancelled' ? 'отменено' : (job.phase || job.status)));
+      var html = '<div style="font-size:15px;font-weight:650">Глубокий ресёрч #' + esc(job.id) + '</div>'
+        + '<div style="font-size:12px;color:var(--t3);margin-top:4px">' + esc(job.topic || '') + '</div>'
+        + '<div style="font-size:11.5px;color:var(--t3);margin-top:4px">' + esc(stat) + ' · ' + (Number(job.progress) || 0) + '%'
+        + ' · найдено ' + (Number(job.sources_found) || 0) + ' · прочитано ' + (Number(job.sources_read) || 0)
+        + ' · проверено ' + (Number(job.sources_verified) || 0) + '</div>';
+      if (job.report_summary) html += '<div class="mca-modal-h">Итог</div><div class="mca-modal-sec">' + esc(job.report_summary) + '</div>';
+      if (Array.isArray(sources) && sources.length) {
+        html += '<div class="mca-modal-h">Журнал источников (' + sources.length + ')</div><div class="mca-modal-sec">'
+          + sources.slice(0, 80).map(function (s) {
+            var u = s.url || '';
+            var link = /^https?:/i.test(u) ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(s.title || u) + '</a>' : esc(s.title || u);
+            return '[' + esc(s.status) + '] ' + link + (s.kind ? ' · ' + esc(s.kind) : '') + (s.reliability ? ' · ' + esc(s.reliability) : '');
+          }).join('\n') + '</div>';
+      }
+      if (job.report_md) html += '<div class="mca-modal-h">Отчёт</div><div class="mca-modal-sec">' + esc(job.report_md) + '</div>';
+      if (job.error_text) html += '<div class="mca-modal-h">Ошибка</div><div class="mca-modal-sec" style="color:#e05555">' + esc(job.error_text) + '</div>';
+      body.innerHTML = html;
+    }
+    function load() {
+      Promise.all([
+        apiJson(RES_API + '/jobs/' + encodeURIComponent(id)),
+        apiJson(RES_API + '/jobs/' + encodeURIComponent(id) + '/sources').catch(function () { return { sources: [] }; }),
+      ]).then(function (arr) {
+        if (arr[0] && arr[0].job) render(arr[0].job, (arr[1] && arr[1].sources) || []);
+        else body.innerHTML = 'Задание не найдено';
+      }).catch(function (e) { body.innerHTML = 'Не удалось загрузить: ' + esc(e.message || 'ошибка'); });
+    }
+    load();
+    dlg.addEventListener('click', function (ev) {
+      if (ev.target === dlg || ev.target.closest('[data-mca-rj-close]')) { dlg.remove(); return; }
+      var act = ev.target.closest('[data-rj-action]');
+      if (act) {
+        var a = act.getAttribute('data-rj-action');
+        apiJson(RES_API + '/jobs/' + encodeURIComponent(id) + '/' + a, { method: 'POST', body: JSON.stringify({}) })
+          .then(function () { load(); })
+          .catch(function (e) { notify('Мимир', 'Не выполнено: ' + (e.message || ''), 'err'); });
+      }
+    });
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // D-580 (WP7): «Память Мимира» — модалка на десктопе (паритет с мобильным)
+  // ═══════════════════════════════════════════════════════════════════════
+  function openMemoryDialog() {
+    var MEM_API = API.replace(/\/mimir-chat$/, '/mimir/memory');
+    var old = document.getElementById('mcaMemoryDlg');
+    if (old) old.remove();
+    var dlg = document.createElement('div');
+    dlg.id = 'mcaMemoryDlg';
+    dlg.className = 'mca-cmode-dlg';
+    dlg.innerHTML = '<div class="mca-cmode-box" role="dialog" aria-label="Память Мимира" '
+      + 'style="max-width:560px;width:min(560px,94vw);max-height:82vh;overflow:auto">'
+      + '<div class="mca-cmode-title">Память Мимира</div>'
+      + '<div style="font-size:12px;color:var(--t3);margin-bottom:10px;line-height:1.5">'
+      + 'Устойчивые предпочтения и правила, которые Мимир помнит во всех ваших чатах. '
+      + 'Память у каждого пользователя своя.</div>'
+      + '<div data-mem-body style="font-size:13px;color:var(--t2)">Загружаю…</div>'
+      + '<div style="display:flex;gap:8px;justify-content:space-between;margin-top:12px">'
+      + '<button type="button" class="mca-cmode-close" data-mem-export>Экспорт</button>'
+      + '<button type="button" class="mca-cmode-close" data-mca-mem-close="1">Закрыть</button>'
+      + '</div></div>';
+    document.body.appendChild(dlg);
+    var body = dlg.querySelector('[data-mem-body]');
+    var state = { memories: [], instructions: '', enabled: true };
+
+    function render() {
+      var html = '';
+      html += '<label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:12.5px;color:var(--t1)">'
+        + '<input type="checkbox" data-mem-enabled' + (state.enabled ? ' checked' : '') + '> Использовать память</label>';
+      html += '<div style="font-size:12px;color:var(--t3);margin:8px 0 4px">Личные инструкции (приоритет выше фактов)</div>'
+        + '<textarea data-mem-instr rows="2" style="width:100%;box-sizing:border-box;background:var(--bg3);color:var(--t1);'
+        + 'border:1px solid var(--brd-m);border-radius:8px;padding:8px;font-size:12.5px">' + esc(state.instructions || '') + '</textarea>'
+        + '<button type="button" class="mca-cmode-close" data-mem-save-instr style="margin:6px 0 10px">Сохранить инструкции</button>';
+      html += '<div style="font-size:12px;color:var(--t3);margin:8px 0 4px">Факты и предпочтения (' + state.memories.length + ')</div>';
+      if (!state.memories.length) html += '<div style="font-size:12px;color:var(--t3)">Пока пусто. Скажите в чате «запомни, что…».</div>';
+      state.memories.forEach(function (m) {
+        html += '<div style="display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--brd-m)">'
+          + '<div style="flex:1;font-size:12.5px;color:var(--t1);line-height:1.45">'
+          + '<span style="font-size:10px;color:var(--gold);margin-right:5px">' + esc(m.kind || 'fact') + '</span>'
+          + esc(m.text) + '</div>'
+          + '<button type="button" class="mca-cmode-close" data-mem-pin="' + m.id + '" title="Закрепить">' + (m.pinned ? '★' : '☆') + '</button>'
+          + '<button type="button" class="mca-cmode-close" data-mem-del="' + m.id + '" title="Удалить">×</button></div>';
+      });
+      html += '<button type="button" class="mca-cmode-close" data-mem-clear style="margin-top:10px;color:#e05555">Удалить всю память</button>';
+      body.innerHTML = html;
+
+      var cb = body.querySelector('[data-mem-enabled]');
+      if (cb) cb.onchange = function () {
+        apiJson(MEM_API + '/enabled', { method: 'PUT', body: JSON.stringify({ enabled: !!cb.checked }) })
+          .then(function () { state.enabled = !!cb.checked; render(); })
+          .catch(function (e) { notify('Мимир', 'Не сохранено: ' + (e.message || ''), 'err'); });
+      };
+      var si = body.querySelector('[data-mem-save-instr]');
+      if (si) si.onclick = function () {
+        var ta = body.querySelector('[data-mem-instr]');
+        apiJson(MEM_API + '/instructions', { method: 'PUT', body: JSON.stringify({ instructions: ta ? ta.value : '' }) })
+          .then(function () { state.instructions = ta ? ta.value : ''; notify('Мимир', 'Инструкции сохранены', 'ok'); })
+          .catch(function (e) { notify('Мимир', 'Не сохранено: ' + (e.message || ''), 'err'); });
+      };
+      body.querySelectorAll('[data-mem-del]').forEach(function (b) {
+        b.onclick = function () {
+          var id = b.getAttribute('data-mem-del');
+          apiJson(MEM_API + '/' + id, { method: 'DELETE' })
+            .then(function () { state.memories = state.memories.filter(function (x) { return String(x.id) !== String(id); }); render(); })
+            .catch(function (e) { notify('Мимир', 'Не удалено: ' + (e.message || ''), 'err'); });
+        };
+      });
+      body.querySelectorAll('[data-mem-pin]').forEach(function (b) {
+        b.onclick = function () {
+          var id = b.getAttribute('data-mem-pin');
+          var m = state.memories.filter(function (x) { return String(x.id) === String(id); })[0];
+          if (!m) return;
+          apiJson(MEM_API + '/' + id, { method: 'PUT', body: JSON.stringify({ pinned: !m.pinned }) })
+            .then(function () { m.pinned = !m.pinned; render(); })
+            .catch(function (e) { notify('Мимир', 'Не сохранено: ' + (e.message || ''), 'err'); });
+        };
+      });
+      var clr = body.querySelector('[data-mem-clear]');
+      if (clr) clr.onclick = function () {
+        if (!window.confirm('Удалить всю личную память Мимира? Это необратимо.')) return;
+        apiJson(MEM_API, { method: 'DELETE' })
+          .then(function () { state.memories = []; render(); })
+          .catch(function (e) { notify('Мимир', 'Не удалено: ' + (e.message || ''), 'err'); });
+      };
+    }
+
+    apiJson(MEM_API)
+      .then(function (d) {
+        state.memories = (d && d.memories) || [];
+        state.instructions = (d && d.instructions) || '';
+        state.enabled = !(d && d.memory_enabled === false);
+        render();
+      })
+      .catch(function (e) {
+        body.innerHTML = '<div style="color:#e05555">Не удалось загрузить память: ' + esc(e.message || 'ошибка') + '</div>';
+      });
+
+    dlg.addEventListener('click', function (ev) {
+      if (ev.target === dlg || ev.target.closest('[data-mca-mem-close]')) { dlg.remove(); return; }
+      if (ev.target.closest('[data-mem-export]')) {
+        apiJson(MEM_API + '/export')
+          .then(function (d) {
+            var blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' });
+            var a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'mimir-memory.json';
+            a.click();
+          })
+          .catch(function (e) { notify('Мимир', 'Экспорт не удался: ' + (e.message || ''), 'err'); });
+      }
+    });
+  }
+
   /** Цикл режимов больше не используется: вместо перебора — окно выбора. */
 
   // ── лента ────────────────────────────────────────────────────────────────
@@ -1546,6 +1792,31 @@
         // Вопрос рисуется в ленте как реплика Мимира отдельно (см. renderFeed),
         // а варианты — док-блоком над полем ввода (16.12.2026). Внутри
         // свёрнутого блока «Думал» вопрос не дублируем.
+        continue;
+      }
+      // ── D-580 (WP8): карточка субагента (клик → модалка запрос/ответ) ──
+      if (f.kind === 'subagent') {
+        var sbStat = f.status === 'done' ? 'готово' : (f.status === 'error' ? 'ошибка' : (f.status === 'cancelled' ? 'отменён' : 'работает…'));
+        var sbMeta = f.status === 'done'
+          ? ((f.facts_count || 0) + ' фактов' + (f.ms ? ' · ' + (Math.round(f.ms / 100) / 10) + ' с' : ''))
+          : (f.status === 'error' ? esc(f.error || 'ошибка') : sbStat);
+        out.push('<button type="button" class="mca-subagent' + (f.status === 'running' ? ' is-running' : '') + '" data-mca-subagent="' + esc(f.id) + '" '
+          + 'title="Открыть субагента: запрос Мимира и ответ">'
+          + '<span class="mca-subagent-ic">' + (f.status === 'running' ? '◌' : '✦') + '</span>'
+          + '<span class="mca-subagent-t">Агент · ' + esc(f.subtype || 'agent') + ' — ' + esc(f.goal || '') + '</span>'
+          + '<span class="mca-subagent-s">' + sbMeta + ' ›</span></button>');
+        continue;
+      }
+      // ── D-580 (WP10): карточка задания глубокого ресёрча ────────────────
+      if (f.kind === 'research_job') {
+        var rjStat = f.status === 'done' ? 'готово' : (f.status === 'error' ? 'ошибка' : (f.status === 'cancelled' ? 'отменено' : (f.phase || f.status)));
+        var rjBar = '<span class="mca-rj-bar"><i style="width:' + Math.max(2, Math.min(100, Number(f.progress) || 0)) + '%"></i></span>';
+        out.push('<button type="button" class="mca-researchjob' + (['queued','planning','collecting','verifying','synthesizing'].includes(f.status) ? ' is-running' : '') + '" data-mca-researchjob="' + esc(f.id) + '" '
+          + 'title="Открыть задание ресёрча: фазы, источники, отчёт">'
+          + '<span class="mca-subagent-ic">🔍</span>'
+          + '<span class="mca-subagent-t">Глубокий ресёрч #' + esc(f.id) + ' — ' + esc(f.topic || '') + '</span>'
+          + '<span class="mca-subagent-s">' + esc(rjStat) + ' · найдено ' + (Number(f.sources_found) || 0) + ' · прочитано ' + (Number(f.sources_read) || 0) + ' ›</span>'
+          + rjBar + '</button>');
         continue;
       }
       if (!f.text) continue;
@@ -2957,6 +3228,8 @@
           flow: m.steps.map(function (f) {
             if (f.kind === 'say') return { kind: 'say', text: f.text };
             if (f.kind === 'question') return { kind: 'question', question: f.question };
+            if (f.kind === 'subagent') return { kind: 'subagent', id: f.id, subtype: f.type || 'agent', goal: f.goal || '', status: f.status || 'done' };
+            if (f.kind === 'research_job') return { kind: 'research_job', id: f.id, topic: f.topic || '', status: f.status || 'done', phase: f.phase || 'done', progress: f.progress || 0, sources_found: f.sources_found || 0, sources_read: f.sources_read || 0 };
             return {
               kind: 'act',
               tool: f.tool,
@@ -3247,18 +3520,19 @@
   function renderCompose() {
     var host = $('[data-mca-compose]');
     if (!host) return;
-    var canSend = !S.sending && !S.uploading && !S.busyNote;
+    // D-580 (WP5): во время ответа ввод не блокируем — сообщение либо
+    // вклинивается в текущий ход (steer, по умолчанию), либо встаёт в
+    // очередь (переключатель «В очередь»). Активируется/заблокирован только
+    // на время загрузки файла или когда беседа занята другим клиентом.
+    var canSend = (!S.sending || S.inboxReady) && !S.uploading && !S.busyNote;
     // Остаток картинок на сегодня: сервер возвращает его в ответе
     // generate_image; до первого вызова считаем, что лимит полный.
     // Кнопка гаснет, когда остаток нулевой — иначе РП жмёт и получает отказ.
     var imgLeft = (typeof S.imgLeft === 'number') ? S.imgLeft : 20;
-    // Пилюли: только реальные переключатели поведения (А2, 18.11.2026).
-    // «документов» убрана — контекст грузится автоматически, как в Cursor,
-    // и кнопка-дубль только сбивала РП: «зачем нужна кнопка документы».
+    // Одна пилюля: «Ресёрч» — подсказка модели запустить start_research.
+    // Глубина, поиск и L1/L2/L3 выбираются автоматически.
     var pills = [
-      { k: 'deep', icon: ICON.spark, label: 'Подробно' },
-      { k: 'analysis', icon: ICON.spark, label: 'Глубокий анализ' },
-      { k: 'web', icon: ICON.search, label: 'Поиск' }
+      { k: 'research', icon: ICON.spark, label: 'Ресёрч' }
     ];
     host.innerHTML = '<div class="mca-compose-in">'
       + '<div data-mca-attach-box></div>'
@@ -3282,12 +3556,8 @@
       + '<div class="mca-pills">'
       + pills.map(function (p) {
         return '<button type="button" class="mca-pill' + (S.pills[p.k] ? ' is-on' : '') + '"'
-          + ' data-mca-pill="' + p.k + '" title="' + (
-            p.k === 'deep' ? 'Развёрнутый разбор с расчётами'
-              : (p.k === 'analysis'
-                ? 'Глубокий анализ L3: чек-лист, документы, сага, рынок'
-                : 'Веб-поиск: нормы, реагенты, оборудование')
-          ) + '">' + p.icon + '<span>' + p.label + '</span></button>';
+          + ' data-mca-pill="' + p.k + '" title="Глубокий ресёрч: CRM, общая папка и открытый интернет, отчёт с источниками">'
+          + p.icon + '<span>' + p.label + '</span></button>';
       }).join('')
       + '</div>'
       + '<div class="mca-composer">'
@@ -3809,7 +4079,58 @@
         if (t && S.concerns[key].indexOf(t) === -1) S.concerns[key].push(t);
       });
     }
+    // D-580 (WP10): «Глубокий ресёрч» запущен — подхватываем прогресс задания.
+    if (obj.research_job_id) {
+      try { pollResearchJob(obj.research_job_id); } catch (_) {}
+    }
     return { handled: true, text: (typeof obj.text === 'string' && obj.text) ? obj.text : null };
+  }
+
+  /** D-580 (WP10): опрос задания глубокого ресёрча, обновление карточки. */
+  function pollResearchJob(jobId) {
+    var jid = Number(jobId) || 0;
+    if (!jid) return;
+    if (!S.researchPolls) S.researchPolls = {};
+    if (S.researchPolls[jid]) return;
+    S.researchPolls[jid] = true;
+    var RES_API = API.replace(/\/mimir-chat$/, '/mimir/research');
+    var myGen = S.gen || 0;
+    var startedAt = Date.now();
+    var MAX_MS = 60 * 60 * 1000;
+    function tick() {
+      if ((S.gen || 0) !== myGen) { delete S.researchPolls[jid]; return; }
+      if (Date.now() - startedAt > MAX_MS) { delete S.researchPolls[jid]; return; }
+      apiJson(RES_API + '/jobs/' + jid).then(function (d) {
+        var job = d && d.job;
+        if (!job) return;
+        if (S.think && Array.isArray(S.think.flow)) {
+          var node = null;
+          for (var i = S.think.flow.length - 1; i >= 0; i -= 1) {
+            if (S.think.flow[i] && S.think.flow[i].kind === 'research_job' && Number(S.think.flow[i].id) === jid) { node = S.think.flow[i]; break; }
+          }
+          if (node) {
+            node.status = job.status;
+            node.phase = job.phase;
+            node.progress = job.progress;
+            node.sources_found = job.sources_found;
+            node.sources_read = job.sources_read;
+            node.sources_verified = job.sources_verified;
+            node.report_md = job.report_md || node.report_md;
+          }
+          renderFeed();
+        }
+        if (!['done', 'error', 'cancelled', 'partial'].includes(job.status)) {
+          setTimeout(tick, 5000);
+        } else {
+          delete S.researchPolls[jid];
+          if (job.report_md) {
+            // По завершении показываем отчёт в ленте (как обычное сообщение).
+            notify('Мимир', 'Глубокий ресёрч #' + jid + ' завершён — откройте карточку задания', 'ok');
+          }
+        }
+      }).catch(function () { setTimeout(tick, 8000); });
+    }
+    setTimeout(tick, 3000);
   }
 
   /**
@@ -3903,11 +4224,59 @@
   }
 
   async function doSend() {
-    if (S.sending || S.uploading) return;
+    // D-580 (WP5): во время ответа не выходим — сообщение уходит в inbox
+    // (steer — вклинить, queue — в очередь) и обрабатывается тем же ходом/следующим.
+    if (S.uploading) return;
     var ta = $('[data-mca-input]');
     if (!ta) return;
     var text = String(ta.value || '').trim();
     if (!Array.isArray(S.attachments)) S.attachments = [];
+
+    // ── Ввод во время активного ответа (Steer / очередь) ─────────────────
+    if (S.sending) {
+      if (!text) return;
+      var mode = 'steer';
+      var convId = (S.active && S.active.conversation_id) || null;
+      if (!convId) return;
+      try {
+        var rq = await fetch(apiUrl(API + '/message'), {
+          method: 'POST',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ text: text, conversation_id: convId, mode: mode })
+        });
+        if (rq.status === 202) {
+          var jq = await rq.json().catch(function () { return {}; });
+          ta.value = '';
+          ta.style.height = 'auto';
+          if (counterReset()) { /* */ }
+          // Оптимистичный пузырь пользователя со статусом доставки.
+          S.messages.push({
+            role: 'user',
+            content: text,
+            inbox: { id: jq.id || null, mode: mode, status: 'delivered' }
+          });
+          if (!S.think) S.think = { open: true, done: false, touched: false, ms: 0, reasoning: '', queries: [], sources: [], t0: Date.now(), flow: [] };
+          if (!Array.isArray(S.think.flow)) S.think.flow = [];
+          S.think.flow.push({ kind: 'inbox', mode: mode, status: 'delivered', text: text.slice(0, 200) });
+          renderFeed();
+          scrollFeed(true);
+          return;
+        }
+        if (rq.status === 409) {
+          // Беседа занята другим клиентом/вкладкой — подхватываем ответ поллингом.
+          S.busyNote = 'Мимир ещё отвечает — подключаюсь…';
+          S.busyUntil = Date.now() + 30 * 60 * 1000;
+          renderCompose();
+          pollForAnswer(convId);
+          return;
+        }
+        var je = await rq.json().catch(function () { return {}; });
+        notify('Мимир', je.error || 'Не удалось передать сообщение', 'error');
+      } catch (e) {
+        notify('Мимир', 'Связь потеряна — сообщение не передано', 'error');
+      }
+      return;
+    }
 
     // ── Новый чат — своя лента и свой стрим (16.12.2026) ─────────────────
     // РП: «не могу создать ещё один чат, пока Мимир не ответил в другом».
@@ -3968,10 +4337,13 @@
     scrollFeed(true);
 
     S.sending = true;
+    // D-580 (WP5): пока идёт ответ, ввод НЕ блокируем — можно слать steer/queue.
+    S.inboxReady = true;
     S.attachments = [];
     renderAttachBox();
+    renderCompose();
     var sendBtn = $('[data-mca-send]');
-    if (sendBtn) sendBtn.disabled = true;
+    if (sendBtn) sendBtn.disabled = false;
 
     var aiIdx = S.messages.length - 1;
     var answerEl = null;
@@ -4022,6 +4394,125 @@
      * @returns {string} '' | 'delta' | 'error'
      */
     function handleEvent(obj) {
+      // D-580 (WP5): «очередной» ход в том же SSE (done more:true → start turn:2).
+      if (obj.type === 'start' && obj.turn && obj.turn > 1) {
+        // Новый пузырь ассистента для следующего хода; старый уже финализирован
+        // событием done more:true.
+        S.messages.push({ role: 'assistant', content: '' });
+        aiIdx = S.messages.length - 1;
+        full = '';
+        answerEl = null;
+        S.think = {
+          open: true, done: false, touched: false, ms: 0, reasoning: '',
+          queries: [], sources: [], t0: Date.now(), flow: []
+        };
+        delete S.concerns[String(aiIdx)];
+        renderFeed();
+        scrollFeed(true);
+        return 'delta';
+      }
+      // D-580 (WP2-2.6): нарация (текст с tool_calls) — в блок «Думаю», не в ответ.
+      if (obj.type === 'say' && obj.text) {
+        if (!S.think) S.think = { open: true, done: false, touched: false, ms: 0, reasoning: '', queries: [], sources: [], t0: Date.now(), flow: [] };
+        if (!Array.isArray(S.think.flow)) S.think.flow = [];
+        S.think.flow.push({ kind: 'say', text: obj.text, fallback: true });
+        return 'delta';
+      }
+      // D-580 (WP8): карточка субагента в ленте (running → done/error).
+      if (obj.type === 'subagent') {
+        if (!S.think) S.think = { open: true, done: false, touched: false, ms: 0, reasoning: '', queries: [], sources: [], t0: Date.now(), flow: [] };
+        if (!Array.isArray(S.think.flow)) S.think.flow = [];
+        var sid = Number(obj.id) || 0;
+        var existing = null;
+        for (var si = S.think.flow.length - 1; si >= 0; si -= 1) {
+          if (S.think.flow[si] && S.think.flow[si].kind === 'subagent' && Number(S.think.flow[si].id) === sid) { existing = S.think.flow[si]; break; }
+        }
+        if (existing) {
+          existing.status = obj.status || existing.status;
+          existing.summary_preview = obj.summary_preview || existing.summary_preview;
+          existing.facts_count = obj.facts_count != null ? obj.facts_count : existing.facts_count;
+          existing.error = obj.error || existing.error;
+          existing.ms = obj.ms != null ? obj.ms : existing.ms;
+        } else {
+          S.think.flow.push({
+            kind: 'subagent', id: sid, subtype: obj.subtype || 'agent', status: obj.status || 'running',
+            goal: obj.goal || '', summary_preview: obj.summary_preview || '', facts_count: obj.facts_count || 0,
+            error: obj.error || '', ms: obj.ms || 0,
+          });
+        }
+        return 'delta';
+      }
+      // D-580 (WP10): карточка задания глубокого ресёрча.
+      if (obj.type === 'research_job') {
+        if (!S.think) S.think = { open: true, done: false, touched: false, ms: 0, reasoning: '', queries: [], sources: [], t0: Date.now(), flow: [] };
+        if (!Array.isArray(S.think.flow)) S.think.flow = [];
+        var jid = Number(obj.job_id) || 0;
+        var jex = null;
+        for (var ji = S.think.flow.length - 1; ji >= 0; ji -= 1) {
+          if (S.think.flow[ji] && S.think.flow[ji].kind === 'research_job' && Number(S.think.flow[ji].id) === jid) { jex = S.think.flow[ji]; break; }
+        }
+        if (jex) {
+          if (obj.status) jex.status = obj.status;
+          if (obj.phase) jex.phase = obj.phase;
+          if (obj.progress != null) jex.progress = obj.progress;
+          if (obj.sources_found != null) jex.sources_found = obj.sources_found;
+          if (obj.sources_read != null) jex.sources_read = obj.sources_read;
+          if (obj.sources_verified != null) jex.sources_verified = obj.sources_verified;
+        } else {
+          S.think.flow.push({
+            kind: 'research_job', id: jid, topic: obj.topic || '', status: obj.status || 'queued',
+            phase: obj.phase || 'queued', progress: obj.progress || 0,
+            sources_found: 0, sources_read: 0, sources_verified: 0,
+            time_budget_sec: obj.time_budget_sec || 1800, max_sources: obj.max_sources || 50,
+          });
+        }
+        try { pollResearchJob(jid); } catch (_) {}
+        return 'delta';
+      }
+      // D-580 (WP7): Мимир запомнил факт — строка «Запомнил: …» в блоке «Думаю».
+      if (obj.type === 'memory' && obj.text) {
+        if (!S.think) S.think = { open: true, done: false, touched: false, ms: 0, reasoning: '', queries: [], sources: [], t0: Date.now(), flow: [] };
+        if (!Array.isArray(S.think.flow)) S.think.flow = [];
+        S.think.flow.push({ kind: 'say', text: obj.text, fallback: true });
+        return 'delta';
+      }
+      // D-580 (WP5): статус входящего сообщения (steer/queue) доставлен.
+      if (obj.type === 'inbox') {
+        for (var ii = S.messages.length - 1; ii >= 0; ii -= 1) {
+          var mi = S.messages[ii];
+          if (mi && mi.inbox && mi.inbox.id && obj.id && mi.inbox.id === obj.id) {
+            mi.inbox.status = obj.status || 'delivered';
+            break;
+          }
+        }
+        if (S.think && Array.isArray(S.think.flow)) {
+          for (var fi = S.think.flow.length - 1; fi >= 0; fi -= 1) {
+            if (S.think.flow[fi] && S.think.flow[fi].kind === 'inbox') {
+              S.think.flow[fi].status = obj.status || 'delivered';
+              break;
+            }
+          }
+        }
+        renderFeed();
+        return 'delta';
+      }
+      // D-580 (WP5): done с more:true — текущий ответ завершён, но стрим жив:
+      // следующий ход из очереди придёт в этом же соединении.
+      if (obj.type === 'done' && obj.more === true) {
+        if (Array.isArray(obj.concerns) && obj.concerns.length) {
+          if (!S.concerns[String(aiIdx)]) S.concerns[String(aiIdx)] = [];
+          obj.concerns.forEach(function (t) {
+            if (t && S.concerns[String(aiIdx)].indexOf(t) === -1) S.concerns[String(aiIdx)].push(t);
+          });
+        }
+        if (S.think) { S.think.done = true; S.think.open = false; S.think.ms = Date.now() - S.think.t0; }
+        var moreText = (typeof obj.text === 'string') ? obj.text : full;
+        if (S.messages[aiIdx]) S.messages[aiIdx].content = moreText;
+        applyConcernsToMsg(aiIdx);
+        renderFeed();
+        scrollFeed();
+        return 'delta';
+      }
       if (obj.type === 'start' && obj.conversation_id) {
         // ── id беседы (правка 18.11.2026) ──────────────────────────────
         // Раньше id писался только при пустом S.active. Но личный чат его
@@ -4090,6 +4581,10 @@
       var payload = {
         text: text,
         conversation_id: S.active && S.active.conversation_id ? S.active.conversation_id : null,
+        // D-585: «+ Новый чат» (conversation_id=null) обязан создать НОВУЮ
+        // личную беседу, а не переиспользовать последнюю. Сервер раньше искал
+        // любую личную беседу user_id — новый чат продолжал старый (2272).
+        new_chat: !(S.active && S.active.conversation_id),
         tender_id: S.ref.tender_id,
         pre_tender_id: S.ref.pre_tender_id,
         history: S.messages.slice(-14, -2).map(function (m) {
@@ -4110,10 +4605,12 @@
         // кнопки документов больше нет. Флаг не переключатель, а совместимость
         // со старым контрактом — сервер его всё равно игнорирует.
         include_documents: true,
-        verbose: !!S.pills.deep,
-        deep_analysis: !!S.pills.analysis,
-        web_search: !!S.pills.web
+        research_mode: !!S.pills.research
       };
+      if (S.pills.research) {
+        S.pills.research = false;
+        renderCompose();
+      }
 
       var resp = await fetch(apiUrl(API + '/message'), {
         method: 'POST',
@@ -4261,8 +4758,10 @@
       // занятость и чужую ленту: у нового чата свой стрим.
       if (!stillCurrent()) return;
       S.sending = false;
+      S.inboxReady = false;
       var sb = $('[data-mca-send]');
       if (sb) sb.disabled = false;
+      renderCompose();
       // ── Схемы рисуем ПОСЛЕ сброса флага (15.12.2026) ──────────────────
       // `renderMermaidBlocks` начинается с `if (S.sending) return;` — защита
       // от недописанного кода. Финальные renderFeed в try/catch идут ДО
@@ -4839,6 +5338,11 @@
       if (ev.target.closest('[data-mca-new]')) { newPersonalChat(); return; }
       if (ev.target.closest('[data-mca-close]')) { close(); return; }
       if (ev.target.closest('[data-mca-cmode]')) { openConfirmModeDialog(); return; }
+      if (ev.target.closest('[data-mca-memory]')) { openMemoryDialog(); return; }
+      var sbBtn = ev.target.closest('[data-mca-subagent]');
+      if (sbBtn) { openSubagentModal(sbBtn.getAttribute('data-mca-subagent')); return; }
+      var rjBtn = ev.target.closest('[data-mca-researchjob]');
+      if (rjBtn) { openResearchJobModal(rjBtn.getAttribute('data-mca-researchjob')); return; }
       // ── Счётчик контекста (А2, 18.11.2026) ─────────────────────────────
       // Клик по счётчику раскрывает список документов объекта. Клик мимо
       // попапа его закрывает: иначе он висел бы поверх переписки.

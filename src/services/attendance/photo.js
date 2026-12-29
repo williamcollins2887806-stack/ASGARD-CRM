@@ -8,18 +8,11 @@
  * «Аватар "Берсерк"»). Использовать его как источник шаблона нельзя: сервер
  * получил бы строку вместо картинки и падал на декодировании.
  *
- * Настоящий снимок лица лежит в `worker_profiles.photo_url` — там его хранит
+ * Снимок лица для биометрии лежит в `employees.photo_url` — там его хранит
  * анкета работника (`FilledProfile`). Оттуда и берём.
  *
- * Порядок источников:
- *   1. `worker_profiles.photo_url` (анкета, загруженная ОФИС-МЕНЕДЖЕРОМ) —
- *      приоритет: её заполняют под биометрию, там снимок анфас;
- *   2. `employees.photo_url` (карточка сотрудника, V536) — второй источник;
- *   3. `employees.active_avatar` — только если значение похоже на картинку;
- *   4. ничего — честная причина `no_photo`, а не «случайная» косметика.
- *
- * Раньше читалась только анкета, поэтому фото, загруженное в карточку, было
- * невидимо для биометрии: шаблон не создавался при живом снимке в интерфейсе.
+ * Источник один: `employees.photo_url` — фотография из карточки сотрудника.
+ * Анкета и косметический аватар для эталона не используются.
  */
 
 const fs = require('fs');
@@ -100,100 +93,42 @@ async function readPhotoValue(value) {
 /**
  * Найти фотографию сотрудника для создания шаблона.
  *
+ * Источник один: фото карточки `employees.photo_url`.
+ * Анкета (`worker_profiles.photo_url`) для эталона больше не читается.
+ * Косметический `active_avatar` тоже не читается.
+ *
  * Возвращает { ok, buffer, source, origin } или { ok:false, reason, hint }.
  */
 async function findEmployeePhoto(db, employeeId) {
-  // ── 1. Анкета работника ──────────────────────────────────────────────────
-  //
-  // ВАЖНО (обнаружено 26.11.2026 на проде): у одного человека может быть ДВЕ
-  // анкеты — одна привязана к employee_id, другая к user_id (исторический
-  // дубль). Фото, загруженное в интерфейсе, попадает в ту, которую в этот
-  // момент открыли, а биометрия читала только по employee_id и не находила.
-  //
-  // Поэтому ищем по ОБОИМ ключам: сначала прямая привязка, затем через
-  // employees.user_id. Дубль анкет — не повод терять снимок лица.
-  //
-  // Обёрнуто в try: в старом окружении таблицы worker_profiles может не быть,
-  // и тогда отсутствие анкеты — не сбой, а повод идти дальше по каскаду.
-  let profiles = [];
+  let cardUrl = null;
   try {
-    const res = await db.query(
-      `WITH emp AS (
-         SELECT id, user_id FROM employees WHERE id = $1
-       )
-       SELECT wp.photo_url, wp.id,
-              CASE WHEN wp.employee_id IS NOT NULL THEN 'employee' ELSE 'user' END AS link
-         FROM worker_profiles wp, emp
-        WHERE (wp.employee_id = emp.id
-               OR (emp.user_id IS NOT NULL AND wp.user_id = emp.user_id))
-          AND wp.photo_url IS NOT NULL AND wp.photo_url <> ''
-        ORDER BY
-          -- прямая привязка к сотруднику приоритетнее
-          (wp.employee_id IS NOT NULL) DESC,
-          wp.updated_at DESC NULLS LAST,
-          wp.id DESC
-        LIMIT 1`,
+    const { rows } = await db.query(
+      `SELECT photo_url FROM employees
+        WHERE id = $1 AND photo_url IS NOT NULL AND photo_url <> ''`,
       [employeeId]
     );
-    profiles = res.rows;
+    cardUrl = rows[0] && rows[0].photo_url;
   } catch (_) {
-    profiles = [];
+    cardUrl = null;
   }
 
-  if (profiles.length) {
-    const got = await readPhotoValue(profiles[0].photo_url);
+  if (cardUrl) {
+    const got = await readPhotoValue(cardUrl);
     if (got.ok) {
-      return {
-        ...got,
-        origin: `worker_profiles.photo_url (${profiles[0].link})`,
-        profile_id: profiles[0].id,
-      };
+      return { ...got, origin: 'employees.photo_url' };
     }
-  }
-
-  // ── 1b. Фото из карточки (V536) ──────────────────────────────────────────
-  //
-  // Почему не хватало анкеты: после V536 фото можно загрузить прямо в карточку
-  // сотрудника. Раньше модуль читал ТОЛЬКО анкету, поэтому фотография в
-  // карточке была невидима для биометрии — шаблон не создавался, хотя «фото
-  // есть». И /consent/me по этому же признаку не показывал баннер согласия.
-  //
-  // Порядок сознательно в пользу анкеты: её заполняет офис-менеджер под
-  // биометрию, там снимок анфас. Карточка — второй источник, а не замена.
-  try {
-    const { rows: cardRows } = await db.query(
-      `SELECT photo_url FROM employees WHERE id = $1 AND photo_url IS NOT NULL AND photo_url <> ''`,
-      [employeeId]
-    );
-    if (cardRows[0] && cardRows[0].photo_url) {
-      const got = await readPhotoValue(cardRows[0].photo_url);
-      if (got.ok) {
-        return { ...got, origin: 'employees.photo_url' };
-      }
-    }
-  } catch (_) { /* нет колонки в старом окружении — идём дальше */ }
-
-  // 2. Резерв: поле в employees, ЕСЛИ оно похоже на картинку.
-  //    Косметику («Аватар "Берсерк"») отсеиваем по формату: значение должно
-  //    быть data-URL, путём или URL, а не произвольной строкой.
-  const { rows: emps } = await db.query(
-    `SELECT active_avatar FROM employees WHERE id = $1`, [employeeId]
-  );
-  const av = emps[0] && emps[0].active_avatar;
-  const looksLikeImage = typeof av === 'string'
-    && (av.startsWith('data:image') || av.startsWith('/') || /\.(jpe?g|png|webp)$/i.test(av)
-      || /^https?:\/\//i.test(av));
-
-  if (looksLikeImage) {
-    const got = await readPhotoValue(av);
-    if (got.ok) return { ...got, origin: 'employees.active_avatar' };
+    return {
+      ok: false,
+      reason: got.reason || 'file_not_found',
+      hint: 'Фото в карточке есть, но файл не читается. Загрузите снимок ещё раз.',
+      detail: got.detail || null,
+    };
   }
 
   return {
     ok: false,
     reason: 'no_photo',
-    hint: 'Загрузите фотографию лица в анкете работника (офис-менеджер) — '
-      + 'косметический аватар для биометрии не подходит',
+    hint: 'Загрузите фотографию в карточке сотрудника',
   };
 }
 

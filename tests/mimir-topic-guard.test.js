@@ -146,7 +146,7 @@ check('P4 исключения прописаны (привет, спасибо,
 check('P5 блок в промпте карточки — в самом конце', () => {
   // Инструкция, которая действует всегда, должна быть последней.
   const src = fs.readFileSync(path.join(ROOT, 'src/services/mimir-chat.js'), 'utf8');
-  const iJoin = src.indexOf("c.smeta || '(смета не рассчитана)'");
+  const iJoin = src.indexOf("c.smeta, '(смета не рассчитана)'");
   assert.ok(iJoin > 0, 'не найден конец блока просчёта');
   const tail = src.slice(iJoin, iJoin + 500);
   assert.ok(/TOPIC_GUARD/.test(tail), 'TOPIC_GUARD не подключён в конце промпта');

@@ -523,7 +523,9 @@ window.AsgardMimir = (function(){
 
     const auth = AsgardAuth?.getAuth?.();
     userRole = auth?.user?.role || 'USER';
-    userName = auth?.user?.name || auth?.user?.login || 'Воин';
+    userName = (window.AsgardPersonName
+      ? AsgardPersonName.namePatronymic(auth?.user?.name, auth?.user?.patronymic)
+      : auth?.user?.name) || auth?.user?.login || 'Воин';
 
     const widget = document.createElement('div');
     widget.id = 'mimirWidget';

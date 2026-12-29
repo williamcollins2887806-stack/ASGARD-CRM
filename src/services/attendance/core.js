@@ -45,6 +45,21 @@ function haversineMeters(lat1, lng1, lat2, lng2) {
 const DEFAULT_ACCURACY_LIMIT_M = 100;
 
 /**
+ * Валидная точка центра геозоны.
+ *
+ * (0, 0) — Гвинейский залив в Атлантике, а не объект в России. Такая точка
+ * означает незаполненную форму/пустые поля (Number('') === 0), и карта
+ * уезжает в океан. Поэтому нулевую точку и выход за диапазон широт/долгот
+ * считаем ошибкой ввода, а не координатами.
+ */
+function isValidGeofencePoint(lat, lng) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return false;
+  if (lat === 0 && lng === 0) return false;
+  return true;
+}
+
+/**
  * Вердикт геозоны. Считается ТОЛЬКО на сервере: клиенту не верим.
  *
  * Порядок проверок важен:
@@ -56,6 +71,11 @@ const DEFAULT_ACCURACY_LIMIT_M = 100;
  */
 function geoVerdict({ geofence, lat, lng, accuracy, mockLocation, accuracyLimit }) {
   if (!geofence) return { verdict: 'no_geofence', distance: null };
+  if (!isValidGeofencePoint(Number(geofence.lat), Number(geofence.lng))) {
+    // Зона записана в старую нулевую точку (0, 0): это не геозона объекта,
+    // а незаполненная форма. Не считаем людей «вне зоны» из-за этого.
+    return { verdict: 'no_geofence', distance: null };
+  }
   if (lat === null || lat === undefined || lng === null || lng === undefined) {
     return { verdict: 'no_coords', distance: null };
   }
@@ -302,6 +322,7 @@ module.exports = {
   FALLBACK_FIRST_K,
   THRESHOLDS,
   haversineMeters,
+  isValidGeofencePoint,
   geoVerdict,
   alcoRequired,
   seedSignature,

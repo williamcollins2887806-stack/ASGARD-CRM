@@ -24,6 +24,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/api/useAuth';
 import { api } from '@/api/client';
+import { namePatronymic } from '@/lib/personName';
 import { toast } from '@/modals/Notifications';
 import { Btn } from '@/modals/parts';
 import { TopActionsBar, EmptyState } from '@/blocks/Blocks';
@@ -172,7 +173,7 @@ export default function MyDashboardPage() {
       <TopActionsBar
         kicker="Дашборд"
         title="Мой дашборд"
-        subtitle={`${user?.name || 'РП'} · сегодня ${new Date().toLocaleDateString('ru-RU')}`}
+        subtitle={`${namePatronymic(user?.name, user?.patronymic) || 'РП'} · сегодня ${new Date().toLocaleDateString('ru-RU')}`}
         actions={
           <>
             <Btn variant="ghost" onClick={refresh}>↻ Обновить</Btn>

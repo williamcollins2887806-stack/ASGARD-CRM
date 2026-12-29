@@ -26,7 +26,7 @@ class RealtimeClient extends EventEmitter {
   constructor(opts = {}) {
     super();
     this.apiKey = opts.apiKey || process.env.OLESYA_YANDEX_TTS_KEY || process.env.YANDEX_SPEECHKIT_API_KEY || '';
-    this.folderId = opts.folderId || process.env.OLESYA_YANDEX_TTS_FOLDER || process.env.YANDEX_SPEECHKIT_FOLDER_ID || '';
+    this.folderId = opts.folderId || process.env.OLESYA_YANDEX_TTS_FOLDER || process.env.YANDEX_SPEECHKIT_FOLDER_ID || process.env.YANDEX_FOLDER_ID || '';
     this.model = opts.model || process.env.VOICE_REALTIME_MODEL || DEFAULT_MODEL;
     this.url = opts.url || buildUrl(this.folderId, this.model);
     this.log = opts.log || null;
@@ -121,6 +121,12 @@ class RealtimeClient extends EventEmitter {
     if (type === 'error') {
       const code = ev.error && ev.error.code;
       const message = ev.error && ev.error.message;
+      // Гонка cancel/response: мы отменяем серверный авто-ответ (turn_hold/discarded_stt),
+      // а сервер его уже завершил — не ошибка звонка. Гасим протокольный шум.
+      if (code === 'response_cancel_not_active') {
+        if (this.log) this.log.event('yandex_cancel_noop', { code });
+        return;
+      }
       if (this.log) this.log.event('yandex_error', { code: code || '', message: String(message || '').slice(0, 300) });
     }
     this.emit(type, ev);
@@ -223,6 +229,14 @@ class RealtimeClient extends EventEmitter {
     return this._send({
       type: 'conversation.item.create',
       item: { type: 'message', role: 'system', content: [{ type: 'input_text', text: String(text || '') }] },
+    });
+  }
+
+  /** Вставить в историю сообщение ассистента (то, что уже прозвучало локальным голосом). */
+  sendAssistantText(text) {
+    return this._send({
+      type: 'conversation.item.create',
+      item: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: String(text || '') }] },
     });
   }
 

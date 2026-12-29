@@ -1,6 +1,7 @@
 'use strict';
 
 const { createNotification } = require('./notify');
+const { namePatronymic } = require('../lib/person-name');
 const { resolveWorkPrice } = require('./work-price');
 
 const DIRECTOR_ROLES = ['DIRECTOR_GEN', 'DIRECTOR_COMM', 'DIRECTOR_DEV'];
@@ -108,7 +109,7 @@ function escapeHtml(s) {
 async function notifyToOnReviewReady(db, { tenderId, kind, actorName, log }) {
   const tRes = await db.query(`
     SELECT t.id, t.registry_no, t.customer_name, t.tender_title, t.created_by, t.created_by_user_id, t.docs_deadline,
-           u.id AS owner_id, u.name AS owner_name, u.email AS owner_email, u.role AS owner_role
+           u.id AS owner_id, u.name AS owner_name, u.patronymic AS owner_patronymic, u.email AS owner_email, u.role AS owner_role
     FROM tenders t
     LEFT JOIN users u ON u.id = COALESCE(t.created_by_user_id, t.created_by)
     WHERE t.id = $1 AND t.deleted_at IS NULL
@@ -183,7 +184,7 @@ async function notifyToOnReviewReady(db, { tenderId, kind, actorName, log }) {
         : `${who} закрыл отчёт просчёта. Требуется ваше решение в реестре.`);
 
     const textParts = [
-      `Здравствуйте, ${tender.owner_name || 'коллега'}!`,
+      `Здравствуйте, ${namePatronymic(tender.owner_name, tender.owner_patronymic) || 'коллега'}!`,
       '',
       leadText,
       '',
@@ -203,7 +204,7 @@ async function notifyToOnReviewReady(db, { tenderId, kind, actorName, log }) {
     );
 
     const htmlParts = [
-      `<p>Здравствуйте, ${escapeHtml(tender.owner_name || 'коллега')}!</p>`,
+      `<p>Здравствуйте, ${escapeHtml(namePatronymic(tender.owner_name, tender.owner_patronymic) || 'коллега')}!</p>`,
       `<p>${escapeHtml(leadText)}</p>`,
       '<table style="border-collapse:collapse;font-size:14px;margin:12px 0">',
       `<tr><td style="padding:4px 12px 4px 0;color:#666">Тендер</td><td><strong>${escapeHtml(regLabel)}</strong> (id ${tenderId})</td></tr>`,
@@ -333,7 +334,7 @@ async function notifyOnDirectorDecision(db, { tenderId, action, comment, directo
   if (!recipientIds.size) return;
 
   const usersRes = await db.query(`
-    SELECT id, name, email FROM users
+    SELECT id, name, patronymic, email FROM users
     WHERE id = ANY($1::int[]) AND COALESCE(is_active, true) = true
   `, [[...recipientIds]]);
 
@@ -394,7 +395,7 @@ async function notifyOnDirectorDecision(db, { tenderId, action, comment, directo
     if (!email) continue;
     try {
       const textParts = [
-        `Здравствуйте, ${u.name || 'коллега'}!`,
+        `Здравствуйте, ${namePatronymic(u.name, u.patronymic) || 'коллега'}!`,
         '',
         leadText,
         '',
@@ -409,7 +410,7 @@ async function notifyOnDirectorDecision(db, { tenderId, action, comment, directo
       textParts.push('', `Откройте CRM: ${fullLink}`, '', '— АСГАРД CRM (автоуведомление)');
 
       const htmlParts = [
-        `<p>Здравствуйте, ${escapeHtml(u.name || 'коллега')}!</p>`,
+        `<p>Здравствуйте, ${escapeHtml(namePatronymic(u.name, u.patronymic) || 'коллега')}!</p>`,
         `<p>${escapeHtml(leadText)}</p>`,
         '<table style="border-collapse:collapse;font-size:14px;margin:12px 0">',
         `<tr><td style="padding:4px 12px 4px 0;color:#666">Тендер</td><td><strong>${escapeHtml(regLabel)}</strong> (id ${tenderId})</td></tr>`,

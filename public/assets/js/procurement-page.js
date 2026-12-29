@@ -2626,7 +2626,8 @@ window.AsgardProcurementPage = (function() {
     const sum = (arr) => arr.reduce((a, r) => a + Number(r.amount || 0), 0);
     const byCode = {};
     rows.forEach((r) => { const c = payStageOf(r).code; (byCode[c] = byCode[c] || []).push(r); });
-    const urgent = rows.filter((r) => r.is_urgent === true || r.initiator_intent === 'urgent');
+    const urgent = rows.filter((r) => (r.is_urgent === true || r.initiator_intent === 'urgent')
+      && !payHasMoney(r));
     const mine = rows.filter((r) => r.is_mine !== false);
 
     /* D-560b: значения — с сервера (COUNT(*) без лимита). По загруженным
@@ -2659,7 +2660,14 @@ window.AsgardProcurementPage = (function() {
     // Поиск по вкладке «Счета» (номер, контрагент, объект) — общий с тулбаром.
     const q = String((currentFilters && currentFilters.search) || '').trim().toLowerCase();
     let list = rows;
-    if (_payStage !== 'all') list = list.filter((r) => payStageOf(r).code === _payStage);
+    /* D-590 (26.12.2026, заказчик): клик по плитке/этапу фильтрует список.
+       Для `urgent` своего этапа в PAY_STAGES нет — у срочного счёта этап
+       обычный (директор/бухгалтерия/оплачен), поэтому раньше фильтр по
+       `payStageOf(r).code === 'urgent'` всегда давал пусто. Фильтруем по
+       самой метке срочности и только среди НЕоплаченных: оплаченный срочный
+       счёт больше не «требует внимания» и уходит в общий блок «Оплачено». */
+    if (_payStage === 'urgent') list = list.filter((r) => (r.is_urgent === true || r.initiator_intent === 'urgent') && !payHasMoney(r));
+    else if (_payStage !== 'all') list = list.filter((r) => payStageOf(r).code === _payStage);
     // D-543: умный фильтр (инициатор / контрагент / РП / объект / даты).
     list = applyPaySmart(list);
     if (q) {
@@ -2667,7 +2675,9 @@ window.AsgardProcurementPage = (function() {
         .filter(Boolean).some((v) => String(v).toLowerCase().includes(q)));
     }
 
-    const stageHint = (PAY_STAGES.find((s) => s.key === _payStage) || {}).hint || '';
+    const stageHint = (_payStage === 'urgent'
+      ? 'Срочные счета, ещё ждущие действий (оплаченные — уже в «Оплачено»)'
+      : ((PAY_STAGES.find((s) => s.key === _payStage) || {}).hint || ''));
     const head = `<div class="proc-pay-hero">
       <div class="proc-pay-hero__main">
         <div class="proc-pay-hero__t">Счета на оплату</div>

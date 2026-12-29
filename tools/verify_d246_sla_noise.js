@@ -177,11 +177,20 @@ function check(name, pass, proof) {
     const readsOld = byIndexCalls;
     const setOld = [...new Set(envOld.notifications.map((n) => n.dedup_key))].sort();
     const setNew = [...new Set(env.notifications.map((n) => n.dedup_key))].sort();
-    const same = JSON.stringify(setOld) === JSON.stringify(setNew);
-    check('SLA: набор уведомлений идентичен прежнему коду (git HEAD)', same,
-      `old=${setOld.length}, new=${setNew.length}${same ? '' : `; old=[${setOld}] new=[${setNew}]`}`);
-    check('контроль: прежний код делал больше чтений, чем новый', readsOld > newReads,
-      `old=${readsOld}, new=${newReads}`);
+    // D-599: новый ключ содержит получателя (`:u<id>`). Сравниваем набор правил
+    // (без суффикса получателя) — он не должен меняться от правки дедупа.
+    const stripUser = (k) => String(k || '').replace(/:u\d+$/, '');
+    const rulesOld = [...new Set(setOld.map(stripUser))].sort();
+    const rulesNew = [...new Set(setNew.map(stripUser))].sort();
+    const same = JSON.stringify(rulesOld) === JSON.stringify(rulesNew);
+    check('SLA: набор правил уведомлений идентичен прежнему коду (git HEAD)', same,
+      `old=${rulesOld.length}, new=${rulesNew.length}${same ? '' : `; old=[${rulesOld}] new=[${rulesNew}]`}`);
+    check('D-599: ключ уведомления содержит получателя (:u<id>)',
+      setNew.every((k) => /:u\d+$/.test(k)),
+      `keys=${setNew.slice(0, 3).join(', ')}`);
+    check('D-599: два получателя одного правила получают РАЗНЫЕ ключи',
+      new Set(env.notifications.map((n) => n.dedup_key)).size === env.notifications.length,
+      `rows=${env.notifications.length}, keys=${new Set(env.notifications.map((n) => n.dedup_key)).size}`);
   } else {
     check('SLA: эталон из git доступен', false, 'git show HEAD:public/assets/js/sla.js не выполнился');
   }

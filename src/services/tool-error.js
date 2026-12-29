@@ -65,6 +65,7 @@ function codeFromError(e) {
   if (/23505|duplicate key|unique constraint/i.test(msg)) return 'CONFLICT';
   if (/23503|foreign key constraint/i.test(msg)) return 'CONFLICT';
   if (/22P02|invalid input syntax|malformed array|could not determine/i.test(msg)) return 'BAD_ARG';
+  if (/cannot extract elements|cannot get array length of a non-array|is not an array|jsonb_array_elements/i.test(msg)) return 'BAD_ARG';
   if (/EACCES|EPERM|permission denied/i.test(msg)) return 'FILE_IO';
   if (/ENOENT|no such file/i.test(msg)) return 'NOT_FOUND';
   if (/ENOSPC|disk full/i.test(msg)) return 'FILE_IO';

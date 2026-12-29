@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useAuthStore } from '@/stores/authStore';
+import { namePatronymic } from '@/lib/personName';
 
 const NORSE_QUOTES = [
   'Кто мудр — тот молчит, пока не спросят.',
@@ -79,7 +80,7 @@ export default function WelcomeWidget() {
             style={{
               fontSize: 22, fontWeight: 700, color: '#fff', lineHeight: 1.2, }}
           >
-            {greeting}, {user?.full_name || user?.login || 'Воин'}
+            {greeting}, {namePatronymic(user?.full_name || user?.name, user?.patronymic) || user?.login || 'Воин'}
           </h2>
         </div>
 

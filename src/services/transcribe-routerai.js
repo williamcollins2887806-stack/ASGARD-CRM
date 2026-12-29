@@ -41,17 +41,14 @@ async function creds() {
   // возвращал пустой ключ и STT падал с «не настроен».
   try { await ai._loadKeysFromDB(); } catch (_) { /* не критично */ }
   const ep = typeof ai.resolveLlmEndpoint === 'function' ? ai.resolveLlmEndpoint() : null;
-  // STT только на RouterAI: у PlusVibe нет /audio/transcriptions.
-  if (ep && ep.gateway === 'backup') {
-    const err = new Error(
-      'Основная казна ИИ пуста, резерв PlusVibe не умеет транскрибацию (нет /audio/transcriptions)'
-    );
-    err.code = 'backup_no_stt';
-    throw err;
-  }
   const cfg = ai.getConfig();
-  const key = (ep && ep.apiKey) || cfg.primaryOpenaiKey || cfg.openaiKey || process.env.OPENAI_API_KEY || '';
-  const chatUrl = (ep && ep.chatUrl)
+  // D-588: STT только на RouterAI — у PlusVibe нет /audio/transcriptions.
+  // Если шлюз sticky на backup, всё равно берём ПЕРВИЧНЫЙ ключ RouterAI:
+  // пустой primary ответит 402 и мы честно упадём, а не «backup_no_stt».
+  const usePrimary = !ep || ep.gateway === 'backup';
+  const key = (usePrimary ? (cfg.primaryOpenaiKey || cfg.openaiKey) : (ep && ep.apiKey))
+    || cfg.primaryOpenaiKey || cfg.openaiKey || process.env.OPENAI_API_KEY || '';
+  const chatUrl = (usePrimary ? (cfg.primaryOpenaiUrl || cfg.openaiUrl) : (ep && ep.chatUrl))
     || cfg.primaryOpenaiUrl
     || cfg.openaiUrl
     || process.env.OPENAI_URL

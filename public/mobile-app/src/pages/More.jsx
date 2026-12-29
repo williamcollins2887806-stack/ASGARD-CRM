@@ -5,6 +5,7 @@ import { useHaptic } from '@/hooks/useHaptic';
 import { hasPermission } from '@/config/rbac';
 import { isHiddenRoute } from '@/config/hiddenRoutes';
 import { PageShell } from '@/components/layout/PageShell';
+import { namePatronymic } from '@/lib/personName';
 import {
   // Продажи
   Trophy, FilePen, Building2, Filter, Calculator,
@@ -17,11 +18,11 @@ import {
   // Телефон / почта / сервис
   Phone, Mail, Cpu, Plug, Stethoscope,
   // Документы
-  Inbox, Calendar, HardHat, Warehouse, Package, FolderOpen,
+  Inbox, Calendar, HardHat, Warehouse, Package, FolderOpen, Printer,
   ShoppingCart, Disc3, GanttChartSquare, LayoutGrid, Target,
   // Настройки
   // Прочее
-  Sun, Moon, LogOut, ChevronRight, Sparkles,
+  Sun, Moon, LogOut, ChevronRight, Sparkles, Search,
 } from 'lucide-react';
 
 const ROLE_NAMES = {
@@ -57,6 +58,8 @@ const GROUPS = [
       // было нельзя: входа не было вообще. На мобильном агент оказывался
       // «невидимым» — РП не догадается вбить URL руками.
       { path: '/mimir',       icon: Sparkles,        label: 'Мимир',        section: 'chat' },
+      // D-586: «Все заявки и тендеры» — общая лента для всех ролей (первый пункт).
+      { path: '/feed',        icon: Search,          label: 'Все заявки',   section: 'feed' },
       { path: '/tenders',     icon: Trophy,          label: 'Реестр ТО',    section: 'tenders' },
       // D-341: страница согласования тендеров была недостижима — прямого входа
       // не существовало (только виджет и URL). Теперь пункт в меню.
@@ -136,6 +139,7 @@ const GROUPS = [
       // Общая папка офиса — та же, что на десктопе (вкладка «Общая папка»).
       // Доступ у всех рабочих ролей: API проверяет canAccessRole (все, кроме PENDING).
       { path: '/shared-drive',   icon: FolderOpen,       label: 'Общая папка',    section: 'dashboard' },
+      { path: '/print',          icon: Printer,          label: 'Печать',         section: 'dashboard' },
       { path: '/meetings',       icon: Calendar,         label: 'Совещания',       section: 'dashboard' },
       { path: '/works',          icon: HardHat,          label: 'Работы',          section: 'works' },
       { path: '/warehouse',      icon: Warehouse,        label: 'Склад',           section: 'dashboard' },
@@ -185,7 +189,8 @@ export default function More() {
   const nav = (path) => { haptic.light(); navigate(path); };
 
   const roleName = ROLE_NAMES[role] || role || 'Пользователь';
-  const initials = (user?.full_name || user?.login || 'A')
+  const displayName = namePatronymic(user?.full_name || user?.name, user?.patronymic) || user?.login || 'Пользователь';
+  const initials = (displayName || 'A')
     .split(' ')
     .map((w) => w[0])
     .join('')
@@ -247,7 +252,7 @@ export default function More() {
 
         <div className="flex-1 min-w-0">
           <p className="text-[16px] font-semibold truncate c-primary">
-            {user?.full_name || user?.login || 'Пользователь'}
+            {displayName}
           </p>
           <p className="text-[13px] c-secondary mt-0.5 truncate">{roleName}</p>
         </div>

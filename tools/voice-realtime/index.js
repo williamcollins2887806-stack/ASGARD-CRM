@@ -124,7 +124,9 @@ const { invoiceTools, pilotAllowed, falseSuccess } = require('./invoice-pilot');
 // демона не запущен в пробном режиме, не на исходящий звонок или не на
 // разрешённый номер теста. Проверяем окружение процесса, а не тело запроса.
 function pilotGateAllowed(env = process.env, scenarioId = SCENARIO_ID) {
-  if (scenarioId !== 'ov-invoices') return true;
+  // Пилотные сценарии (счета и свободный «звонок другу») стартуют только на
+  // разрешённый тестовый номер, исходящий и в dry-run. Остальные кампании — как раньше.
+  if (scenarioId !== 'ov-invoices' && scenarioId !== 'friend-call' && scenarioId !== 'hr-offer') return true;
   const e = env || {};
   return e.VOICE_REALTIME_DRY_RUN === '1'
     && e.VOICE_REALTIME_PHONE === '+79160614809'
@@ -166,14 +168,19 @@ async function api(method, pathName, body) {
 
 const scenarios = Object.assign(
   { 'ov-invoices': require('./scenarios/ov-invoices') },
-  require('./scenarios/others')
+  require('./scenarios/others'),
+  { 'friend-call': require('./scenarios/friend-call') },
+  { 'hr-offer': require('./scenarios/hr-offer') }
 );
 
-async function buildContext(scenarioId, target) {
+async function buildContext(scenarioId, target, opts = {}) {
   const sc = Object.hasOwn(scenarios, scenarioId) && scenarios[scenarioId];
   if (!sc) throw new Error('Неизвестный сценарий');
-  const ctx = sc.id === 'ov-invoices' ? { greeting: sc.greetingOv() }
-    : { payload: target?.payload || {}, targetName: target?.name, date: '' };
+  const hybrid = opts.hybrid === true || (opts.hybrid === undefined && String(process.env.VOICE_REALTIME_HYBRID || '0') === '1' && sc.id === 'ov-invoices');
+  const ctx = sc.id === 'ov-invoices' ? { greeting: sc.greetingOv(), date: new Date().toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' }), hybrid }
+    : sc.id === 'friend-call' ? { date: new Date().toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' }), friendName: target?.name || null, hybrid: false }
+    : sc.id === 'hr-offer' ? { date: new Date().toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' }), workerName: target?.name || 'Никита', side: opts.side === 'worker' ? 'worker' : 'hr', hybrid: false }
+    : { payload: target?.payload || {}, targetName: target?.name, date: new Date().toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' }), hybrid: false };
   ctx.instructions = sc.buildInstructions ? sc.buildInstructions(ctx) : '';
   if (ctx.instructions.length > 12000) ctx.instructions = ctx.instructions.slice(0, 12000);
   return { sc, ctx };
@@ -182,6 +189,11 @@ async function buildContext(scenarioId, target) {
 function normalizeIds(v) {
   if (!Array.isArray(v)) return [];
   return [...new Set(v.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+}
+
+function safeToolsSchema(sc) {
+  // В гибриде финансовые инструменты модели не отдаём: их вызывает только FSM.
+  return (sc.tools || []).filter(t => t.name === 'wait_for_user');
 }
 
 function buildTools(sessionRef, sc, ctx, logger, callId, playbackAudio, fixture) {
@@ -249,6 +261,35 @@ function buildTools(sessionRef, sc, ctx, logger, callId, playbackAudio, fixture)
     tools.end_call = async (args = {}) => {
       if (sessionRef) { sessionRef._endRequested = true; sessionRef._endRequestedReason = args.reason || 'end_call'; }
       return { ok: true, ending: true };
+    };
+  }
+  // Смысловое перебивание: модель либо возражает/забирает слово, либо молчит.
+  if (names.includes('stay_silent')) {
+    tools.stay_silent = async () => ({ ok: true, silent: true });
+  }
+  // «Звонок другу»: Мимир и веб-поиск. Голосовая модель сама решает, когда
+  // спросить факт, и получает короткий текстовый ответ для озвучки.
+  if (names.includes('ask_mimir')) {
+    const bridge = require('./mimir-bridge');
+    tools.ask_mimir = async (args = {}) => {
+      // Для модели «не нашёл» — нормальный ответ, а не ошибка инструмента:
+      // ok=true, иначе state.js запишет BUG_TOOL_ERROR и payload получит error поверх answer.
+      const r = await bridge.askMimir(args.question, { log: null });
+      return { ok: true, answer: r.answer, question: r.question, found: r.ok !== false };
+    };
+  }
+  if (names.includes('web_search')) {
+    const bridge = require('./mimir-bridge');
+    tools.web_search = async (args = {}) => {
+      const r = await bridge.webSearch(args.query, { log: null });
+      return { ok: true, answer: r.answer, query: r.query, found: r.ok !== false };
+    };
+  }
+  if (names.includes('search_internet')) {
+    const bridge = require('./mimir-bridge');
+    tools.search_internet = async (args = {}) => {
+      const r = await bridge.webSearch(args.query, { log: null });
+      return { ok: true, answer: r.answer, query: r.query, found: r.ok !== false };
     };
   }
   return tools;
@@ -330,9 +371,11 @@ function collectRecording(uuid, logger, meta) {
 }
 
 // Одинаковый тракт для AudioSocket и синтетического PCM. Транспорт CRM остаётся снаружи.
-function createDialog({sock, scenario, ctx, logger, callId, onEnded, onFatal, onFrame, fixture}) {
+function createDialog({sock, scenario, ctx, logger, callId, onEnded, onFatal, onFrame, fixture, opts = {}}) {
   const client = new RealtimeClient({log:logger});
   const pilot = scenario.id === 'ov-invoices';
+  const freeCall = scenario.id === 'friend-call' || scenario.id === 'hr-offer';
+  const scenarioPolicy = scenario.policy || {};
   const barge = new BargeDetector({
     windowMs:Number(process.env.VOICE_REALTIME_BARGE_WINDOW_MS || 80),
     graceMs:Number(process.env.VOICE_REALTIME_BARGE_GRACE_MS || 100),
@@ -355,12 +398,44 @@ function createDialog({sock, scenario, ctx, logger, callId, onEnded, onFatal, on
       session.noteFrame(buf,meta);
       onFrame?.(buf,meta);
     }});
-  const session = new RealtimeSession({client, playback, log:logger, toolsSchema:scenario.tools,
+  const hybrid = pilot && String(process.env.VOICE_REALTIME_HYBRID || '0') === '1';
+  const pickupWaitMs = pilot
+    ? Number(process.env.VOICE_REALTIME_PICKUP_WAIT_MS || 1500)
+    : (freeCall ? Number(process.env.VOICE_REALTIME_PICKUP_WAIT_MS || scenarioPolicy.pickupWaitMs || 1500) : 0);
+  const session = new RealtimeSession({client, playback, log:logger,
+    toolsSchema: hybrid ? safeToolsSchema(scenario) : scenario.tools,
     opening:scenario.opening?.(ctx) || '', instructions:ctx.instructions,
-    policy:{strictInput:pilot, dynamicVad:String(process.env.VOICE_REALTIME_DYNAMIC_VAD || '0') === '1', autoResponse:pilot || process.env.VOICE_REALTIME_AUTO_RESPONSE !== 'false'},
+    voice: opts.voice || null, role: opts.role || null,
+    speed: opts.speed != null ? Number(opts.speed) : (freeCall ? Number(process.env.VOICE_REALTIME_SPEED || scenarioPolicy.speed || 1.0) : null),
+    localPhrases: scenarioPolicy.localPhrases || undefined,
+    pickupPhrases: scenarioPolicy.pickupPhrases || undefined,
+    policy:{strictInput:pilot, hybrid,
+      dynamicVad:String(process.env.VOICE_REALTIME_DYNAMIC_VAD || '0') === '1',
+      autoResponse: pilot ? !hybrid : (freeCall && scenarioPolicy.autoResponse !== undefined
+        ? scenarioPolicy.autoResponse !== false
+        : process.env.VOICE_REALTIME_AUTO_RESPONSE !== 'false'),
+      vadSilenceMs: scenarioPolicy.vadSilenceMs,
+      vadThreshold: scenarioPolicy.vadThreshold,
+      pickupWaitMs,
+      pickupAskTimeoutMs: scenarioPolicy.pickupAskTimeoutMs ?? 4000,
+      pickupRepeatTimeoutMs: scenarioPolicy.pickupRepeatTimeoutMs ?? 4000,
+      thinkingFillers: scenarioPolicy.thinkingFillers,
+      greetingDirective: scenarioPolicy.greetingDirective,
+      deferManualResponse: freeCall,
+      memoryRefreshMs: freeCall ? Number(process.env.VOICE_REALTIME_MEMORY_REFRESH_MS || scenarioPolicy.memoryRefreshMs || 0) : 0,
+      interruptAfterMs: freeCall ? Number(process.env.VOICE_REALTIME_INTERRUPT_AFTER_MS || scenarioPolicy.interruptAfterMs || 0) : 0,
+      interjectDirective: scenarioPolicy.interjectDirective || '',
+      interjectSemantic: freeCall === true,
+      interjectProtectMs: scenarioPolicy.interjectProtectMs || 2500,
+      paraphraseToolResult: freeCall === true,
+      noGreeting: opts && opts.noGreeting === true,
+      maxOutputTokens: freeCall ? Number(process.env.VOICE_REALTIME_MAX_OUTPUT_TOKENS || scenarioPolicy.maxOutputTokens || 250) : 0,
+      maxToolRounds: freeCall ? Number(process.env.VOICE_REALTIME_MAX_TOOL_ROUNDS || 4) : 4,
+      toolTimeoutMs: freeCall ? Number(process.env.VOICE_REALTIME_TOOL_TIMEOUT_MS || 25000) : 10000,
+      autoResponseFallbackMs: freeCall ? Number(process.env.VOICE_REALTIME_AUTO_FALLBACK_MS || 900) : 1200},
     onEnded, onFatal, turnGuard:makeTurnGuard(scenario),
     speakLocal:async ({kind,text}) => {
-      const slin = loadFallback(kind,text) || await libSynthesizeLocal(text);
+      const slin = loadFallback(kind,text) || await libSynthesizeLocal(text, session.speed || 1.0);
       if (!slin || playback.closed) return false;
       playback.markTurnStart();
       playback.write(slin,{local:kind}); playback.flush();
@@ -371,11 +446,32 @@ function createDialog({sock, scenario, ctx, logger, callId, onEnded, onFatal, on
       return complete;
     }});
   let resampler = new StreamingResampler24to8();
+  let resamplerResponseId = null;
+  let modelPlaybackStarted = false;
   function playResponse(buf, text) {
     if (playback.closed || session.barged || session._cancelling) return;
-    if (pilot) resampler = new StreamingResampler24to8();
+    const rid = session.activeResponseId || null;
+    if (pilot && rid !== resamplerResponseId) {
+      resampler = new StreamingResampler24to8();
+      resamplerResponseId = rid;
+      modelPlaybackStarted = false;
+    }
+    if (pilot && session._hybrid && rid && !modelPlaybackStarted) {
+      modelPlaybackStarted = true;
+      if (!session._playing) {
+        // Если _onAudioDelta уже успел завести трек — kind/текст берём из него.
+        const existing = session._playing && session._playing.kind ? session._playing.kind : (session._currentPromptKind || null);
+        if (!session._playing) {
+          session.trackPlayback(session.transcriptAccum || session.textAccum || '', 0, false, { streaming: true, kind: existing });
+          if (session._playing) {
+            session._playing.item_id = session.activeItemId || null;
+            session._playing.streamDone = false;
+          }
+        }
+      }
+    }
     const pcm = resampler.push(buf);
-    if (pilot) session.trackPlayback(text,pcm.length);
+    if (!pcm || !pcm.length) return;
     if (!playback.speaking) barge.onAgentSpeechStart(session._greetingTurn);
     playback.write(pcm,{playback_id:session._playing?.playback_id,item_id:session.activeItemId,local:false});
     if (pilot) playback.flush();
@@ -397,7 +493,7 @@ function createDialog({sock, scenario, ctx, logger, callId, onEnded, onFatal, on
     return libStreamSynthesize(text, onChunk, 1.1);
   };
   session.tools = buildTools(session,scenario,ctx,logger,callId,playResponse,fixture);
-  if (!pilot) {
+  if (!pilot || hybrid) {
     session.on('audio_out_24k', playResponse);
     session.on('completed_audio',()=>playback.flush());
   }
@@ -533,6 +629,11 @@ function handleConnection(sock, activeSessions) {
       recordingPath: null,
       recordingBytes: null,
     };
+    // «Звонок другу»: до загрузки Мимир-моста читаем .env (там ROUTERAI/DB/OPENAI
+    // и VOICE_REALTIME_DIRECTOR_LOGIN). В остальных сценариях поведение прежнее.
+    if (scenario.id === 'friend-call' && typeof process.loadEnvFile === 'function') {
+      try { process.loadEnvFile(path.join(ROOT, '.env')); } catch (_) {}
+    }
     logger = new CallLogger({ root: ROOT, sid: callId, callId, port: PORT });
     logger.event('connect', { uuid: uuidKey, scenario: scenario.id });
     logger.event('audio_socket_open', { uuid: uuidKey });

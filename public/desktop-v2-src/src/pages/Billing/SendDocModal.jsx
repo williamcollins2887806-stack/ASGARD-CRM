@@ -6,6 +6,7 @@ import { useModal } from '@/modals';
 import { MCard, MHead, MBody, MFoot, Btn } from '@/modals/parts';
 import { Field, TextInput, TextareaInput } from '@/inputs/Inputs';
 import { toast } from '@/modals/Notifications';
+import { namePatronymic } from '@/lib/personName';
 import { sendInvoice, sendAct, openInvoicePdf, openActPdf, emitChanged, fmtMoney, fmtDate } from './api';
 
 export function SendDocModal({ kind, doc }) {
@@ -95,7 +96,8 @@ export function SendDocModal({ kind, doc }) {
 }
 
 function buildBody(kind, doc) {
-  const greet = doc.contact_person ? `Здравствуйте, ${String(doc.contact_person).split(' ')[0]}!` : 'Добрый день!';
+  const greetPerson = doc.contact_person ? (namePatronymic(doc.contact_person) || String(doc.contact_person)) : '';
+  const greet = greetPerson ? `Здравствуйте, ${greetPerson}!` : 'Добрый день!';
   const isAct = kind === 'act';
   const number = isAct ? (doc.act_number || doc.id) : (doc.invoice_number || doc.id);
   return [

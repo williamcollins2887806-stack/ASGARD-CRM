@@ -499,6 +499,8 @@ async function editFile(user, args) {
       what: res.what,
       backup: res.backup || null,
       samples: res.samples || [],
+      changed: res.changed || [],
+      sheets: res.sheets || [],
       url: downloadUrl(relIn),
       download_url: downloadUrl(relIn),
       message: 'Файл «' + path.basename(safe.abs) + '» исправлен в общей папке: ' + res.what

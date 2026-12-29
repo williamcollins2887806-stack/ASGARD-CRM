@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/api/client';
 import { useAuthStore } from '@/stores/authStore';
+import { namePatronymic } from '@/lib/personName';
 import './presence-gate-mobile.css';
 
 /**
@@ -207,7 +208,7 @@ export default function PresenceGateMobile() {
   const works = info.works || [];
   const days = info.days || [];
   const serverDate = info.server_date || new Date().toISOString().slice(0, 10);
-  const firstName = (user?.name || '').trim().split(/\s+/).slice(-1)[0];
+  const firstName = namePatronymic(user?.name, user?.patronymic);
   const rangeLbl = days.length ? fmtRange(days[0].date, days[days.length - 1].date) : '';
   const needsWork = Object.values(picked).includes('об');
 

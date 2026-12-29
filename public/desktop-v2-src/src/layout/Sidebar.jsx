@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/api/useAuth';
 import { useTheme } from '@/theme/ThemeProvider';
+import { namePatronymic } from '@/lib/personName';
 import { navGrouped } from './nav.config';
 import { SearchInput } from '@/inputs/Inputs';
 import { api } from '@/api/client';
@@ -202,7 +203,7 @@ export default function Sidebar() {
                 title="Личный кабинет — пароль и PIN"
                 aria-label="Открыть личный кабинет"
               >
-                {initials(user.name || user.login)}
+                {initials(namePatronymic(user.name || user.login, user.patronymic) || user.login)}
               </button>
               {!collapsed && (
                 <>
@@ -212,7 +213,7 @@ export default function Sidebar() {
                     onClick={() => { window.location.hash = '#/settings'; }}
                     title="Личный кабинет — пароль и PIN"
                   >
-                    <strong>{user.name || user.login}</strong>
+                    <strong>{namePatronymic(user.name || user.login, user.patronymic) || user.login}</strong>
                     <small>{user.role}</small>
                   </button>
                   <button className="sb-user-exit" onClick={logout} title="Покинуть Асгард" aria-label="Выйти">

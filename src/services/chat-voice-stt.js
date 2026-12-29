@@ -12,6 +12,55 @@ const huginnEvents = require('./huginn-events');
 
 let _timer = null;
 let _running = false;
+// D-580 (WP4): 89 DB-timeout за неделю в [chat-voice-stt]. Без backoff тик
+// каждые 4 с долбил БД, пока она не отвечала, и каждый тик падал. Теперь:
+//  - экспоненциальный backoff 5→10→20→40→60 с на ошибку БД в тике;
+//  - circuit breaker: после 5 ошибок подряд — пауза 60 с (не долбим);
+//  - stale-recovery: `running`-задачи, зависшие >10 мин (рестарт/падение),
+//    возвращаются в `pending` (или failed после N попыток);
+//  - structured-лог: [chat-voice-stt] tick_error с кодом.
+const _stt = {
+  backoffMs: 5000,
+  consecutiveErrors: 0,
+  circuitUntil: 0,
+  lastStaleSweepAt: 0,
+};
+
+function resetSttBackoff() {
+  _stt.backoffMs = 5000;
+  _stt.consecutiveErrors = 0;
+  _stt.circuitUntil = 0;
+}
+
+/** Применить ошибку тика: вернуть задержку до следующей попытки (мс). */
+function registerTickError(e) {
+  _stt.consecutiveErrors += 1;
+  if (_stt.consecutiveErrors >= 5) {
+    _stt.circuitUntil = Date.now() + 60000;
+    _stt.backoffMs = 60000;
+  } else {
+    _stt.backoffMs = Math.min(60000, _stt.backoffMs * 2);
+  }
+  return _stt.backoffMs;
+}
+
+/** Вернуть зависшие running-задачи в pending (старше 10 мин). */
+async function recoverStaleJobs(db) {
+  try {
+    const r = await db.query(
+      `UPDATE chat_voice_jobs
+          SET status = CASE WHEN attempts >= 3 THEN 'failed' ELSE 'pending' END,
+              scheduled_at = NOW() + INTERVAL '10 seconds',
+              error_text = COALESCE(error_text, 'stale running: worker restart or crash')
+        WHERE status = 'running'
+          AND started_at < NOW() - INTERVAL '10 minutes'`
+    );
+    return r.rowCount || 0;
+  } catch (e) {
+    if (String(e.code || '') !== '42P01') console.warn('[chat-voice-stt] stale_recovery_failed:', e.message);
+    return 0;
+  }
+}
 
 async function enqueue(db, { messageId, chatId }) {
   const { rows } = await db.query(
@@ -135,8 +184,16 @@ async function processOne(db, job, uploadRoot) {
 
 async function tick(db, uploadRoot) {
   if (_running) return;
+  // D-580 (WP4): circuit breaker — после серии ошибок БД не долбим.
+  if (Date.now() < _stt.circuitUntil) return;
   _running = true;
   try {
+    // Раз в 60 с возвращаем зависшие running в pending.
+    if (Date.now() - _stt.lastStaleSweepAt > 60000) {
+      _stt.lastStaleSweepAt = Date.now();
+      const rec = await recoverStaleJobs(db).catch(() => 0);
+      if (rec > 0) console.warn('[chat-voice-stt] stale_recovered:', rec);
+    }
     const { rows } = await db.query(
       `SELECT * FROM chat_voice_jobs
        WHERE status = 'pending' AND scheduled_at <= NOW()
@@ -146,6 +203,14 @@ async function tick(db, uploadRoot) {
     for (const job of rows) {
       await processOne(db, job, uploadRoot);
     }
+    resetSttBackoff();
+  } catch (e) {
+    const delay = registerTickError(e);
+    console.error('[chat-voice-stt] tick_error', JSON.stringify({
+      code: e && e.code, message: e && e.message, consecutive: _stt.consecutiveErrors,
+      backoff_ms: delay, circuit_until: _stt.circuitUntil || null,
+    }));
+    throw e;
   } finally {
     _running = false;
   }
@@ -155,7 +220,7 @@ function startWorker(db, { uploadDir = './uploads', intervalMs = 4000 } = {}) {
   if (_timer) return;
   const uploadRoot = path.resolve(uploadDir);
   _timer = setInterval(() => {
-    tick(db, uploadRoot).catch((e) => console.error('[chat-voice-stt]', e.message));
+    tick(db, uploadRoot).catch(() => { /* уже залогировано в tick */ });
   }, intervalMs);
   if (_timer.unref) _timer.unref();
 }
@@ -165,4 +230,8 @@ function stopWorker() {
   _timer = null;
 }
 
-module.exports = { enqueue, startWorker, stopWorker, tick, processOne };
+module.exports = {
+  enqueue, startWorker, stopWorker, tick, processOne,
+  // D-580 (WP4): для юнит-тестов backoff/circuit/stale.
+  __stt: _stt, resetSttBackoff, registerTickError, recoverStaleJobs,
+};

@@ -40,6 +40,7 @@ import CustomerPicker from './CustomerPicker';
 import CreateCustomerModal from './CreateCustomerModal';
 import { FilePreviewModal } from '@/modals/FilePreview';
 import { formatMoney as fmtMoney, formatMoneyShort as fmtMoneyShort } from '@/lib/money';
+import { namePatronymic } from '@/lib/personName';
 
 // 22.06.2026 P0-F1: шутки для click-guard на overlay (паритет с
 // personal_kanban.js:3186-3199). Юзер случайно кликал на оверлей и терял работу.
@@ -1720,7 +1721,7 @@ function SendV3({ card, onClose, onSent }) {
   const [cc, setCc]           = useState('');
   const [subject, setSubject] = useState(`ТКП на работы по ${card.work_description ? card.work_description.slice(0, 60) : 'вашему запросу'}`);
   const [body, setBody]       = useState([
-    `Уважаемый ${(card.contact_person || 'коллега').split(' ')[0]}!`,
+    `Уважаемый ${namePatronymic(card.contact_person) || (card.contact_person || 'коллега').split(' ')[0]}!`,
     '', 'Благодарю за ваш запрос. Высылаю наше ТКП.', '',
     'Ключевые параметры:', '• Стоимость: 1 200 000 ₽ без НДС / 1 440 000 ₽ с НДС',
     '• Сроки выполнения: 14 рабочих дней', '• Гарантия: 12 месяцев', '• Аванс: 30%',

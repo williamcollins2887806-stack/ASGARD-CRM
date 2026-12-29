@@ -125,6 +125,16 @@ function resolveExpense(exp) {
   if (!(vatDb > 0)) {
     // vat_rate задан, НДС не выделен — это не ошибка (счёт без выделения),
     // но и вычета нет. Считаем сумму нетто-эквивалентной.
+    // ИСКЛЮЧЕНИЕ (28.12.2026, D-597, #424): строка пришла с vat_basis='net',
+    // vat_rate>0, но vat_amount=0 — это противоречие (сумма «нетто» при
+    // заданной ставке и нулевом НДС). Раньше такие строки молча считались
+    // нетто, и НДС по 1 174 счетам (39,06 млн ₽) пропадал из вычета, хотя
+    // в реестре счетов у них НДС есть. Помечаем inconsistent — отчёт
+    // показывает их в «строках под сверку», а не молчит.
+    const explicitNet = String(src.vat_basis || '').toLowerCase() === 'net';
+    if (explicitNet && rate != null && rate > 0) {
+      return { ...none, rate, inconsistent: true, vatMissing: true };
+    }
     return { ...none, rate };
   }
 

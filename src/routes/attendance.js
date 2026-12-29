@@ -19,13 +19,15 @@
 
 const crypto = require('crypto');
 const {
-  geoVerdict, alcoRequired, seedSignature, encryptSeed,
+  geoVerdict, isValidGeofencePoint, alcoRequired, seedSignature, encryptSeed,
   dayWindow, isoDate, faceRequest, thresholdsFor,
   vectorToBuffer, bufferToVector, cosine, DEFAULT_ACCURACY_LIMIT_M,
 } = require('../services/attendance/core');
 const brigade = require('../services/attendance/brigade');
 const consent = require('../services/attendance/consent');
 const { findEmployeePhoto } = require('../services/attendance/photo');
+const selfPhoto = require('../services/attendance/self-photo');
+const { stripFrame, saveMarkFrame } = require('../services/attendance/mark-frame');
 
 const TZ_OFFSET_MIN = Number(process.env.ATTENDANCE_TZ_OFFSET_MIN || 180); // UTC+3
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -69,7 +71,7 @@ async function routes(fastify) {
   const staffRoles = ['PM', 'HEAD_PM', 'TO', 'HEAD_TO', 'ADMIN',
     'DIRECTOR_GEN', 'DIRECTOR_COMM', 'DIRECTOR_DEV', 'OFFICE_MANAGER', 'HR'];
   const staffAuth = { preHandler: [fastify.requireRoles(staffRoles)] };
-  const adminAuth = { preHandler: [fastify.requireRoles(['ADMIN', 'DIRECTOR_GEN', 'DIRECTOR_COMM', 'DIRECTOR_DEV'])] };
+  const adminAuth = { preHandler: [fastify.requireRoles(['ADMIN', 'DIRECTOR_GEN', 'DIRECTOR_COMM', 'DIRECTOR_DEV', 'PM', 'HEAD_PM'])] };
 
   /**
    * Авторизация для эндпоинтов, доступных И рабочему, И сотруднику CRM.
@@ -159,6 +161,81 @@ async function routes(fastify) {
     return rows[0] || null;
   }
 
+  async function pendingLeaveMark(employeeId, workId, shiftId) {
+    if (!shiftId) return null;
+    const { rows } = await db.query(
+      `SELECT id, client_uuid, status, captured_at
+         FROM attendance_marks
+        WHERE employee_id = $1 AND work_id = $2
+          AND shift_id = $3
+          AND kind IN ('early_leave', 'checkout')
+          AND status IN ('accepted', 'alco_required', 'alco_positive')
+        ORDER BY captured_at DESC
+        LIMIT 1`,
+      [employeeId, workId, shiftId]
+    );
+    return rows[0] || null;
+  }
+
+  async function employeeOnSite(employeeId, workId, open) {
+    if (!open) return false;
+    const { rows } = await db.query(
+      `SELECT kind
+         FROM attendance_marks
+        WHERE work_id = $1 AND employee_id = $2
+          AND status = 'accepted'
+          AND kind IN ('checkin', 'early_leave', 'checkout', 'close')
+          AND (shift_id = $3 OR (shift_id IS NULL AND captured_at >= $4))
+        ORDER BY captured_at, id`,
+      [workId, employeeId, open.id, open.started_at]
+    );
+    let onSite = false;
+    for (const row of rows) onSite = row.kind === 'checkin';
+    return onSite;
+  }
+
+  async function closeFieldCheckin({ employeeId, workId, capturedAt, markId, source, geo }) {
+    const { rows } = await db.query(
+      `SELECT id, checkin_at, day_rate
+         FROM field_checkins
+        WHERE employee_id = $1 AND work_id = $2
+          AND checkout_at IS NULL AND status = 'active'
+        ORDER BY checkin_at DESC
+        LIMIT 1`,
+      [employeeId, workId]
+    );
+    if (!rows.length) return { closed: false, reason: 'no_open_checkin', checkinId: null };
+
+    const outAt = capturedAt instanceof Date ? capturedAt : new Date(capturedAt || Date.now());
+    // checkin_at/checkout_at — timestamp without time zone в московских часах.
+    // toISOString() записывал UTC и ставил уход на 3 часа раньше прихода.
+    await db.query(
+      `UPDATE field_checkins
+          SET checkout_at = ($2::timestamptz AT TIME ZONE 'Europe/Moscow'),
+              checkout_lat = $3, checkout_lng = $4, checkout_accuracy = $5,
+              checkout_source = $6,
+              hours_worked = GREATEST(0, ROUND((EXTRACT(EPOCH FROM (($2::timestamptz AT TIME ZONE 'Europe/Moscow') - checkin_at)) / 3600)::numeric, 2)),
+              hours_paid = GREATEST(0, ROUND((EXTRACT(EPOCH FROM (($2::timestamptz AT TIME ZONE 'Europe/Moscow') - checkin_at)) / 3600)::numeric, 2)),
+              amount_earned = COALESCE(day_rate, amount_earned),
+              status = 'completed', updated_at = NOW()
+        WHERE id = $1`,
+      [
+        rows[0].id, outAt.toISOString(),
+        geo && geo.lat != null ? geo.lat : null,
+        geo && geo.lng != null ? geo.lng : null,
+        geo && geo.accuracy != null ? geo.accuracy : null,
+        source === 'tablet' ? 'master' : 'self',
+      ]
+    );
+    if (markId) {
+      await db.query(
+        `UPDATE attendance_marks SET field_checkin_id = $1, updated_at = NOW() WHERE id = $2`,
+        [rows[0].id, markId]
+      );
+    }
+    return { closed: true, checkinId: rows[0].id, reason: 'closed' };
+  }
+
   /** Открытая смена объекта (одна на объект). */
   async function openShift(workId) {
     const { rows } = await db.query(
@@ -220,9 +297,129 @@ async function routes(fastify) {
     return { decision: 'MATCH', top, second, gap, threshold, margin, reason: null };
   }
 
+  /**
+   * Телефон рабочего не считает лицо сам и не имеет права прислать готовый вердикт.
+   * Кадр сравнивается с шаблоном вошедшего сотрудника той же моделью, что планшет.
+   */
+  async function recognizeWorkerFrame(workId, employeeId, frameB64) {
+    const modelId = 'arcface-r50-112';
+    if (!frameB64) {
+      return { decision: 'NO_FACE', top: null, score: null, margin: null, reason: 'Кадр не передан', model_id: modelId };
+    }
+    let photoBuffer;
+    try {
+      photoBuffer = Buffer.from(String(frameB64), 'base64');
+    } catch (_) {
+      return { decision: 'NO_FACE', top: null, score: null, margin: null, reason: 'Кадр не читается', model_id: modelId };
+    }
+    if (!photoBuffer.length) {
+      return { decision: 'NO_FACE', top: null, score: null, margin: null, reason: 'Кадр не передан', model_id: modelId };
+    }
+
+    const form = new FormData();
+    form.append('employee_id', '0');
+    form.append('model_ids', modelId);
+    form.append('strict_quality', 'false');
+    form.append('photo', new Blob([photoBuffer]), 'frame.jpg');
+
+    let embedded;
+    try {
+      embedded = await faceRequest('/enroll-from-crm', { body: form });
+    } catch (e) {
+      if (e.status === 422) {
+        const detail = e.detail || {};
+        const reasons = detail.reasons || detail.detail || detail.errors;
+        const text = Array.isArray(reasons) ? reasons.join(' ') : (reasons || 'Лицо не найдено в кадре');
+        return { decision: 'NO_FACE', top: null, score: null, margin: null, reason: String(text), model_id: modelId };
+      }
+      return { decision: 'NO_FACE', top: null, score: null, margin: null, reason: 'Распознавание недоступно', model_id: modelId };
+    }
+
+    const model = embedded.models && embedded.models[modelId];
+    if (!model || !model.vector_b64) {
+      return {
+        decision: 'NO_FACE', top: null, score: null, margin: null,
+        reason: (embedded.errors || []).join(' ') || 'Лицо не найдено в кадре',
+        model_id: modelId,
+      };
+    }
+
+    const matched = await matchVector({
+      workId,
+      modelId,
+      vector: bufferToVector(Buffer.from(model.vector_b64, 'base64')),
+    });
+    if (matched.decision === 'MATCH' && (!matched.top || Number(matched.top.employee_id) !== Number(employeeId))) {
+      return {
+        decision: 'NO_MATCH',
+        top: matched.top,
+        score: matched.top ? matched.top.score : null,
+        margin: matched.gap,
+        reason: 'Лицо не совпало с сотрудником',
+        model_id: modelId,
+      };
+    }
+    return {
+      decision: matched.decision,
+      top: matched.top,
+      score: matched.top ? matched.top.score : null,
+      margin: matched.gap,
+      reason: matched.reason,
+      model_id: modelId,
+    };
+  }
+
   // ───────────────────────────────────────────────────────────────────────────
   // GET /health — состояние модуля
   // ───────────────────────────────────────────────────────────────────────────
+
+
+  /**
+   * Токен планшета. В БД только sha256. Отозванный и чужой токен
+   * не открывают ни бригаду, ни отметки, ни алкотест.
+   * Телефон рабочего ходит полевым токеном и сюда не попадает.
+   */
+  async function requireDevice(req, reply, workId) {
+    const raw = String(req.headers['x-device-token'] || '').trim();
+    if (!raw) {
+      reply.code(401).send({ error: 'Планшет не привязан: нет токена устройства' });
+      return null;
+    }
+    if (!/^\d{6}$/.test(raw)) {
+      reply.code(401).send({ error: 'Токен планшета недействителен' });
+      return null;
+    }
+    const hash = crypto.createHash('sha256').update(raw).digest('hex');
+    const { rows } = await db.query(
+      `SELECT id, work_id, name, revoked_at
+         FROM attendance_devices WHERE token_hash = $1`,
+      [hash]
+    );
+    if (!rows.length) {
+      reply.code(401).send({ error: 'Токен планшета недействителен' });
+      return null;
+    }
+    if (rows[0].revoked_at) {
+      reply.code(403).send({ error: 'Планшет отозван' });
+      return null;
+    }
+    if (workId && Number(rows[0].work_id) !== Number(workId)) {
+      reply.code(403).send({ error: 'Планшет привязан к другому объекту' });
+      return null;
+    }
+    const model = String(req.headers['x-device-model'] || '').trim().slice(0, 64);
+    const appVersion = String(req.headers['x-attendance-app'] || '').trim().slice(0, 40);
+    await db.query(
+      `UPDATE attendance_devices
+          SET last_sync_at = NOW(), last_seen_ip = $2,
+              model_id = COALESCE(NULLIF($3, ''), model_id),
+              app_version = COALESCE(NULLIF($4, ''), app_version)
+        WHERE id = $1`,
+      [rows[0].id, String(req.ip || '').slice(0, 64), model, appVersion]
+    );
+    req.attendanceDevice = rows[0];
+    return rows[0];
+  }
 
   fastify.get('/health', staffAuth, async () => {
     let faceOk = false;
@@ -272,18 +469,19 @@ async function routes(fastify) {
 
     if (!workId || !Number.isFinite(workId)) return reply.code(400).send({ error: 'work_id обязателен' });
     if (!photoBuffer) return reply.code(400).send({ error: 'photo обязателен' });
+    if (!await requireDevice(req, reply, workId)) return;
 
     const work = await getWork(workId);
     if (!work || work.deleted_at) return reply.code(404).send({ error: 'Работа не найдена' });
 
     // Кадр считается в вектор, сравнение идёт только с шаблонами бригады
-    // в attendance_faces. Их создают из фото анкеты CRM. Галерея стенда
+    // в attendance_faces. Их создают из фото карточки сотрудника. Галерея стенда
     // /face/ в допуск на смену не входит.
     const form = new FormData();
     form.append('employee_id', '0');
     form.append('model_ids', 'arcface-r50-112');
     // Живой кадр: вектор нужен даже при слабом качестве. Жёсткий гейт —
-    // только при записи эталона из анкеты (strict_quality по умолчанию).
+    // только при записи эталона из карточки (strict_quality по умолчанию).
     form.append('strict_quality', 'false');
     form.append('photo', new Blob([photoBuffer]), 'frame.jpg');
 
@@ -345,6 +543,13 @@ async function routes(fastify) {
     const clientVersion = req.query.version === undefined ? null : Number(req.query.version);
 
     if (!Number.isFinite(workId)) return reply.code(400).send({ error: 'work_id обязателен' });
+    if (!await requireDevice(req, reply, workId)) return;
+
+    // Шаблоны должны появиться сами, как только есть фото карточки и согласие.
+    // Иначе планшет видит человека, а сравнивать кадр не с чем.
+    try {
+      await brigade.ensureCrewTemplates(db, workId);
+    } catch (_) { /* выдача состава важнее одного неудачного шаблона */ }
 
     const version = await brigade.brigadeVersion(db, workId);
 
@@ -363,6 +568,62 @@ async function routes(fastify) {
       version,
       consent_doc: doc ? { version: doc.version, title: doc.title, body: doc.body, hash: doc.doc_hash } : null,
       crew,
+    };
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // GET /presence — кто из бригады сейчас на открытой смене
+  // ───────────────────────────────────────────────────────────────────────────
+  // Дружина отличает числящегося в бригаде от того, кого уже пустили по лицу.
+  // Ручные строки табеля сюда не входят: смотрим только принятые отметки
+  // открытой смены. Ушёл раньше или закрыл смену — больше не на объекте.
+
+  fastify.get('/presence', staffAuth, async (req, reply) => {
+    const workId = Number(req.query.work_id);
+    if (!Number.isFinite(workId)) return reply.code(400).send({ error: 'work_id обязателен' });
+    if (!await requireDevice(req, reply, workId)) return;
+
+    const { rows: shifts } = await db.query(
+      `SELECT id, started_at
+         FROM attendance_shifts
+        WHERE work_id = $1 AND closed_at IS NULL
+        ORDER BY started_at DESC
+        LIMIT 1`,
+      [workId]
+    );
+    if (!shifts.length) return { work_id: workId, open: false, workers: [] };
+
+    const shift = shifts[0];
+    const { rows } = await db.query(
+      `SELECT employee_id, kind, captured_at
+         FROM attendance_marks
+        WHERE work_id = $1
+          AND employee_id IS NOT NULL
+          AND status = 'accepted'
+          AND kind IN ('checkin', 'early_leave', 'checkout', 'close')
+          AND (shift_id = $2 OR (shift_id IS NULL AND captured_at >= $3))
+        ORDER BY employee_id, captured_at, id`,
+      [workId, shift.id, shift.started_at]
+    );
+
+    const current = new Map();
+    for (const row of rows) {
+      const id = Number(row.employee_id);
+      if (row.kind === 'checkin') {
+        current.set(id, row.captured_at);
+      } else {
+        current.delete(id);
+      }
+    }
+
+    return {
+      work_id: workId,
+      open: true,
+      shift_id: shift.id,
+      workers: [...current.entries()].map(([employee_id, started_at]) => ({
+        employee_id,
+        started_at,
+      })),
     };
   });
 
@@ -450,7 +711,30 @@ async function routes(fastify) {
     const isWorker = !!req.fieldEmployee;
     const results = [];
 
+    // Планшет мастера без действующего токена отметки не пишет.
+    // Телефон рабочего приходит полевым токеном — ему устройство не нужно.
+    let device = null;
+    if (!isWorker) {
+      const firstWork = items[0] && Number(items[0].work_id);
+      device = await requireDevice(req, reply, Number.isFinite(firstWork) ? firstWork : null);
+      if (!device) return;
+    }
+
     for (const raw of items) {
+      if (device) {
+        if (Number(raw.work_id) !== Number(device.work_id)) {
+          results.push({
+            client_uuid: raw && raw.client_uuid,
+            status: 'rejected',
+            error_code: 'device_work_mismatch',
+            reason: 'Планшет привязан к другому объекту',
+            duplicate: false,
+          });
+          continue;
+        }
+        raw.device_id = device.id;
+        raw.source = 'tablet';
+      }
       // Ошибка в одной записи не должна ронять весь батч.
       try {
         results.push(await processMark({ raw, viewer, isWorker, req }));
@@ -507,7 +791,7 @@ async function routes(fastify) {
 
     const employeeId = Number(isWorker ? req.fieldEmployee.id : raw.employee_id);
     const workId = Number(raw.work_id);
-    const source = String(raw.source || (isWorker ? 'phone' : 'tablet'));
+    const source = isWorker ? 'phone' : String(raw.source || 'tablet');
     const kind = String(raw.kind || 'checkin');
 
     if (!employeeId || !Number.isFinite(workId)) {
@@ -551,12 +835,20 @@ async function routes(fastify) {
       [employeeId, workId]
     );
     if (!assignment.length) {
-      return saveMark({
+      const savedGuest = await saveMark({
         clientUuid, employeeId, workId, assignmentId: null, source, kind, capturedAt, skew,
         geo: { lat: raw.geo_lat, lng: raw.geo_lng, accuracy: raw.geo_accuracy, mock: raw.mock_location_flag },
         geoVerdict: null, face: null, alco: null, raw,
         status: 'error_not_in_crew', errorCode: 'not_in_crew', reason: 'Сотрудник не в бригаде объекта',
       });
+      return {
+        client_uuid: clientUuid,
+        duplicate: false,
+        status: 'error_not_in_crew',
+        error_code: 'not_in_crew',
+        reason: 'Сотрудник не в бригаде объекта',
+        mark_id: savedGuest.mark && savedGuest.mark.id,
+      };
     }
     const assignmentId = assignment[0].id;
 
@@ -576,11 +868,24 @@ async function routes(fastify) {
 
     // 4. Дубль только внутри открытой смены. Закрытая смена сегодняшний приход не держит.
     const open = await openShift(workId);
+    if (isWorker && !['checkin', 'early_leave', 'checkout'].includes(kind)) {
+      return {
+        client_uuid: clientUuid, duplicate: false, status: 'rejected',
+        error_code: 'kind_not_allowed', reason: 'С телефона можно отметить приход или уход',
+      };
+    }
+    if (isWorker && !open) {
+      return {
+        client_uuid: clientUuid, duplicate: false, status: 'rejected',
+        error_code: 'shift_closed',
+        reason: 'Мастер ещё не начал смену на планшете',
+      };
+    }
     if (kind === 'checkin') {
       const dup = await existingMarkThisShift(employeeId, workId, open ? open.id : null);
       if (dup && dup.status === 'alco_required') {
         return {
-          client_uuid: clientUuid,
+          client_uuid: dup.client_uuid || clientUuid,
           duplicate: true,
           status: 'alco_required',
           error_code: 'alco_required',
@@ -601,6 +906,46 @@ async function routes(fastify) {
       }
     }
 
+    if (kind === 'early_leave' || kind === 'checkout') {
+      const pendingLeave = await pendingLeaveMark(employeeId, workId, open ? open.id : null);
+      if (pendingLeave && pendingLeave.status === 'alco_required') {
+        return {
+          client_uuid: pendingLeave.client_uuid || clientUuid,
+          duplicate: true,
+          status: 'alco_required',
+          error_code: 'alco_required',
+          reason: 'Алкотест на уходе уже назначен — нужен результат',
+          mark_id: pendingLeave.id,
+          alco: { required: true, result: null, fallback: null },
+        };
+      }
+      const onSite = await employeeOnSite(employeeId, workId, open);
+      if (!onSite) {
+        return {
+          client_uuid: clientUuid, duplicate: false, status: 'rejected',
+          error_code: 'not_on_site',
+          reason: 'Сначала нужно выйти на смену',
+        };
+      }
+      if (kind === 'early_leave') {
+        const leaveReason = String(raw.early_leave_reason || raw.reason || '');
+        if (!['sick', 'left_site', 'master_allowed', 'personal', 'other'].includes(leaveReason)) {
+          return {
+            client_uuid: clientUuid, duplicate: false, status: 'rejected',
+            error_code: 'early_reason', reason: 'Нужна причина преждевременного ухода',
+          };
+        }
+        if (leaveReason === 'other' && !String(raw.early_leave_text || raw.other_text || '').trim()) {
+          return {
+            client_uuid: clientUuid, duplicate: false, status: 'rejected',
+            error_code: 'early_reason', reason: 'Для причины «Другое» нужен текст',
+          };
+        }
+        raw.early_leave_reason = leaveReason;
+        if (leaveReason === 'other') raw.early_leave_text = String(raw.early_leave_text || raw.other_text).trim();
+      }
+    }
+
     // 5. Геозона (только сервер, клиенту не верим)
     const geofence = await getGeofence(workId);
     const geo = geoVerdict({
@@ -612,10 +957,14 @@ async function routes(fastify) {
     });
 
     // 6. Лицо
-    const modelId = String(raw.model_id || 'arcface-mbf-112');
+    let modelId = String(raw.model_id || 'arcface-mbf-112');
     let faceResult = { decision: 'NO_FACE', top: null, score: null, reason: 'Кадр не передан' };
 
-    if (raw.face_vector_b64) {
+    if (isWorker) {
+      // Телефон не присылает вердикт: сервер сам сверяет кадр с карточкой.
+      faceResult = await recognizeWorkerFrame(workId, employeeId, raw.frame_b64);
+      modelId = faceResult.model_id || 'arcface-r50-112';
+    } else if (raw.face_vector_b64) {
       const vec = bufferToVector(Buffer.from(raw.face_vector_b64, 'base64'));
       const m = await matchVector({ workId, modelId, vector: vec });
       faceResult = {
@@ -645,7 +994,10 @@ async function routes(fastify) {
     }
 
     // 7. Алкотест по seed (PRF)
-    const alco = await decideAlco({ workId, employeeId, dateStr: capturedDate, raw });
+    const alco = await decideAlco({
+      workId, employeeId, dateStr: capturedDate, raw, kind,
+      allowExplicit: !isWorker,
+    });
 
     // 8. Итоговый статус
     let status = 'accepted';
@@ -691,26 +1043,34 @@ async function routes(fastify) {
 
     // 9. Материализация в табель (ADR-3)
     if (status === 'accepted') {
-      const mat = await brigade.materializeCheckin(db, {
-        ...saved.mark,
-        captured_at: capturedAt,
-        captured_date: capturedDate,
-        assignment_id: assignmentId,
-        // Для полевого токена req.user отсутствует — берём employee_id из
-        // actorOf, иначе здесь падало бы на undefined.id.
-        checked_by: actorOf(req).id,
-      });
-      if (!mat.materialized) {
-        await db.query(
-          `UPDATE attendance_marks
-              SET status = 'needs_review', error_code = $2, comment = $3, updated_at = NOW()
-            WHERE id = $1`,
-          [saved.mark.id, mat.reason, `Материализация не выполнена: ${mat.reason}`]
-        );
-        saved.status = 'needs_review';
-        saved.reason = `Материализация не выполнена: ${mat.reason}`;
+      if (kind === 'early_leave' || kind === 'checkout') {
+        const closed = await closeFieldCheckin({
+          employeeId, workId, capturedAt, markId: saved.mark.id, source,
+          geo: { lat: raw.geo_lat, lng: raw.geo_lng, accuracy: raw.geo_accuracy },
+        });
+        if (closed.checkinId) saved.field_checkin_id = closed.checkinId;
       } else {
-        saved.field_checkin_id = mat.checkinId;
+        const mat = await brigade.materializeCheckin(db, {
+          ...saved.mark,
+          captured_at: capturedAt,
+          captured_date: capturedDate,
+          assignment_id: assignmentId,
+          // Для полевого токена req.user отсутствует — берём employee_id из
+          // actorOf, иначе здесь падало бы на undefined.id.
+          checked_by: actorOf(req).id,
+        });
+        if (!mat.materialized) {
+          await db.query(
+            `UPDATE attendance_marks
+                SET status = 'needs_review', error_code = $2, comment = $3, updated_at = NOW()
+              WHERE id = $1`,
+            [saved.mark.id, mat.reason, `Материализация не выполнена: ${mat.reason}`]
+          );
+          saved.status = 'needs_review';
+          saved.reason = `Материализация не выполнена: ${mat.reason}`;
+        } else {
+          saved.field_checkin_id = mat.checkinId;
+        }
       }
     }
 
@@ -745,7 +1105,8 @@ async function routes(fastify) {
    * seed берём на объект+дату. Нет seed — fallback первых K (ADR-5), и это
    * видно клиенту флагом `fallback`, чтобы мастер понимал, почему спрашивают.
    */
-  async function decideAlco({ workId, employeeId, dateStr, raw }) {
+  async function decideAlco({ workId, employeeId, dateStr, raw, kind, allowExplicit }) {
+    const leave = kind === 'early_leave' || kind === 'checkout';
     const { rows } = await db.query(
       `SELECT id, seed_enc, every_n, base_counter, expires_at, signature
          FROM alco_seeds
@@ -754,16 +1115,25 @@ async function routes(fastify) {
       [workId, dateStr]
     );
 
-    // Результат уже пришёл с устройства (мастер нажал «Трезв»/«Нетрезв»).
-    const explicit = raw.alco_result || null;
+    // Результат с устройства принимает только планшет. Телефон не может
+    // прислать sober и обойти обязательный тест.
+    const explicit = allowExplicit ? (raw.alco_result || null) : null;
 
     if (!rows.length) {
       // Fallback: первые K отметок дня обязательно тестируются.
+      // Уход без seed раньше пропускал тест совсем — телефон тогда не мог
+      // показать QR, хотя выборочная проверка на уходе обязательна.
       const { from, to } = dayWindow(dateStr, TZ_OFFSET_MIN);
       const { rows: cnt } = await db.query(
-        `SELECT COUNT(*)::int AS n FROM attendance_marks
-          WHERE work_id = $1 AND captured_at >= $2 AND captured_at < $3
-            AND kind = 'checkin'`,
+        leave
+          ? `SELECT COUNT(*)::int AS n FROM attendance_marks
+              WHERE work_id = $1 AND captured_at >= $2 AND captured_at < $3
+                AND kind IN ('early_leave', 'checkout')
+                AND status IN ('accepted', 'alco_required', 'alco_positive')`
+          : `SELECT COUNT(*)::int AS n FROM attendance_marks
+              WHERE work_id = $1 AND captured_at >= $2 AND captured_at < $3
+                AND kind = 'checkin'
+                AND status IN ('accepted', 'alco_required', 'alco_positive')`,
         [workId, from, to]
       );
       const required = Number(cnt[0].n) < Number(process.env.ATTENDANCE_ALCO_FALLBACK_K || 3);
@@ -778,8 +1148,15 @@ async function routes(fastify) {
     // counter = порядковый номер отметки за день по объекту
     const { from, to } = dayWindow(dateStr, TZ_OFFSET_MIN);
     const { rows: cnt } = await db.query(
-      `SELECT COUNT(*)::int AS n FROM attendance_marks
-        WHERE work_id = $1 AND captured_at >= $2 AND captured_at < $3 AND kind = 'checkin'`,
+      leave
+        ? `SELECT COUNT(*)::int AS n FROM attendance_marks
+            WHERE work_id = $1 AND captured_at >= $2 AND captured_at < $3
+              AND kind IN ('early_leave', 'checkout')
+              AND status IN ('accepted', 'alco_required', 'alco_positive')`
+        : `SELECT COUNT(*)::int AS n FROM attendance_marks
+            WHERE work_id = $1 AND captured_at >= $2 AND captured_at < $3
+              AND kind = 'checkin'
+              AND status IN ('accepted', 'alco_required', 'alco_positive')`,
       [workId, from, to]
     );
     const counter = Number(seedRow.base_counter || 0) + Number(cnt[0].n);
@@ -818,6 +1195,8 @@ async function routes(fastify) {
   async function saveMark({ clientUuid, employeeId, workId, assignmentId, source, kind,
     capturedAt, skew, geo, geoDistance, geoVerdict, face, alco, raw, status, errorCode, reason, extra }) {
     const shift = await openShift(workId);
+    const frameB64 = raw && raw.frame_b64;
+    const rawSafe = stripFrame(raw);
 
     const { rows } = await db.query(
       `INSERT INTO attendance_marks
@@ -844,7 +1223,7 @@ async function routes(fastify) {
         alco ? alco.seedId : null, alco ? alco.counter : null,
         status, errorCode, reason || null,
         raw.early_leave_reason || null, raw.early_leave_text || null,
-        JSON.stringify(raw || {}),
+        JSON.stringify(rawSafe),
       ]
     );
 
@@ -858,6 +1237,19 @@ async function routes(fastify) {
     }
 
     const mark = rows[0];
+    if (frameB64) {
+      try {
+        const saved = await saveMarkFrame(db, mark.id, frameB64, log);
+        if (saved) {
+          mark.image_sha = saved.sha;
+          mark.frame_path = saved.rel;
+        }
+      } catch (e) {
+        // Отметка уже записана. Кадр — доказательство, но из-за диска
+        // нельзя откатывать выход человека на объекте.
+        log.error({ err: e, markId: mark.id }, 'attendance_mark_frame_failed');
+      }
+    }
     await brigade.audit(db, {
       actorId: null, actorRole: source,
       action: `attendance.mark.${kind}`,
@@ -883,7 +1275,36 @@ async function routes(fastify) {
       [req.params.uuid]
     );
     if (!rows.length) return reply.code(404).send({ error: 'Отметка не найдена' });
+    if (req.fieldEmployee && Number(rows[0].employee_id) !== Number(req.fieldEmployee.id)) {
+      return reply.code(404).send({ error: 'Отметка не найдена' });
+    }
     return rows[0];
+  });
+
+  fastify.get('/self-status', anyAuth, async (req, reply) => {
+    if (!req.fieldEmployee) return reply.code(403).send({ error: 'Нужен вход рабочего' });
+    const workId = Number(req.query.work_id);
+    if (!Number.isFinite(workId)) return reply.code(400).send({ error: 'work_id обязателен' });
+
+    const employeeId = req.fieldEmployee.id;
+    const open = await openShift(workId);
+    const checkin = open ? await existingMarkThisShift(employeeId, workId, open.id) : null;
+    const leave = open ? await pendingLeaveMark(employeeId, workId, open.id) : null;
+    const onSite = await employeeOnSite(employeeId, workId, open);
+    const pending = (leave && leave.status === 'alco_required')
+      ? leave
+      : (checkin && checkin.status === 'alco_required' ? checkin : null);
+
+    return {
+      work_id: workId,
+      shift_open: !!open,
+      on_site: onSite,
+      checkin_status: checkin ? checkin.status : null,
+      leave_status: leave ? leave.status : null,
+      alco_required: !!(pending && pending.status === 'alco_required'),
+      client_uuid: pending ? pending.client_uuid : (checkin ? checkin.client_uuid : null),
+      mark_id: pending ? pending.id : (checkin ? checkin.id : null),
+    };
   });
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -916,6 +1337,13 @@ async function routes(fastify) {
     );
     if (!assignment.length) {
       return reply.code(403).send({ error: 'Сотрудник не в бригаде объекта' });
+    }
+
+    if (req.fieldEmployee) {
+      return reply.code(409).send({
+        error: 'face_required',
+        hint: 'Уход с телефона подтверждается съёмкой лица',
+      });
     }
 
     const clientUuid = b.client_uuid && UUID_RE.test(b.client_uuid)
@@ -1023,6 +1451,14 @@ async function routes(fastify) {
 
   fastify.post('/alco/ticket', anyAuth, async (req, reply) => {
     const b = req.body || {};
+    const workHint = Number((req.body || {}).work_id);
+    const isWorker = !!req.fieldEmployee;
+    // Тикет показывает телефон, сканирует планшет. Рабочий выпускает тикет только себе.
+    if (isWorker) {
+      b.employee_id = req.fieldEmployee.id;
+    } else if (!await requireDevice(req, reply, Number.isFinite(workHint) ? workHint : null)) {
+      return;
+    }
     const employeeId = Number(b.employee_id);
     const workId = Number(b.work_id);
     if (!employeeId || !Number.isFinite(workId)) {
@@ -1069,6 +1505,8 @@ async function routes(fastify) {
   });
 
   fastify.post('/alco/use-ticket', { preHandler: [fastify.authenticate] }, async (req, reply) => {
+    const workHint = Number((req.body || {}).work_id);
+    if (!await requireDevice(req, reply, Number.isFinite(workHint) ? workHint : null)) return;
     const b = req.body || {};
     const ticketId = String(b.ticket_id || '');
     const deviceId = b.device_id ? Number(b.device_id) : null;
@@ -1092,6 +1530,9 @@ async function routes(fastify) {
     if (t.device_id && deviceId && Number(t.device_id) !== Number(deviceId)) {
       return reply.code(409).send({ error: 'Тикет занят другим планшетом', code: 'ticket_busy' });
     }
+    if (req.attendanceDevice && Number(t.work_id) !== Number(req.attendanceDevice.work_id)) {
+      return reply.code(403).send({ error: 'Тикет другого объекта' });
+    }
 
     await db.query(
       `UPDATE alco_tickets
@@ -1103,6 +1544,9 @@ async function routes(fastify) {
     const { rows: emp } = await db.query(
       `SELECT id, fio, position, active_avatar FROM employees WHERE id = $1`, [t.employee_id]
     );
+    const { rows: mark } = await db.query(
+      `SELECT kind FROM attendance_marks WHERE id = $1`, [t.mark_id]
+    );
 
     return {
       ok: true,
@@ -1110,6 +1554,7 @@ async function routes(fastify) {
       employee: emp[0] || null,
       work_id: t.work_id,
       mark_id: t.mark_id,
+      kind: mark[0] ? mark[0].kind : null,
       // Лицо обязательно перепроверяем перед тестом (раздел 10).
       must_reverify_face: true,
     };
@@ -1117,6 +1562,8 @@ async function routes(fastify) {
 
   fastify.post('/alco/result', { preHandler: [fastify.authenticate] }, async (req, reply) => {
     const b = req.body || {};
+    const workHint = Number((req.body || {}).work_id);
+    if (!await requireDevice(req, reply, Number.isFinite(workHint) ? workHint : null)) return;
     const markId = Number(b.mark_id);
     const result = String(b.result || '');
     const faceScore = b.face_score === undefined ? null : Number(b.face_score);
@@ -1136,7 +1583,7 @@ async function routes(fastify) {
     }
 
     const { rows } = await db.query(
-      `SELECT id, employee_id, work_id, assignment_id, source,
+      `SELECT id, employee_id, work_id, assignment_id, source, kind,
               status, alco_required, alco_result, captured_at,
               geo_lat, geo_lng, geo_accuracy, field_checkin_id
          FROM attendance_marks WHERE id = $1`,
@@ -1149,6 +1596,11 @@ async function routes(fastify) {
       return reply.code(409).send({ error: 'Для этой отметки тест не назначен' });
     }
     if (m.alco_result) {
+      await db.query(
+        `UPDATE alco_tickets SET status = 'used'
+          WHERE mark_id = $1 AND status IN ('issued', 'in_progress')`,
+        [markId]
+      );
       return {
         ok: true, duplicate: true, mark_id: m.id, result: m.alco_result,
         reason: 'Результат уже зафиксирован — возвращён прежний',
@@ -1193,6 +1645,15 @@ async function routes(fastify) {
         );
         blockExpires = blk[0] ? blk[0].expires_at : null;
       }
+    } else if (m.kind === 'early_leave' || m.kind === 'checkout') {
+      await closeFieldCheckin({
+        employeeId: m.employee_id,
+        workId: m.work_id,
+        capturedAt: new Date(m.captured_at),
+        markId: m.id,
+        source: m.source,
+        geo: { lat: m.geo_lat, lng: m.geo_lng, accuracy: m.geo_accuracy },
+      });
     } else {
       // «Трезв» — отметку можно материализовать.
       const mat = await brigade.materializeCheckin(db, {
@@ -1208,6 +1669,12 @@ async function routes(fastify) {
         );
       }
     }
+
+    await db.query(
+      `UPDATE alco_tickets SET status = 'used'
+        WHERE mark_id = $1 AND status IN ('issued', 'in_progress')`,
+      [markId]
+    );
 
     await brigade.audit(db, {
       actorId: req.user.id, actorRole: req.user.role,
@@ -1321,7 +1788,78 @@ async function routes(fastify) {
       ip: req.ip,
     }, log);
 
-    return { ok: true, consent_id: rows[0].id, version: rows[0].doc_version, accepted_at: rows[0].accepted_at };
+    let enroll = null;
+    try {
+      enroll = await brigade.enrollFromCard(db, { employeeId, workId: null });
+      if (enroll && enroll.ok && !enroll.skipped) {
+        await brigade.bumpEmployeeWorks(db, employeeId);
+      }
+    } catch (e) {
+      enroll = { ok: false, reason: e.message };
+    }
+
+    return {
+      ok: true,
+      consent_id: rows[0].id,
+      version: rows[0].doc_version,
+      accepted_at: rows[0].accepted_at,
+      face_enrolled: !!(enroll && enroll.ok),
+      face_reason: enroll && !enroll.ok ? enroll.reason : null,
+    };
+  });
+
+  /**
+   * Своё фото лица. Рабочий может читать и менять только свою карточку:
+   * employee_id берётся из полевого токена, а не из запроса.
+   */
+  fastify.get('/photo/me', anyAuth, async (req, reply) => {
+    const actor = actorOf(req);
+    if (!actor.employeeId) {
+      return reply.code(403).send({ error: 'Фото можно открыть только из приложения рабочего' });
+    }
+    return selfPhoto.currentPhotoState(db, actor.employeeId);
+  });
+
+  fastify.post('/photo/me', anyAuth, async (req, reply) => {
+    const actor = actorOf(req);
+    if (!actor.employeeId) {
+      return reply.code(403).send({ error: 'Фото можно загрузить только из приложения рабочего' });
+    }
+    let upload;
+    try {
+      upload = await selfPhoto.readPhotoUpload(req);
+    } catch (e) {
+      return reply.code(e.status || 400).send({ error: e.message, hint: e.hint || null });
+    }
+    try {
+      const saved = await selfPhoto.saveWorkerSelfPhoto(db, {
+        employeeId: actor.employeeId,
+        buffer: upload.buffer,
+        log,
+      });
+      await brigade.audit(db, {
+        actorId: actor.id,
+        actorRole: actor.role,
+        action: 'attendance.photo_self_uploaded',
+        employeeId: actor.employeeId,
+        newValue: {
+          photo_url: saved.photo_url,
+          face_enrolled: saved.face_enrolled,
+          face_reason: saved.face_reason,
+        },
+        ip: req.ip,
+      }, log);
+      return saved;
+    } catch (e) {
+      const status = e.status || 500;
+      if (status >= 500 && log && typeof log.error === 'function') {
+        log.error({ err: e }, 'self_photo_save_failed');
+      }
+      return reply.code(status).send({
+        error: e.message || 'Не удалось сохранить фото',
+        hint: e.hint || null,
+      });
+    }
   });
 
   fastify.post('/consent/revoke', adminAuth, async (req, reply) => {
@@ -1359,47 +1897,296 @@ async function routes(fastify) {
   });
 
   // ───────────────────────────────────────────────────────────────────────────
+  // Смена мастера. Планшет открывает и закрывает её на сервере,
+  // иначе админ не видит незакрытую смену и отметка не получает shift_id.
+  // Повторное открытие той же смены возвращает уже открытую запись.
+  // ───────────────────────────────────────────────────────────────────────────
+
+  fastify.post('/shifts/open', staffAuth, async (req, reply) => {
+    const workId = Number((req.body || {}).work_id);
+    if (!Number.isFinite(workId)) return reply.code(400).send({ error: 'work_id обязателен' });
+    const device = await requireDevice(req, reply, workId);
+    if (!device) return;
+
+    const existing = await openShift(workId);
+    if (existing) {
+      return { ok: true, id: existing.id, work_id: workId, started_at: existing.started_at, reused: true };
+    }
+
+    let rows;
+    try {
+      ({ rows } = await db.query(
+        `INSERT INTO attendance_shifts (work_id, master_id, device_id, started_at)
+         VALUES ($1, $2, $3, NOW())
+         RETURNING id, work_id, master_id, device_id, started_at`,
+        [workId, req.user.id, device.id]
+      ));
+    } catch (e) {
+      const again = await openShift(workId);
+      if (again) return { ok: true, id: again.id, work_id: workId, started_at: again.started_at, reused: true };
+      throw e;
+    }
+    await brigade.audit(db, {
+      actorId: req.user.id, actorRole: req.user.role,
+      action: 'attendance.shift_opened', workId, deviceId: device.id,
+      newValue: { shift_id: rows[0].id }, ip: req.ip,
+    }, log);
+    return { ok: true, ...rows[0], reused: false };
+  });
+
+  fastify.post('/shifts/close', staffAuth, async (req, reply) => {
+    const b = req.body || {};
+    const workId = Number(b.work_id);
+    if (!Number.isFinite(workId)) return reply.code(400).send({ error: 'work_id обязателен' });
+    const device = await requireDevice(req, reply, workId);
+    if (!device) return;
+
+    const mode = b.close_mode === 'forced' ? 'forced' : 'normal';
+    const unverified = Array.isArray(b.unverified) ? b.unverified : [];
+    const { rows } = await db.query(
+      `UPDATE attendance_shifts
+          SET closed_at = NOW(), close_mode = $2, unverified_json = $3::jsonb
+        WHERE work_id = $1 AND closed_at IS NULL
+        RETURNING id, work_id, started_at, closed_at, close_mode`,
+      [workId, mode, JSON.stringify(unverified)]
+    );
+    if (!rows.length) return reply.code(404).send({ error: 'Открытой смены на объекте нет' });
+    await brigade.audit(db, {
+      actorId: req.user.id, actorRole: req.user.role,
+      action: 'attendance.shift_closed', workId, deviceId: device.id,
+      newValue: { shift_id: rows[0].id, close_mode: mode, unverified: unverified.length },
+      ip: req.ip,
+    }, log);
+    return { ok: true, shift: rows[0] };
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
   // Устройства и геозоны
   // ───────────────────────────────────────────────────────────────────────────
 
-  fastify.post('/devices', adminAuth, async (req) => {
+  const deviceLoginFails = new Map();
+
+  function hashDeviceToken(token) {
+    return crypto.createHash('sha256').update(String(token)).digest('hex');
+  }
+
+  async function newDeviceCode() {
+    for (let i = 0; i < 30; i += 1) {
+      const token = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+      const tokenHash = hashDeviceToken(token);
+      const { rows } = await db.query(
+        'SELECT 1 FROM attendance_devices WHERE token_hash = $1',
+        [tokenHash]
+      );
+      if (!rows.length) return { token, tokenHash };
+    }
+    const err = new Error('Не удалось выдать код планшета');
+    err.statusCode = 500;
+    throw err;
+  }
+
+  function loginIp(req) {
+    return String(req.ip || 'unknown').slice(0, 64);
+  }
+
+  function loginBlocked(ip) {
+    const row = deviceLoginFails.get(ip);
+    if (!row) return false;
+    if (row.until && row.until > Date.now()) return true;
+    if (row.until && row.until <= Date.now()) deviceLoginFails.delete(ip);
+    return false;
+  }
+
+  function noteLoginFail(ip) {
+    const row = deviceLoginFails.get(ip) || { n: 0, until: 0 };
+    row.n += 1;
+    if (row.n >= 8) row.until = Date.now() + 15 * 60 * 1000;
+    deviceLoginFails.set(ip, row);
+  }
+
+  async function tabletMaster(device) {
+    const work = await getWork(device.work_id);
+    const ids = [];
+    if (work && work.pm_id) ids.push(Number(work.pm_id));
+    if (device.created_by) ids.push(Number(device.created_by));
+    const seen = new Set();
+    for (const id of ids) {
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const { rows } = await db.query(
+        `SELECT id, login, name, role, email, is_active
+           FROM users WHERE id = $1`,
+        [id]
+      );
+      const user = rows[0];
+      if (!user || user.is_active === false) continue;
+      if (user.role === 'ADMIN' || staffRoles.includes(user.role)) return user;
+    }
+    return null;
+  }
+
+  function signTabletSession(user) {
+    return fastify.jwt.sign({
+      id: user.id,
+      login: user.login,
+      name: user.name,
+      role: user.role,
+      email: user.email,
+      pinVerified: true,
+      is_huginn_guest: false,
+    });
+  }
+
+  // Вход мастера только по коду планшета. Логин и пароль CRM здесь не нужны.
+  fastify.post('/device/login', async (req, reply) => {
+    const ip = loginIp(req);
+    if (loginBlocked(ip)) {
+      return reply.code(429).send({ error: 'Слишком много попыток. Подождите.' });
+    }
+    const token = String((req.body || {}).token || '').trim();
+    if (!/^\d{6}$/.test(token)) {
+      noteLoginFail(ip);
+      return reply.code(401).send({ error: 'Токен планшета недействителен' });
+    }
+    const { rows } = await db.query(
+      `SELECT id, work_id, name, created_by, revoked_at
+         FROM attendance_devices WHERE token_hash = $1`,
+      [hashDeviceToken(token)]
+    );
+    if (!rows.length) {
+      noteLoginFail(ip);
+      return reply.code(401).send({ error: 'Токен планшета недействителен' });
+    }
+    if (rows[0].revoked_at) {
+      return reply.code(403).send({ error: 'Планшет отозван' });
+    }
+    const master = await tabletMaster(rows[0]);
+    if (!master) {
+      return reply.code(409).send({ error: 'У объекта нет мастера для входа' });
+    }
+    deviceLoginFails.delete(ip);
+    const work = await getWork(rows[0].work_id);
+    await db.query(
+      `UPDATE attendance_devices
+          SET last_sync_at = NOW(), last_seen_ip = $2
+        WHERE id = $1`,
+      [rows[0].id, ip]
+    );
+    return {
+      token: signTabletSession(master),
+      user: { id: master.id, login: master.login, name: master.name, role: master.role },
+      device_id: rows[0].id,
+      work_id: rows[0].work_id,
+      work_title: work ? work.work_title : null,
+    };
+  });
+
+  fastify.post('/devices', adminAuth, async (req, reply) => {
     const b = req.body || {};
     const workId = Number(b.work_id);
+    if (!Number.isFinite(workId)) return reply.code(400).send({ error: 'work_id обязателен' });
+    const work = await getWork(workId);
+    if (!work || work.deleted_at) return reply.code(404).send({ error: 'Работа не найдена' });
+    if (req.user.role === 'PM' && Number(work.pm_id) !== Number(req.user.id)) {
+      return reply.code(403).send({ error: 'Нет доступа к этому объекту' });
+    }
     const name = String(b.name || 'Планшет мастера').slice(0, 120);
-    const token = crypto.randomBytes(32).toString('hex');
-    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const issued = await newDeviceCode();
 
     const { rows } = await db.query(
       `INSERT INTO attendance_devices (work_id, name, token_hash, model_id, created_by)
        VALUES ($1,$2,$3,$4,$5)
        RETURNING id, work_id, name, model_id, created_at`,
-      [workId, name, tokenHash, b.model_id || null, req.user.id]
+      [workId, name, issued.tokenHash, b.model_id || null, req.user.id]
     );
 
-    // Токен показываем ОДИН раз: в БД только хеш.
-    return { ...rows[0], token, note: 'Сохраните токен: повторно он не будет показан' };
+    // Код показываем ОДИН раз: в БД только хеш.
+    return { ...rows[0], token: issued.token, note: 'Сохраните код: повторно он не будет показан' };
   });
 
-  fastify.get('/devices', adminAuth, async (req) => {
-    const workId = req.query.work_id ? Number(req.query.work_id) : null;
+  fastify.post('/devices/:id/reissue', adminAuth, async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) return reply.code(400).send({ error: 'Некорректный планшет' });
+    if (req.user.role === 'PM') {
+      const { rows: dev } = await db.query(
+        `SELECT w.pm_id FROM attendance_devices d JOIN works w ON w.id = d.work_id WHERE d.id = $1`,
+        [id]
+      );
+      if (!dev.length || Number(dev[0].pm_id) !== Number(req.user.id)) {
+        return reply.code(403).send({ error: 'Нет доступа к этому объекту' });
+      }
+    }
+    const issued = await newDeviceCode();
     const { rows } = await db.query(
-      `SELECT id, work_id, name, model_id, app_version, kiosk_lock,
-              last_sync_at, created_at, revoked_at
-         FROM attendance_devices
-        WHERE ($1::int IS NULL OR work_id = $1)
-        ORDER BY created_at DESC`,
+      `UPDATE attendance_devices
+          SET token_hash = $2
+        WHERE id = $1 AND revoked_at IS NULL
+        RETURNING id, work_id, name, created_at`,
+      [id, issued.tokenHash]
+    );
+    if (!rows.length) return reply.code(404).send({ error: 'Устройство не найдено или уже отозвано' });
+    await brigade.audit(db, {
+      actorId: req.user.id, actorRole: req.user.role,
+      action: 'attendance.device_reissued', deviceId: id,
+      ip: req.ip,
+    }, log);
+    return { ...rows[0], token: issued.token, note: 'Сохраните код: повторно он не будет показан' };
+  });
+
+  fastify.get('/device/me', staffAuth, async (req, reply) => {
+    const device = await requireDevice(req, reply, null);
+    if (!device) return;
+    const work = await getWork(device.work_id);
+    return {
+      device_id: device.id,
+      work_id: device.work_id,
+      name: device.name,
+      work_title: work ? work.work_title : null,
+    };
+  });
+
+  fastify.get('/devices', adminAuth, async (req, reply) => {
+    const workId = req.query.work_id ? Number(req.query.work_id) : null;
+    if (req.user.role === 'PM') {
+      if (!Number.isFinite(workId)) return reply.code(403).send({ error: 'Нет доступа к этому объекту' });
+      const owned = await getWork(workId);
+      if (!owned || Number(owned.pm_id) !== Number(req.user.id)) {
+        return reply.code(403).send({ error: 'Нет доступа к этому объекту' });
+      }
+    }
+    const { rows } = await db.query(
+      `SELECT d.id, d.work_id, d.name, d.model_id, d.app_version, d.kiosk_lock,
+              d.last_sync_at, d.created_at, d.revoked_at, d.revoke_reason,
+              w.work_title
+         FROM attendance_devices d
+         JOIN works w ON w.id = d.work_id
+        WHERE ($1::int IS NULL OR d.work_id = $1)
+        ORDER BY d.created_at DESC`,
       [workId]
     );
     return { devices: rows };
   });
 
-  fastify.post('/devices/:id/revoke', adminAuth, async (req) => {
+  fastify.post('/devices/:id/revoke', adminAuth, async (req, reply) => {
+    const reason = String((req.body || {}).reason || '').trim();
+    if (!reason) return reply.code(422).send({ error: 'Причина отзыва обязательна' });
+    if (req.user.role === 'PM') {
+      const { rows: dev } = await db.query(
+        `SELECT w.pm_id FROM attendance_devices d JOIN works w ON w.id = d.work_id WHERE d.id = $1`,
+        [Number(req.params.id)]
+      );
+      if (!dev.length || Number(dev[0].pm_id) !== Number(req.user.id)) {
+        return reply.code(403).send({ error: 'Нет доступа к этому объекту' });
+      }
+    }
     const { rows } = await db.query(
       `UPDATE attendance_devices
           SET revoked_at = NOW(), revoke_reason = $2
-        WHERE id = $1 RETURNING id, revoked_at`,
-      [Number(req.params.id), String((req.body || {}).reason || 'revoked')]
+        WHERE id = $1 AND revoked_at IS NULL
+        RETURNING id, revoked_at`,
+      [Number(req.params.id), reason]
     );
+    if (!rows.length) return reply.code(404).send({ error: 'Устройство не найдено или уже отозвано' });
     await brigade.audit(db, {
       actorId: req.user.id, actorRole: req.user.role,
       action: 'attendance.device_revoked', deviceId: Number(req.params.id),
@@ -1408,8 +2195,15 @@ async function routes(fastify) {
     return { ok: rows.length > 0, device: rows[0] || null };
   });
 
-  fastify.get('/geofences', staffAuth, async (req) => {
+  fastify.get('/geofences', staffAuth, async (req, reply) => {
     const workId = req.query.work_id ? Number(req.query.work_id) : null;
+    if (req.user.role === 'PM') {
+      if (!Number.isFinite(workId)) return reply.code(403).send({ error: 'Нет доступа к этому объекту' });
+      const owned = await getWork(workId);
+      if (!owned || Number(owned.pm_id) !== Number(req.user.id)) {
+        return reply.code(403).send({ error: 'Нет доступа к этому объекту' });
+      }
+    }
     const { rows } = await db.query(
       `SELECT g.work_id, g.lat, g.lng, g.radius_m, g.address,
               w.work_title, s.address AS site_address, s.lat AS site_lat, s.lng AS site_lng
@@ -1420,7 +2214,21 @@ async function routes(fastify) {
         ORDER BY w.work_title`,
       [workId]
     );
-    return { geofences: rows };
+    // Для конкретной работы отдаём ещё и её объект из sites: если геозоны
+    // ещё нет (или в ней записана нулевая точка), фронт покажет реальное место.
+    let work = null;
+    if (Number.isFinite(workId)) {
+      const wr = await db.query(
+        `SELECT w.id AS work_id, w.work_title,
+                s.address AS site_address, s.lat AS site_lat, s.lng AS site_lng
+           FROM works w
+           LEFT JOIN sites s ON s.id = w.site_id
+          WHERE w.id = $1`,
+        [workId]
+      );
+      work = wr.rows[0] || null;
+    }
+    return { geofences: rows, work };
   });
 
   fastify.put('/geofences/:workId', staffAuth, async (req, reply) => {
@@ -1428,19 +2236,27 @@ async function routes(fastify) {
     const b = req.body || {};
     const lat = Number(b.lat);
     const lng = Number(b.lng);
-    const radius = Number(b.radius_m || 100);
+    const radius = Number(b.radius_m || 500);
 
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
       return reply.code(400).send({ error: 'lat и lng обязательны' });
     }
+    if (!isValidGeofencePoint(lat, lng)) {
+      return reply.code(422).send({
+        error: 'Координаты центра геозоны некорректны (0, 0 — это не объект). Кликните по карте.',
+      });
+    }
     // Ограничение дублируем здесь: БД уже держит CHECK, но понятная ошибка
     // лучше, чем «violates check constraint» в интерфейсе РП.
-    if (!(radius > 0 && radius <= 100)) {
-      return reply.code(422).send({ error: 'Радиус должен быть от 1 до 100 метров' });
+    if (!(radius > 0 && radius <= 1000)) {
+      return reply.code(422).send({ error: 'Радиус должен быть от 1 до 1000 метров' });
     }
 
     const work = await getWork(workId);
     if (!work) return reply.code(404).send({ error: 'Работа не найдена' });
+    if (req.user.role === 'PM' && Number(work.pm_id) !== Number(req.user.id)) {
+      return reply.code(403).send({ error: 'Нет доступа к этому объекту' });
+    }
 
     const { rows } = await db.query(
       `INSERT INTO attendance_geofences (work_id, site_id, lat, lng, radius_m, address, updated_by, updated_at)

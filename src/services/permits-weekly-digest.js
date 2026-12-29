@@ -1,13 +1,39 @@
 'use strict';
 
 /**
- * Еженедельный дайджест допусков + паспортов (HTML).
+ * Еженедельный дайджест допусков + паспортов (HTML + Excel во вложении).
  * Только активные рабочие с отметками в табеле за год.
+ *
+ * D-592 (26.12.2026): горизонты разные — обычные допуски/удостоверения
+ * попадают в рассылку за 30 дней до срока, «долгие» (шельф: МЛСП, ФСБ,
+ * БОСИЕТ, РУКАВ и прочие offshore-допуски) — за 90 дней: их оформление
+ * занимает месяцы. Просроченные попадают всегда.
  */
 
 const { sendCrmEmail } = require('./crm-mailer');
+const { buildPermitsXlsx, xlsxFileName } = require('./permits-weekly-excel');
 
 const GRACE_DAYS = 90;
+/** Обычный допуск/удостоверение — предупреждаем за месяц. */
+const HORIZON_DAYS = 30;
+/** Шельфовые (МЛСП, ФСБ, БОСИЕТ и т.п.) — предупреждаем за 3 месяца. */
+const HORIZON_OFFSHORE_DAYS = 90;
+/** Паспорт (20/45 лет) — тоже 3 месяца, чтобы успеть заменить. */
+const HORIZON_PASSPORT_DAYS = 90;
+
+function permitHorizonDays(category) {
+  return String(category || '').toLowerCase() === 'offshore'
+    ? HORIZON_OFFSHORE_DAYS
+    : HORIZON_DAYS;
+}
+
+const CATEGORY_LABELS = {
+  safety: 'Безопасность', electric: 'Электрика', special: 'Спецработы',
+  medical: 'Медицина', attest: 'Аттестация', offshore: 'Шельф / Морские',
+  gas: 'Газоопасные', transport: 'Транспорт', height: 'Работы на высоте',
+  welding: 'Сварка', siz: 'СИЗ', ndt: 'НК', nuclear: 'Атомная', docs: 'Документы',
+  work: 'Прочее', rigging: 'Такелаж'
+};
 
 function esc(s) {
   return String(s == null ? '' : s)
@@ -123,22 +149,32 @@ function passportDeadline(birthDate, passportIssueDate, now) {
   if (issued < d20) deadlines.push({ at: addDays(d20, GRACE_DAYS), milestone: 20 });
   if (issued < d45) deadlines.push({ at: addDays(d45, GRACE_DAYS), milestone: 45 });
   if (!deadlines.length) return null;
+  /* D-592 (верификатор 27.12.2026): раньше при просроченном 20-летнем сроке и
+     будущем 45-летнем выбирался будущий (upcoming[0]) — и просроченный паспорт
+     выпадал из рассылки навсегда (пример: Урачаев, дедлайн 20 лет просрочен с
+     2016, в дайджест не попадал). Правило: просроченный дедлайн важнее любого
+     будущего; из просроченных берём самый свежий (ближайший к сегодня), из
+     будущих — ближайший. */
+  const overdue = deadlines.filter((x) => x.at < today).sort((a, b) => b.at - a.at);
   const upcoming = deadlines.filter((x) => x.at >= today).sort((a, b) => a.at - b.at);
-  const target = upcoming[0] || deadlines.sort((a, b) => b.at - a.at)[0];
+  const target = overdue[0] || upcoming[0];
   const daysLeft = daysBetween(target.at, today);
   return {
-    label: daysLeft < 0
-      ? `Паспорт (${target.milestone} лет)`
-      : `Паспорт (${target.milestone} лет)`,
+    label: `Паспорт (${target.milestone} лет)`,
     expiry: target.at,
     daysLeft,
+    milestone: target.milestone,
     kind: 'passport'
   };
 }
 
 async function activeWorkerIds(db) {
+  /* D-592: тестовые сотрудники («Тестовый Новый 01..05», «Проверка Ролей …»)
+     не должны попадать в рабочую рассылку и Excel: у них есть отметки в
+     табеле, поэтому прежний скоуп их пропускал, и в письме ТО они стояли
+     в «Просроченных паспортах». Фильтр — по ФИО (в employees нет is_test). */
   const { rows } = await db.query(`
-    SELECT DISTINCT employee_id FROM (
+    SELECT DISTINCT u.employee_id FROM (
       SELECT employee_id FROM field_checkins
       WHERE date >= CURRENT_DATE - INTERVAL '1 year'
         AND COALESCE(status, 'completed') IN ('completed', 'active')
@@ -148,20 +184,40 @@ async function activeWorkerIds(db) {
         AND COALESCE(date_to, CURRENT_DATE) >= CURRENT_DATE - INTERVAL '1 year'
         AND COALESCE(status, 'completed') IN ('completed', 'active', 'approved')
     ) u
+    JOIN employees e ON e.id = u.employee_id
+    WHERE COALESCE(e.is_active, true) = true
+      AND COALESCE(e.fio, '') !~* '^(тестовый|тестовая|тест|проверка\\s+ролей|test)'
   `);
   return rows.map((r) => r.employee_id);
 }
 
 async function loadPermitItems(db, workerIds, asOf) {
   if (!workerIds.length) return [];
+  const today = todayLocal(asOf);
   const { rows } = await db.query(`
     SELECT
       ep.id,
       ep.employee_id,
+      ep.expiry_date,
+      ep.issue_date,
+      ep.doc_number,
+      ep.permit_number,
+      ep.issuer,
+      ep.notes,
       e.fio,
       COALESCE(NULLIF(TRIM(e.role_tag), ''), NULLIF(TRIM(e.position), '')) AS role_label,
-      ep.expiry_date,
-      COALESCE(pt.name, ep.permit_type::text, 'Допуск') AS type_name
+      e.position AS emp_position,
+      COALESCE(pt.name, ep.permit_type::text, 'Допуск') AS type_name,
+      COALESCE(pt.category, ep.category, '') AS category,
+      COALESCE(pt.code, '') AS type_code,
+      /* D-592: полные данные сотрудника — чтобы по таблице можно было
+         заказать новые допуски (телефон, СНИЛС, паспорт, прописка и т.д.). */
+      e.phone, e.phone2, e.wa_phone, e.snils, e.inn,
+      e.birth_date, e.birth_place,
+      e.passport_series, e.passport_number, e.passport_issued,
+      e.passport_code, e.passport_date,
+      e.pass_series, e.pass_number, e.passport_data,
+      e.registration_address, e.address, e.city
     FROM employee_permits ep
     JOIN employees e ON e.id = ep.employee_id
     LEFT JOIN permit_types pt ON pt.id = ep.type_id
@@ -171,51 +227,121 @@ async function loadPermitItems(db, workerIds, asOf) {
       AND COALESCE(e.is_active, true) = true
       AND ep.expiry_date <= ($2::date + INTERVAL '90 days')
     ORDER BY e.fio, ep.expiry_date
-  `, [workerIds, ymd(todayLocal(asOf))]);
+  `, [workerIds, ymd(today)]);
 
-  const today = todayLocal(asOf);
   return rows.map((r) => {
     const exp = parseYmd(r.expiry_date);
     const daysLeft = exp ? daysBetween(exp, today) : null;
+    const horizon = permitHorizonDays(r.category);
     return {
+      id: r.id,
       employee_id: r.employee_id,
       fio: r.fio,
       role: r.role_label || '',
       label: shortPermitLabel(r.type_name),
       fullName: r.type_name,
+      category: r.category || '',
+      categoryLabel: CATEGORY_LABELS[String(r.category || '').toLowerCase()] || r.category || '',
+      code: r.type_code || '',
+      horizonMonths: horizon === HORIZON_OFFSHORE_DAYS ? 3 : 1,
+      horizon,
       expiry: exp,
+      issueDate: r.issue_date,
+      docNumber: r.doc_number || '',
+      permitNumber: r.permit_number || '',
+      issuer: r.issuer || '',
+      notes: r.notes || '',
       daysLeft,
-      kind: 'permit'
+      kind: 'permit',
+      employee: {
+        position: r.emp_position || r.role_label || '',
+        phone: r.phone || '',
+        phone2: r.phone2 || '',
+        wa_phone: r.wa_phone || '',
+        snils: r.snils || '',
+        inn: r.inn || '',
+        birth_date: r.birth_date || '',
+        birth_place: r.birth_place || '',
+        passport_series: r.passport_series || '',
+        passport_number: r.passport_number || '',
+        passport_issued: r.passport_issued || '',
+        passport_code: r.passport_code || '',
+        passport_date: r.passport_date || '',
+        pass_series: r.pass_series || '',
+        pass_number: r.pass_number || '',
+        passport_data: r.passport_data || '',
+        registration_address: r.registration_address || '',
+        address: r.address || '',
+        city: r.city || ''
+      }
     };
-  }).filter((x) => x.expiry && x.daysLeft != null && x.daysLeft <= 90);
+  }).filter((x) => x.expiry && x.daysLeft != null && x.daysLeft <= x.horizon);
 }
 
 async function loadPassportItems(db, workerIds, asOf) {
   if (!workerIds.length) return [];
   const { rows } = await db.query(`
-    SELECT id, fio,
-           COALESCE(NULLIF(TRIM(role_tag), ''), NULLIF(TRIM(position), '')) AS role_label,
-           birth_date, passport_date
-    FROM employees
-    WHERE id = ANY($1::int[])
-      AND COALESCE(is_active, true) = true
-      AND birth_date IS NOT NULL
-      AND passport_date IS NOT NULL
+    SELECT e.id, e.fio,
+           COALESCE(NULLIF(TRIM(e.role_tag), ''), NULLIF(TRIM(e.position), '')) AS role_label,
+           e.position AS emp_position,
+           e.birth_date, e.passport_date,
+           e.phone, e.phone2, e.wa_phone, e.snils, e.inn, e.birth_place,
+           e.passport_series, e.passport_number, e.passport_issued,
+           e.passport_code,
+           e.pass_series, e.pass_number, e.passport_data,
+           e.registration_address, e.address, e.city
+    FROM employees e
+    WHERE e.id = ANY($1::int[])
+      AND COALESCE(e.is_active, true) = true
+      AND e.birth_date IS NOT NULL
+      AND e.passport_date IS NOT NULL
   `, [workerIds]);
 
   const out = [];
   for (const r of rows) {
     const p = passportDeadline(r.birth_date, r.passport_date, asOf);
-    if (!p || p.daysLeft > 90) continue;
+    if (!p || p.daysLeft > HORIZON_PASSPORT_DAYS) continue;
     out.push({
+      id: null,
       employee_id: r.id,
       fio: r.fio,
       role: r.role_label || '',
       label: p.label,
       fullName: p.label,
+      category: 'passport',
+      categoryLabel: 'Паспорт',
+      code: 'PASSPORT',
+      horizonMonths: 3,
+      horizon: HORIZON_PASSPORT_DAYS,
       expiry: p.expiry,
+      issueDate: null,
+      docNumber: '',
+      permitNumber: '',
+      issuer: r.passport_issued || '',
+      notes: p.milestone ? `Замена в ${p.milestone} лет` : '',
       daysLeft: p.daysLeft,
-      kind: 'passport'
+      kind: 'passport',
+      employee: {
+        position: r.emp_position || r.role_label || '',
+        phone: r.phone || '',
+        phone2: r.phone2 || '',
+        wa_phone: r.wa_phone || '',
+        snils: r.snils || '',
+        inn: r.inn || '',
+        birth_date: r.birth_date || '',
+        birth_place: r.birth_place || '',
+        passport_series: r.passport_series || '',
+        passport_number: r.passport_number || '',
+        passport_issued: r.passport_issued || '',
+        passport_code: r.passport_code || '',
+        passport_date: r.passport_date || '',
+        pass_series: r.pass_series || '',
+        pass_number: r.pass_number || '',
+        passport_data: r.passport_data || '',
+        registration_address: r.registration_address || '',
+        address: r.address || '',
+        city: r.city || ''
+      }
     });
   }
   return out;
@@ -333,7 +459,7 @@ function buildHtml(payload) {
         <td width="2%"></td>
         <td width="33%" style="background:#eff6ff;border-radius:8px;padding:10px 8px;text-align:center;border-left:3px solid #3b82f6">
           <div style="font-size:20px;font-weight:700;color:#1e40af">${payload.counts.m2People}</div>
-          <div style="font-size:10px;color:#64748b">1–3 мес. · чел.</div>
+          <div style="font-size:10px;color:#64748b">31–90 дн. (шельф/паспорт) · чел.</div>
         </td>
         <td width="2%"></td>
         <td width="33%" style="background:#fff7ed;border-radius:8px;padding:10px 8px;text-align:center;border-left:3px solid #f97316">
@@ -366,13 +492,13 @@ function buildHtml(payload) {
             )}
             ${renderTable(
               'Через 1–3 месяца',
-              'Истекают через 31–90 дней',
+              'Шельфовые допуски (МЛСП, ФСБ, БОСИЕТ и др.) и паспорта: истекают через 31–90 дней',
               payload.tables.month2,
               { bg: '#eff6ff', fg: '#1e40af', border: '#bfdbfe' }
             )}
             ${renderTable(
               'Менее чем через месяц',
-              'Истекают в ближайшие 30 дней — приоритет',
+              'Обычные допуски и удостоверения: истекают в ближайшие 30 дней — приоритет',
               payload.tables.month1,
               { bg: '#fff7ed', fg: '#9a3412', border: '#fed7aa' }
             )}
@@ -382,6 +508,7 @@ function buildHtml(payload) {
           <div style="font-size:11px;color:#94a3b8;line-height:1.45">
             Паспорт: смена в 20 и 45 лет (+90 дней). Сокращения: ЭБ — электробезопасность, ОТ — охрана труда, ПБ — промбезопасность, МО — медосмотр.
             Полный реестр: <a href="https://asgard-crm.ru/#/permits" style="color:#2563eb;text-decoration:none">asgard-crm.ru/#/permits</a>
+            ${payload.hasXlsx ? `<br>Во вложении Excel «${esc(payload.xlsxName)}» — одна строка на один допуск/паспорт с полными данными сотрудника (телефон, СНИЛС, паспорт, прописка) для заказа новых.` : ''}
           </div>
         </td></tr>
       </table>
@@ -419,11 +546,27 @@ async function buildDigest(db, opts = {}) {
     },
     tables
   };
+  /* D-592 (26.12.2026): к письму прикладываем Excel — одна строка на один
+     допуск/паспорт, с полными данными сотрудника (чтобы заказать новые).
+     Строим его из того же плоского списка, что и HTML-таблицы, — иначе
+     письмо и вложение разъедутся. */
+  let xlsx = null;
+  let xlsxName = null;
+  try {
+    xlsx = await buildPermitsXlsx(all, { asOfRu: payload.asOfRu });
+    xlsxName = xlsxFileName(payload.asOf);
+  } catch (e) {
+    // Вложение — важная часть письма, но не повод не отправить дайджест:
+    // пишем в лог, письмо уйдёт без файла (с пометкой в тексте).
+    console.error('[PermitsDigest] Excel build failed:', e && e.message);
+  }
+  payload.hasXlsx = !!xlsx;
+  payload.xlsxName = xlsxName;
   const html = buildHtml(payload);
   const subject = opts.preview
     ? `Допуски и удостоверения · Асгард-Сервис · просмотр · ${payload.asOfRu}`
     : `Допуски и удостоверения · Асгард-Сервис · ${payload.asOfRu}`;
-  return { payload, html, subject };
+  return { payload, html, subject, xlsx, xlsxName };
 }
 
 const CC_ANDROSOV_LOGIN = 'n.androsov';
@@ -498,11 +641,19 @@ async function sendDigest(db, log, opts = {}) {
     to: toList.length === 1 ? toList[0] : toList,
     subject: built.subject,
     html: built.html,
-    text: `Допуски и удостоверения Асгард-Сервис: истекли ${built.payload.counts.expiredPeople} чел., <1 мес. ${built.payload.counts.m1People}, 1–2 мес. ${built.payload.counts.m2People}`,
+    text: `Допуски и удостоверения Асгард-Сервис: истекли ${built.payload.counts.expiredPeople} чел., ≤30 дн. ${built.payload.counts.m1People}, 31–90 дн. (шельф/паспорт) ${built.payload.counts.m2People}`
+      + (built.xlsx ? `\n\nПолный список — во вложении Excel: ${built.xlsxName}` : ''),
     skipBcc: true,
     noBcc: true
   };
   if (ccList.length) mailOpts.cc = ccList.length === 1 ? ccList[0] : ccList;
+  if (built.xlsx) {
+    mailOpts.attachments = [{
+      filename: built.xlsxName,
+      content: built.xlsx,
+      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    }];
+  }
 
   await sendCrmEmail(db, null, mailOpts);
   log?.info?.(
@@ -517,5 +668,7 @@ module.exports = {
   sendDigest,
   shortPermitLabel,
   resolveRecipients,
-  CC_ANDROSOV_LOGIN
+  CC_ANDROSOV_LOGIN,
+  /* D-592: экспорт для юнит-тестов граничных сроков паспорта (20/45 лет). */
+  _test: { passportDeadline, permitHorizonDays, HORIZON_DAYS, HORIZON_OFFSHORE_DAYS, HORIZON_PASSPORT_DAYS }
 };

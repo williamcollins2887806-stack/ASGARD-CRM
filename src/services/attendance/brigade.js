@@ -107,17 +107,9 @@ async function brigadePayload(db, { workId, modelId }) {
         WHERE ea.work_id = $1 AND ea.is_active = TRUE
      )
      SELECT e.id, e.fio, e.position, e.rating_avg,
-            /* Фото лица — из анкеты работника (worker_profiles.photo_url).
-               У одного человека может быть ДВЕ анкеты: по employee_id и по
-               user_id (исторический дубль). Фото из интерфейса попадает в ту,
-               что открыли, поэтому смотрим оба ключа, иначе планшет покажет
-               «нет фото» при реально загруженном снимке (случай 26.11.2026). */
-            (SELECT wp.photo_url FROM worker_profiles wp
-              WHERE (wp.employee_id = e.id
-                     OR (e.user_id IS NOT NULL AND wp.user_id = e.user_id))
-                AND wp.photo_url IS NOT NULL AND wp.photo_url <> ''
-              ORDER BY (wp.employee_id IS NOT NULL) DESC,
-                       wp.updated_at DESC NULLS LAST LIMIT 1) AS photo_url,
+            /* Фото лица — из карточки сотрудника (employees.photo_url).
+               Анкета для эталона и распознавания больше не источник. */
+            e.photo_url AS photo_url,
             c.doc_version AS consent_version,
             (SELECT COUNT(*) FROM attendance_consents ac
               WHERE ac.employee_id = e.id AND ac.revoked_at IS NULL) AS consents,
@@ -147,7 +139,7 @@ async function brigadePayload(db, { workId, modelId }) {
 
   return rows.map((r) => {
     const hasConsent = Number(r.consents) > 0;
-    // photo_url приходит из анкеты работника, а не из active_avatar (косметика).
+    // photo_url приходит из карточки сотрудника.
     const hasPhoto = !!r.photo_url;
     let faceStatus = 'ok';
     if (!hasConsent) faceStatus = 'no_consent';
@@ -229,7 +221,7 @@ async function enrollFace(db, { employeeId, workId, photoBuffer, photoSha, model
        RETURNING id, model_id, dim`,
       [
         employeeId, modelId, m.dim || 512, vec,
-        photoSha || payload.photo_sha, 'employees.active_avatar',
+        photoSha || payload.photo_sha, 'employees.photo_url',
         JSON.stringify(m.quality || {}),
       ]
     );
@@ -379,6 +371,93 @@ async function audit(db, entry, log) {
   }
 }
 
+
+/**
+ * Создать или обновить шаблон из фото карточки.
+ * Без согласия шаблон не пишется. Если активный шаблон уже снят с того же
+ * файла, повторно ядро не вызываем.
+ */
+async function enrollFromCard(db, { employeeId, workId }) {
+  const consent = await activeConsent(db, employeeId);
+  if (!consent) {
+    return { ok: false, reason: 'no_consent' };
+  }
+  const { findEmployeePhoto } = require('./photo');
+  const photo = await findEmployeePhoto(db, employeeId);
+  if (!photo.ok) {
+    return { ok: false, reason: photo.reason || 'no_photo', hint: photo.hint || null };
+  }
+  const crypto = require('crypto');
+  const photoSha = crypto.createHash('sha256').update(photo.buffer).digest('hex');
+  const { rows: faces } = await db.query(
+    `SELECT model_id, photo_sha
+       FROM attendance_faces
+      WHERE employee_id = $1 AND revoked_at IS NULL`,
+    [employeeId]
+  );
+  const models = ['arcface-mbf-112', 'arcface-r50-112'];
+  const ready = models.every((modelId) =>
+    faces.some((f) => f.model_id === modelId && f.photo_sha === photoSha)
+  );
+  if (ready) return { ok: true, skipped: true, photo_sha: photoSha };
+
+  return enrollFace(db, {
+    employeeId,
+    workId: workId || null,
+    photoBuffer: photo.buffer,
+    photoSha,
+    models,
+  });
+}
+
+const enrollRetryAt = new Map();
+
+/** Перед выдачей бригады планшету добрать шаблоны у тех, у кого уже есть фото и согласие. */
+async function ensureCrewTemplates(db, workId) {
+  const { rows } = await db.query(
+    `SELECT e.id
+       FROM employee_assignments ea
+       JOIN employees e ON e.id = ea.employee_id AND e.is_active = TRUE
+      WHERE ea.work_id = $1 AND ea.is_active = TRUE
+        AND e.photo_url IS NOT NULL AND e.photo_url <> ''`,
+    [workId]
+  );
+  const out = [];
+  const now = Date.now();
+  for (const row of rows) {
+    const waitUntil = enrollRetryAt.get(row.id) || 0;
+    if (waitUntil > now) {
+      out.push({ employee_id: row.id, ok: false, reason: 'retry_later', skipped: true });
+      continue;
+    }
+    try {
+      const result = await enrollFromCard(db, { employeeId: row.id, workId });
+      if (!result.ok && result.reason !== 'no_consent') {
+        enrollRetryAt.set(row.id, now + 5 * 60 * 1000);
+      } else if (result.ok) {
+        enrollRetryAt.delete(row.id);
+      }
+      out.push({ employee_id: row.id, ok: !!result.ok, reason: result.reason || null, skipped: !!result.skipped });
+    } catch (e) {
+      enrollRetryAt.set(row.id, now + 5 * 60 * 1000);
+      out.push({ employee_id: row.id, ok: false, reason: e.message });
+    }
+  }
+  return out;
+}
+
+async function bumpEmployeeWorks(db, employeeId) {
+  const { rows } = await db.query(
+    `SELECT DISTINCT work_id
+       FROM employee_assignments
+      WHERE employee_id = $1 AND is_active = TRUE`,
+    [employeeId]
+  );
+  for (const row of rows) {
+    if (row.work_id) await bumpBrigadeVersion(db, row.work_id);
+  }
+}
+
 module.exports = {
   activeConsent,
   currentConsentDoc,
@@ -386,6 +465,9 @@ module.exports = {
   bumpBrigadeVersion,
   brigadePayload,
   enrollFace,
+  enrollFromCard,
+  ensureCrewTemplates,
+  bumpEmployeeWorks,
   materializeCheckin,
   audit,
 };

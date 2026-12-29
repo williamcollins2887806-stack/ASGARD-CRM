@@ -7,6 +7,7 @@
 // 23.06.2026 FIX (scroll): infinite scroll вместо hard cap limit=50. IntersectionObserver
 // на sentinel, limit=30, append. Cache-bust _t=Date.now() только на pull-to-refresh.
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useHaptic } from '@/hooks/useHaptic';
 import { api } from '@/api/client';
 import { PageShell } from '@/components/layout/PageShell';
@@ -119,6 +120,7 @@ export default function Procurement() {
   const [showCreate, setShowCreate] = useState(false);
   const [userRole, setUserRole]     = useState(null);
   const sentinelRef = useRef(null);
+  const [searchParams] = useSearchParams();
 
   // Получаем роль один раз
   useEffect(() => {
@@ -155,6 +157,24 @@ export default function Procurement() {
   }, [fetchPage]);
 
   useEffect(() => { fetchPage({ nextOffset: 0, append: false, cacheBust: false }); }, [fetchPage]);
+
+  // D-586: deep-link из общей ленты «Все заявки» — #/procurement?id=ID.
+  const openProcId = searchParams.get('id');
+  useEffect(() => {
+    const id = parseInt(openProcId, 10);
+    if (!id) return;
+    const fromList = requests.find((r) => Number(r.id) === id);
+    if (fromList) { setDetail(fromList); return; }
+    let cancelled = false;
+    api.get(`/procurement/${id}`)
+      .then((res) => {
+        if (cancelled) return;
+        const r = res?.item || res?.request || res?.data || res;
+        if (r && r.id) setDetail(r);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [openProcId, requests]);
 
   // Infinite scroll: IntersectionObserver на sentinel.
   useEffect(() => {

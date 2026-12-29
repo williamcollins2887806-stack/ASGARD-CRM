@@ -6,6 +6,7 @@
  * In-app (createNotification) + email (sendCrmEmail), по образцу rp-review-notify.
  */
 const { createNotification } = require('./notify');
+const { namePatronymic } = require('../lib/person-name');
 
 const CALC_STATUSES = new Set([
   'На анализе',
@@ -66,12 +67,12 @@ async function sendAssignEmail(db, {
   let name = '';
   try {
     const { rows } = await db.query(
-      `SELECT name, email FROM users
+      `SELECT name, patronymic, email FROM users
        WHERE id = $1 AND COALESCE(is_active, true) = true`,
       [uid]
     );
     email = String(rows[0]?.email || '').trim();
-    name = rows[0]?.name || 'коллега';
+    name = namePatronymic(rows[0]?.name, rows[0]?.patronymic) || 'коллега';
   } catch (e) {
     log?.warn?.({ err: e, userId: uid }, 'tender-assign email user lookup failed');
     return;

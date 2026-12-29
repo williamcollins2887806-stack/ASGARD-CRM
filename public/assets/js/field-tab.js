@@ -463,26 +463,34 @@ window.AsgardFieldTab = (function () {
   // ═══════════════════════════════════════════════════════════════════
   function renderFieldTabs(root, work, user, settingsData, isActive) {
     const tabs = [
-      { id: 'crew', label: '👥 Бригада', render: () => renderCrewTab(content, work, user, settingsData, isActive) },
-      { id: 'logistics', label: '✈️ Логистика', render: () => renderLogisticsTab(content, work, user) },
-      { id: 'dashboard', label: '📊 Дашборд', render: () => renderDashboardTab(content, work) },
-      { id: 'timesheet', label: '📋 Табель', render: () => renderTimesheetTab(content, work) },
-      { id: 'disputes', label: '⚠️ Разногласия', render: () => renderDisputesTab(content, work, user) },
-      // Attendance 3.0 (ADR-7): отдельная вкладка, НЕ внутри «Разногласий».
-      // «Разногласия» — споры по табелю; здесь GPS, биометрия и алкотест.
-      { id: 'attendance', label: '🪪 Отметки', render: () => {
-        if (window.AsgardAttendanceTab) window.AsgardAttendanceTab.renderFieldTab(content, work, user);
-        else content.innerHTML = '<div class="help">Модуль отметок не загружен (attendance-tab.js)</div>';
+      { id: 'crew', label: '👥 Бригада', render: (pane) => renderCrewTab(pane, work, user, settingsData, isActive) },
+      { id: 'logistics', label: '✈️ Логистика', render: (pane) => renderLogisticsTab(pane, work, user) },
+      { id: 'dashboard', label: '📊 Дашборд', render: (pane) => renderDashboardTab(pane, work) },
+      { id: 'timesheet', label: '📋 Табель', render: (pane) => renderTimesheetTab(pane, work) },
+      { id: 'disputes', label: '⚠️ Разногласия', render: (pane) => renderDisputesTab(pane, work, user) },
+      // Панель планшета живёт во вкладке «Отметки» этой работы.
+      // «Разногласия» остаются спорами по табелю.
+      { id: 'attendance', label: '🪪 Отметки', render: (pane) => {
+        const role = user && user.role;
+        const panelRoles = ['ADMIN', 'DIRECTOR_GEN', 'DIRECTOR_COMM', 'DIRECTOR_DEV', 'PM', 'HEAD_PM'];
+        if (panelRoles.indexOf(role) >= 0 && window.AsgardAttendanceAdmin) {
+          window.AsgardAttendanceAdmin.mount(pane, {
+            workId: work.id,
+            workTitle: work.work_title || ('Работа #' + work.id),
+            embedded: true,
+          });
+        } else if (window.AsgardAttendanceTab) window.AsgardAttendanceTab.renderFieldTab(pane, work, user);
+        else pane.innerHTML = '<div class="help">Модуль отметок не загружен</div>';
       } },
-      { id: 'funds', label: '💰 Подотчёт', render: () => renderFundsTab(content, work, user) },
-      { id: 'assembly', label: '🏗️ Сборки', render: () => renderPackingTab(content, work, user) },
-      { id: 'nd', label: '📜 Наряды', render: () => {
-        if (window.AsgardNdPermits) AsgardNdPermits.renderFieldTab(content, work, user);
-        else content.innerHTML = '<div class="help">Модуль нарядов не загружен (nd-permits.js)</div>';
+      { id: 'funds', label: '💰 Подотчёт', render: (pane) => renderFundsTab(pane, work, user) },
+      { id: 'assembly', label: '🏗️ Сборки', render: (pane) => renderPackingTab(pane, work, user) },
+      { id: 'nd', label: '📜 Наряды', render: (pane) => {
+        if (window.AsgardNdPermits) AsgardNdPermits.renderFieldTab(pane, work, user);
+        else pane.innerHTML = '<div class="help">Модуль нарядов не загружен (nd-permits.js)</div>';
       } },
-      { id: 'stages', label: '🗺 Маршруты', render: () => renderStagesTab(content, work, user) },
-      { id: 'payments', label: '💳 Выплаты', render: () => renderPaymentsTab(content, work, user) },
-      { id: 'prizes', label: '🎁 Призы', render: () => renderPrizesTab(content, work, user) },
+      { id: 'stages', label: '🗺 Маршруты', render: (pane) => renderStagesTab(pane, work, user) },
+      { id: 'payments', label: '💳 Выплаты', render: (pane) => renderPaymentsTab(pane, work, user) },
+      { id: 'prizes', label: '🎁 Призы', render: (pane) => renderPrizesTab(pane, work, user) },
     ];
 
     root.innerHTML = '';
@@ -503,19 +511,27 @@ window.AsgardFieldTab = (function () {
         });
         btn.style.borderBottom = '2px solid var(--gold)';
         btn.style.color = 'var(--gold)';
-        tab.render();
+        activate(tab);
       });
       tabBar.appendChild(btn);
     });
     root.appendChild(tabBar);
 
-    // Content area
+    // Каждая вкладка рисуется в свой узел: поздний ответ бригады
+    // не должен затирать уже открытые «Отметки».
     const content = document.createElement('div');
     content.id = 'fieldTabContent';
     root.appendChild(content);
 
+    function activate(tab) {
+      content.innerHTML = '';
+      const pane = document.createElement('div');
+      content.appendChild(pane);
+      tab.render(pane);
+    }
+
     // Render first tab
-    tabs[0].render();
+    activate(tabs[0]);
 
     // Загрузим счётчик открытых disputes для подсветки таба «⚠️ Разногласия»
     (async () => {

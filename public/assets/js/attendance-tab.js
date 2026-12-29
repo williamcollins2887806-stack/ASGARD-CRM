@@ -8,7 +8,7 @@
  * Что РП МОЖЕТ (раздел 25 архитектуры):
  *   - подтвердить или отклонить GPS-исключение с причиной;
  *   - посмотреть историю по работе;
- *   - задать центр и радиус геозоны объекта (не более 100 м).
+ *   - задать центр и радиус геозоны объекта (до 1000 м, по умолчанию 500 м).
  *
  * Чего РП НЕ МОЖЕТ (и кнопок для этого здесь нет намеренно):
  *   - подтвердить обязательный алкотест вместо мастера;
@@ -61,6 +61,20 @@
     return new Date(iso).toLocaleString('ru-RU', {
       day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
     });
+  }
+
+  function isRealPoint(lat, lng) {
+    var a = Number(lat), b = Number(lng);
+    if (!isFinite(a) || !isFinite(b)) return false;
+    if (a < -90 || a > 90 || b < -180 || b > 180) return false;
+    return !(a === 0 && b === 0);
+  }
+
+  var geoMap = null;
+  function dropGeoMap() {
+    if (!geoMap) return;
+    try { geoMap.destroy(); } catch (_) { /* ignore */ }
+    geoMap = null;
   }
 
   function geoLabel(code) {
@@ -260,10 +274,11 @@
     // РП не должен искать точку вручную, когда CRM уже знает адрес.
     const lat = g ? Number(g.lat) : (suggested ? Number(suggested.lat) : null);
     const lng = g ? Number(g.lng) : (suggested ? Number(suggested.lng) : null);
-    const radius = g ? g.radius_m : 100;
+    const radius = g ? g.radius_m : 500;
 
+    dropGeoMap();
     root.innerHTML = '<style>'
-      + '.geo-box { background:var(--bg2); border:1px solid var(--brd); border-radius:12px; padding:16px; max-width:640px; }'
+      + '.geo-box { background:var(--bg2); border:1px solid var(--brd); border-radius:12px; padding:16px; max-width:720px; }'
       + '.geo-row { display:flex; gap:12px; margin-bottom:12px; flex-wrap:wrap; }'
       + '.geo-field { flex:1; min-width:150px; }'
       + '.geo-field label { display:block; font-size:11px; color:var(--t3); text-transform:uppercase;'
@@ -272,30 +287,27 @@
       + '  background:var(--bg1); color:var(--t1); font-size:13px; font-family:inherit; box-sizing:border-box; }'
       + '.geo-slider { width:100%; margin:6px 0; }'
       + '.geo-hint { font-size:12px; color:var(--t3); margin-top:6px; }'
-      + '.geo-map { height:220px; border-radius:12px; border:1px solid var(--brd); display:grid;'
-      + '  place-items:center; margin-bottom:14px; position:relative; overflow:hidden;'
-      + '  background: radial-gradient(circle at 50% 50%, rgba(91,141,239,.18), transparent 60%), var(--bg1); }'
-      + '.geo-pin { width:14px; height:14px; border-radius:50%; background:#5b8def;'
-      + '  box-shadow:0 0 0 10px rgba(91,141,239,.16); }'
-      + '.geo-circle { position:absolute; width:120px; height:120px; border-radius:50%;'
-      + '  border:2px dashed rgba(91,141,239,.5); }'
+      + '.geo-map { height:280px; border-radius:12px; border:1px solid var(--brd);'
+      + '  margin-bottom:14px; position:relative; overflow:hidden; background:var(--bg1); }'
+      + '.geo-map-error { padding:16px; color:var(--err-t, #dc2626); font-size:13px; }'
       + '.geo-save { padding:10px 18px; border-radius:8px; border:none; background:#22c55e; color:#fff;'
       + '  font-size:13px; font-weight:700; cursor:pointer; font-family:inherit; }'
       + '.geo-save:disabled { opacity:.5; cursor:not-allowed; }'
       + '.geo-err { color:#dc2626; font-size:12.5px; margin-top:8px; }'
       + '</style>'
       + '<div class="geo-box">'
-      + '<div class="geo-map"><div class="geo-circle"></div><div class="geo-pin"></div></div>'
+      + '<div class="geo-hint" id="geo_map_hint">Клик по карте ставит центр зоны.</div>'
+      + '<div id="att_geo_map" class="geo-map"></div>'
       + '<div class="geo-row">'
       + '<div class="geo-field"><label>Широта</label>'
-      + '<input id="geo_lat" value="' + (lat === null ? '' : lat) + '" placeholder="58.603900" /></div>'
+      + '<input id="geo_lat" value="' + (isRealPoint(lat, lng) ? lat : '') + '" placeholder="58.603900" /></div>'
       + '<div class="geo-field"><label>Долгота</label>'
-      + '<input id="geo_lng" value="' + (lng === null ? '' : lng) + '" placeholder="49.668000" /></div>'
+      + '<input id="geo_lng" value="' + (isRealPoint(lat, lng) ? lng : '') + '" placeholder="49.668000" /></div>'
       + '</div>'
       + '<div><label style="font-size:11px;color:var(--t3);text-transform:uppercase;letter-spacing:.04em;font-weight:600">'
       + 'Радиус: <span id="geo_r_val">' + radius + '</span> м</label>'
-      + '<input id="geo_r" class="geo-slider" type="range" min="20" max="100" step="5" value="' + radius + '" />'
-      + '<div class="geo-hint">Не более 100 метров — ограничение системы.</div></div>'
+      + '<input id="geo_r" class="geo-slider" type="range" min="20" max="1000" step="5" value="' + radius + '" />'
+      + '<div class="geo-hint">До 1000 метров, по умолчанию 500.</div></div>'
       + (!g && suggested
         ? '<div class="geo-hint">Координаты подставлены из адреса объекта в CRM. Проверьте и сохраните, если точка верная.</div>'
         : '')
@@ -305,7 +317,88 @@
 
     const rInput = root.querySelector('#geo_r');
     const rVal = root.querySelector('#geo_r_val');
-    rInput.addEventListener('input', function () { rVal.textContent = rInput.value; });
+    const latInput = root.querySelector('#geo_lat');
+    const lngInput = root.querySelector('#geo_lng');
+    const mapEl = root.querySelector('#att_geo_map');
+    let circle = null;
+    let placemark = null;
+
+    function drawPoint(a, b, focus) {
+      if (!geoMap || !window.ymaps || !isRealPoint(a, b)) return;
+      var r = Number(rInput.value) || 500;
+      if (circle) { geoMap.geoObjects.remove(circle); circle = null; }
+      if (placemark) { geoMap.geoObjects.remove(placemark); placemark = null; }
+      circle = new window.ymaps.Circle(
+        [[a, b], r],
+        {},
+        { strokeColor: '#5b8def', strokeOpacity: 0.7, strokeWidth: 2, fillColor: '#5b8def', fillOpacity: 0.18 }
+      );
+      placemark = new window.ymaps.Placemark([a, b], {}, { preset: 'islands#blueDotIcon' });
+      geoMap.geoObjects.add(circle);
+      geoMap.geoObjects.add(placemark);
+      if (focus) {
+        try {
+          geoMap.setBounds(circle.geometry.getBounds(), { checkZoomRange: true, zoomMargin: 28, duration: 200 });
+        } catch (_) {
+          geoMap.setCenter([a, b], Math.max(geoMap.getZoom(), 14), { duration: 200 });
+        }
+      }
+    }
+
+    function syncFromInputs() {
+      var a = Number(latInput.value);
+      var b = Number(lngInput.value);
+      drawPoint(a, b, true);
+    }
+
+    rInput.addEventListener('input', function () {
+      rVal.textContent = rInput.value;
+      drawPoint(Number(latInput.value), Number(lngInput.value), false);
+    });
+    latInput.addEventListener('change', syncFromInputs);
+    lngInput.addEventListener('change', syncFromInputs);
+
+    (async function initGeoMap() {
+      try {
+        if (!window.AsgardYandexMaps || typeof AsgardYandexMaps.load !== 'function') {
+          throw new Error('Загрузчик Яндекс.Карт не подключён');
+        }
+        const Y = await AsgardYandexMaps.load();
+        if (!mapEl || !document.body.contains(mapEl)) return;
+        const start = isRealPoint(lat, lng) ? [Number(lat), Number(lng)] : [58.6, 49.66];
+        geoMap = new Y.Map(mapEl, {
+          center: start,
+          zoom: isRealPoint(lat, lng) ? 16 : 12,
+          controls: ['zoomControl'],
+        });
+        if (geoMap.options && typeof geoMap.options.set === 'function') {
+          geoMap.options.set('yandexMapDisablePoiInteractivity', true);
+        }
+        const fitGeo = function () {
+          try { geoMap.container.fitToViewport(); } catch (_) { /* ignore */ }
+        };
+        setTimeout(fitGeo, 50);
+        setTimeout(fitGeo, 300);
+        if (typeof ResizeObserver === 'function') {
+          const ro = new ResizeObserver(fitGeo);
+          ro.observe(mapEl);
+        }
+        geoMap.events.add('click', function (e) {
+          const coords = e.get('coords');
+          const a = Number(coords[0]);
+          const b = Number(coords[1]);
+          if (!isRealPoint(a, b)) return;
+          latInput.value = a.toFixed(6);
+          lngInput.value = b.toFixed(6);
+          drawPoint(a, b, true);
+        });
+        if (isRealPoint(lat, lng)) drawPoint(Number(lat), Number(lng), true);
+      } catch (e) {
+        if (mapEl) {
+          mapEl.innerHTML = '<div class="geo-map-error">' + esc(e.message || 'Карта недоступна') + '</div>';
+        }
+      }
+    })();
 
     root.querySelector('#geo_save').addEventListener('click', async function (ev) {
       const btn = ev.currentTarget;
@@ -319,8 +412,16 @@
         err.textContent = 'Укажите широту и долготу';
         return;
       }
-      if (!(rV > 0 && rV <= 100)) {
-        err.textContent = 'Радиус должен быть от 1 до 100 метров';
+      if (latV === 0 && lngV === 0) {
+        err.textContent = 'Координаты 0, 0 — это не объект. Укажите реальную точку.';
+        return;
+      }
+      if (latV < -90 || latV > 90 || lngV < -180 || lngV > 180) {
+        err.textContent = 'Широта — от -90 до 90, долгота — от -180 до 180';
+        return;
+      }
+      if (!(rV > 0 && rV <= 1000)) {
+        err.textContent = 'Радиус должен быть от 1 до 1000 метров';
         return;
       }
 
@@ -375,6 +476,7 @@
     const badges = container.querySelector('#att_badge');
 
     async function paint() {
+      dropGeoMap();
       tabs.forEach(function (b) {
         b.classList.toggle('on', b.getAttribute('data-atab') === state.tab);
       });

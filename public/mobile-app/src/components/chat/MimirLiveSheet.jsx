@@ -99,6 +99,8 @@ export default function MimirLiveSheet({ open, onClose }) {
   const epochRef = useRef(0);
   const reconnectTimerRef = useRef(null);
   const reconnectAttemptRef = useRef(0);
+  // D-580 (WP3-H): терминальная ошибка (деньги/ключ/права) — без reconnect.
+  const fatalErrorRef = useRef(false);
 
   const PREBUFFER_FIRST = 0.25;
   const PREBUFFER_GAP = 0.12;
@@ -592,6 +594,11 @@ export default function MimirLiveSheet({ open, onClose }) {
       if (msg.type === 'error') {
         setError(msg.message || msg.code || '');
         if (avatarApi.current) avatarApi.current.setError(msg.code);
+        // D-580 (WP3-H): terminal:true и терминальные коды — без reconnect.
+        const FATAL = ['limit', 'disabled', 'no_key', 'unauthorized', 'forbidden', 'time_limit',
+          'insufficient_funds', 'invalid_api_key', 'model_not_allowed', 'payment_required',
+          'auth', 'quota_exceeded', 'billing_hard_limit_reached'];
+        if (msg.terminal === true || FATAL.includes(msg.code)) fatalErrorRef.current = true;
         return;
       }
       if (msg.type === 'closed') {
@@ -632,6 +639,8 @@ export default function MimirLiveSheet({ open, onClose }) {
       setState('idle');
       stateRef.current = 'idle';
       if (reconnectTimerRef.current) return;
+      // D-580 (WP3-H): после терминальной ошибки не переподключаемся.
+      if (fatalErrorRef.current) return;
       if (!reconnectAttemptRef.current) reconnectAttemptRef.current = 0;
       reconnectAttemptRef.current += 1;
       if (reconnectAttemptRef.current > 5) {
@@ -679,6 +688,7 @@ export default function MimirLiveSheet({ open, onClose }) {
     // превью и залипший mute.
     epochRef.current += 1;
     reconnectAttemptRef.current = 0;
+    fatalErrorRef.current = false;
     if (reconnectTimerRef.current) { clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
     setTranscripts([]);
     setPreview(null);

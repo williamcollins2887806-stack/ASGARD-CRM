@@ -42,7 +42,7 @@ const MAX_PAGES = Number(process.env.PRINT_MAX_PAGES || 200);
 const OFFICE_EXT = new Set([
   '.doc', '.docx', '.rtf', '.odt', '.xls', '.xlsx', '.ods', '.ppt', '.pptx', '.odp',
 ]);
-const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.tif', '.tiff']);
+const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.tif', '.tiff', '.heic', '.heif']);
 const TEXT_EXT = new Set(['.txt', '.csv', '.md', '.log', '.json', '.xml', '.html', '.htm']);
 
 function extOf(name) {
@@ -73,6 +73,13 @@ function run(cmd, args, opts = {}) {
         maxBuffer: 4 * 1024 * 1024,
         encoding: 'utf8',
         windowsHide: true,
+        // D-589 (26.12.2026): внешние утилиты (convert/gs/lp) читают файлы
+        // ОТНОСИТЕЛЬНО cwd. Сервис работает с cwd=/var/www/asgard-crm, где
+        // когда-то оказался файл-артефакт `-quality` — и ImageMagick разбирал
+        // его как собственный аргумент, падая «unable to open image '92'».
+        // Нейтральный cwd (os.tmpdir) делает вызовы нечувствительными к мусору
+        // в корне проекта.
+        cwd: opts.cwd || os.tmpdir(),
       }, (err, stdout, stderr) => {
         resolve({
           ok: !err,
@@ -109,14 +116,34 @@ async function binsReady() {
 }
 
 /**
+ * Очереди из settings.print_printers — чтобы UI показал имя принтера,
+ * даже когда CUPS на этой машине недоступен (клон на Windows, lpstat упал).
+ */
+function printersFromSettings(info) {
+  const map = info && info.printers && typeof info.printers === 'object' ? info.printers : {};
+  let names = Object.keys(map).filter((n) => safeQueue(n));
+  if (!names.length && info && safeQueue(info.defaultPrinter)) names = [info.defaultPrinter];
+  return names.map((name) => ({
+    name,
+    state: '',
+    accepting: true,
+    since: '',
+    title: (map[name] && map[name].title) || name,
+    uri: (map[name] && map[name].uri) || '',
+  }));
+}
+
+/**
  * Сведения об очередях CUPS: `lpstat -p` → [{ name, state, accepting, since }].
- * Пустой массив = CUPS недоступен или очередей нет (не бросаем — UI покажет).
+ * Если CUPS недоступен — отдаём очереди из настроек, чтобы человек видел,
+ * на какой принтер уйдёт задание. Пустой массив только если и настроек нет.
  */
 async function listPrinters(db) {
+  const info = await settingsInfo(db);
   const ready = await binsReady();
-  if (!ready) return [];
+  if (!ready) return printersFromSettings(info);
   const r = await run('lpstat', ['-p'], { timeoutMs: 8000 });
-  if (!r.ok && !r.stdout) return [];
+  if (!r.ok && !r.stdout) return printersFromSettings(info);
   const queues = [];
   const re = /^printer\s+(\S+)\s+is\s+(\S+?)\.?\s*(.*)$/gmi;
   let m;
@@ -129,7 +156,7 @@ async function listPrinters(db) {
       since: (rest.match(/enabled since (.+)$/i) || [])[1] || '',
     });
   }
-  const info = await settingsInfo(db);
+  if (!queues.length) return printersFromSettings(info);
   return queues.map((q) => ({
     ...q,
     title: (info.printers[q.name] && info.printers[q.name].title) || q.name,
@@ -163,8 +190,10 @@ async function settingsInfo(db) {
 function fontPath(bold) {
   const name = bold ? 'DejaVuSans-Bold.ttf' : 'DejaVuSans.ttf';
   const candidates = [
-    path.join(process.cwd(), 'public', 'assets', 'fonts', name),
+    // D-589: cwd может быть любым (сервис стартует не из корня приложения) —
+    // сначала ищем относительно самого файла модуля, потом относительно cwd.
     path.join(__dirname, '..', '..', 'public', 'assets', 'fonts', name),
+    path.join(process.cwd(), 'public', 'assets', 'fonts', name),
   ];
   for (const p of candidates) {
     try { if (fs.existsSync(p)) return p; } catch (_) { /* next */ }
@@ -205,8 +234,14 @@ async function textToPdf(buffer, title) {
 /** Изображение → PDF (A4-страница, вписано с сохранением пропорций). */
 async function imageToPdf(srcPath, ext, tmpDir) {
   // try1: ImageMagick convert <img> <out>.pdf (поддерживает tif/tiff и пр.)
+  // D-589 (26.12.2026): сначала пробуем `-quality` (как раньше), а если
+  // конвертер упал — повторяем с `-define jpeg:quality=92`: это другая
+  // форма, устойчивая к постороннему файлу `-quality` в рабочем каталоге.
   const outPdf = path.join(tmpDir, 'image.pdf');
   let r = await run('convert', [srcPath, '-auto-orient', '-resize', '2400x2400>', '-quality', '92', outPdf], { timeoutMs: 60000 });
+  if (!(r.ok && fs.existsSync(outPdf) && fs.statSync(outPdf).size > 0)) {
+    r = await run('convert', [srcPath, '-auto-orient', '-resize', '2400x2400>', '-define', 'jpeg:quality=92', outPdf], { timeoutMs: 60000 });
+  }
   if (r.ok && fs.existsSync(outPdf) && fs.statSync(outPdf).size > 0) {
     return await fsp.readFile(outPdf);
   }
@@ -287,7 +322,11 @@ async function normalizeToPdf(buffer, fileName, mime, opts = {}) {
   const tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'print-'));
   const sig5 = buffer.slice(0, 5).toString('latin1');
   const isPdfMagic = sig5 === '%PDF-';
-  const isZipMagic = buffer.length > 4 && buffer[0] === 0x50 && buffer[1] === 0x4B; // PK
+  // ZIP-сигнатура — 4 байта (PK\x03\x04 / PK\x05\x06 / PK\x07\x08), а не «PK»:
+  // текст/CSV, начинающийся с букв «PK», раньше уходил в LibreOffice (500).
+  // Плюс проверяем, что это офисный zip (внутри есть word/, xl/ или ppt/) —
+  // обычный архив .zip не должен идти в officeToPdf.
+  const isZipMagic = isZipSignature(buffer) && looksLikeOfficeZip(buffer);
   const isImgMagic = isImageMagic(buffer);
   try {
     // 1) Настоящий PDF — по сигнатуре. Расширение .pdf без сигнатуры НЕ доверяем:
@@ -336,7 +375,39 @@ async function normalizeToPdf(buffer, fileName, mime, opts = {}) {
   }
 }
 
-/** Сигнатура распространённых изображений (PNG/JPEG/GIF/BMP/WEBP/TIFF). */
+/** Сигнатура ZIP-контейнера (4 байта), а не просто буквы «PK». */
+function isZipSignature(buf) {
+  if (!buf || buf.length < 4) return false;
+  const b = buf;
+  return (b[0] === 0x50 && b[1] === 0x4B && b[2] === 0x03 && b[3] === 0x04) // local file header
+    || (b[0] === 0x50 && b[1] === 0x4B && b[2] === 0x05 && b[3] === 0x06) // empty archive
+    || (b[0] === 0x50 && b[1] === 0x4B && b[2] === 0x07 && b[3] === 0x08); // spanned
+}
+
+/**
+ * Похож ли zip на офисный документ (DOCX/XLSX/PPTX/ODT/ODS/ODP).
+ * В офисном zip есть `[Content_Types].xml` и/или каталоги word/, xl/, ppt/.
+ * Обычный архив .zip (например, смета в архиве) — не офисный, его в LibreOffice
+ * отправлять нельзя: он вернёт мусор или ошибку.
+ */
+function looksLikeOfficeZip(buf) {
+  try {
+    const head = buf.slice(0, 65536).toString('latin1');
+    return /\[Content_Types\]\.xml/i.test(head)
+      || /(?:^|[/\\])(word|xl|ppt)\//i.test(head)
+      || /mimetypeapplication\/vnd\.oasis/i.test(head);
+  } catch (_) { return false; }
+}
+
+/** HEIC/HEIF (iPhone): ISO BMFF, бокс `ftyp` и бренд heic/heif/mif1/… */
+function isHeicMagic(buf) {
+  if (!buf || buf.length < 12) return false;
+  if (buf.slice(4, 8).toString('ascii') !== 'ftyp') return false;
+  const brands = buf.slice(8, Math.min(buf.length, 64)).toString('ascii').toLowerCase();
+  return /heic|heix|heif|hevc|hevx|heim|heis|mif1|msf1/.test(brands);
+}
+
+/** Сигнатура распространённых изображений (PNG/JPEG/GIF/BMP/WEBP/TIFF/HEIC). */
 function isImageMagic(buf) {
   if (!buf || buf.length < 4) return false;
   const b = buf;
@@ -347,6 +418,7 @@ function isImageMagic(buf) {
   if (b[0] === 0x49 && b[1] === 0x49 && (b[2] === 0x2A || b[3] === 0x2A)) return true; // TIFF LE
   if (b[0] === 0x4D && b[1] === 0x4D && (b[2] === 0x00 || b[3] === 0x00)) return true; // TIFF BE
   if (b.length > 12 && b.slice(0, 4).toString('ascii') === 'RIFF' && b.slice(8, 12).toString('ascii') === 'WEBP') return true;
+  if (isHeicMagic(buf)) return true;
   return false;
 }
 
@@ -508,6 +580,7 @@ module.exports = {
   MAX_PAGES,
   binsReady,
   listPrinters,
+  printersFromSettings,
   settingsInfo,
   normalizeToPdf,
   submitToCups,
@@ -518,4 +591,5 @@ module.exports = {
   httpError,
   safeQueue,
   safeTitle,
+  isImageMagic,
 };

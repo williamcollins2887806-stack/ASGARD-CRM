@@ -24,9 +24,13 @@
 const ROUTERAI_BASE_URL = 'https://routerai.ru/api/v1';
 const ROUTERAI_CHAT_URL = `${ROUTERAI_BASE_URL}/chat/completions`;
 
-const MODEL_DEFAULT = 'deepseek/deepseek-v4.1-flash-1017';
+// D-588 (25.12.2026): 1017 заменена на декабрьскую 1214 (дешевле ~2× и
+// быстрее на многошаговых задачах). 1017 оставлена как legacy-алиас.
+const MODEL_DEFAULT = 'deepseek/deepseek-v4.1-flash-1214';
 /** Прежняя модель: оставлена только для распознавания legacy-записей. */
 const MODEL_DEFAULT_LEGACY = 'deepseek/deepseek-v4.1-flash';
+/** Предыдущая 1017 — старые записи настроек/чатов сводятся к 1214. */
+const MODEL_DEFAULT_1017 = 'deepseek/deepseek-v4.1-flash-1017';
 const MODEL_FAST = 'google/gemini-3.5-flash';
 const MODEL_LONG = 'x-ai/grok-4.20';
 /** Отключённая модель — оставлена только для распознавания legacy-записей в БД. */
@@ -57,6 +61,7 @@ const MODEL_MAX_OUTPUT_TOKENS = {
   // обрывался на 115 позициях. Значение — это РЕАЛЬНЫЙ предел провайдера,
   // а не обещание модели: писать сюда больше, чем отдаёт провайдер, нельзя.
   [MODEL_DEFAULT]: 46_000,
+  [MODEL_DEFAULT_1017]: 46_000,
   [MODEL_DEFAULT_LEGACY]: 46_000,
   [MODEL_FAST]: 46_000,
   [MODEL_LONG]: 128_000,
@@ -71,9 +76,11 @@ function maxOutputTokensFor(modelId) {
   return MODEL_MAX_OUTPUT_TOKENS[norm] || 32_000;
 }
 
-/** Цены RouterAI, ₽ за 1M токенов (каталог routerai.ru, октябрь 2026). */
+/** Цены RouterAI, ₽ за 1M токенов (каталог routerai.ru, декабрь 2026). */
 const ROUTERAI_PRICES = {
-  [MODEL_DEFAULT]: { input: 11, output: 22 },
+  // 1214: по каталогу RouterAI ~2.2× дешевле 1017 (prompt 2.99e-6 vs 6.72e-6 USD/токен).
+  [MODEL_DEFAULT]: { input: 5, output: 9 },
+  [MODEL_DEFAULT_1017]: { input: 11, output: 22 },
   // Прежняя модель — та же цена; нужна, пока в БД есть legacy-записи.
   [MODEL_DEFAULT_LEGACY]: { input: 11, output: 22 },
   [MODEL_FAST]: { input: 150, output: 903 },
@@ -101,6 +108,9 @@ const LEGACY_MODEL_MAP = {
   // D-286: предшественница v4.1-flash → новая -1017. Записи в settings,
   // mimir-сессиях и историях переписки автоматически переезжают на новую.
   [MODEL_DEFAULT_LEGACY]: MODEL_DEFAULT,
+  // D-588: 1017 → 1214 (старые записи настроек/фронта v2 сводятся к 1214).
+  [MODEL_DEFAULT_1017]: MODEL_DEFAULT,
+  'deepseek-v4.1-flash-1017': MODEL_DEFAULT,
 };
 
 /** Токен-бюджеты для letter-context-builder (оставляем запас под output/reasoning). */
@@ -113,7 +123,7 @@ const LETTER_CONTEXT_BUDGETS = {
 const CHAT_MODELS = [
   {
     id: MODEL_DEFAULT,
-    label: 'DeepSeek V4.1 Flash 1017',
+    label: 'DeepSeek V4.1 Flash 1214',
     short_hint: '🧠 Думающая, с данными CRM',
     description: 'Дешёвая модель с 1M контекстом. Видит БД, помнит диалог, JSON-ответы.',
     capabilities: {
@@ -155,7 +165,7 @@ const CHAT_MODELS = [
 
 /** UI-модели для composer писем (те же 3 тира). */
 const LETTER_AI_MODELS = [
-  { id: MODEL_DEFAULT, label: 'DeepSeek V4.1 Flash 1017', hint: '1M · дешёвая JSON · ×1.0', default: true },
+  { id: MODEL_DEFAULT, label: 'DeepSeek V4.1 Flash 1214', hint: '1M · дешёвая JSON · ×1.0', default: true },
   { id: MODEL_FAST, label: 'Gemini 3.5 Flash', hint: '1M · vision/light · быстрая', default: false },
   { id: MODEL_LONG, label: 'Grok 4.20', hint: '2M · длинные письма', default: false },
 ];
@@ -219,13 +229,17 @@ const PLUSVIBE_CHAT_URL = `${PLUSVIBE_BASE_URLS[0]}/chat/completions`;
 
 /**
  * RouterAI api_id → PlusVibe model id.
- * Тиры FAST/LONG на PlusVibe: ближайшие живые (gemini-3.5 / grok-4.20 сняты).
+ * D-588: :mint снят провайдером (HTTP 503), 1214 — рабочий канал PlusVibe.
  */
+const PLUSVIBE_DEFAULT_MODEL = 'deepseek-v4.1-flash-1214';
 const PLUSVIBE_MODEL_MAP = {
-  [MODEL_DEFAULT]: 'deepseek-v4.1-flash-1017:mint',
-  [MODEL_DEFAULT_LEGACY]: 'deepseek-v4.1-flash-1017:mint',
-  [MODEL_DISABLED_PRO]: 'deepseek-v4.1-flash-1017:mint',
-  'deepseek-v4.1-flash-1017': 'deepseek-v4.1-flash-1017:mint',
+  [MODEL_DEFAULT]: PLUSVIBE_DEFAULT_MODEL,
+  [MODEL_DEFAULT_1017]: PLUSVIBE_DEFAULT_MODEL,
+  [MODEL_DEFAULT_LEGACY]: PLUSVIBE_DEFAULT_MODEL,
+  [MODEL_DISABLED_PRO]: PLUSVIBE_DEFAULT_MODEL,
+  'deepseek/deepseek-v4.1-flash-1214': PLUSVIBE_DEFAULT_MODEL,
+  'deepseek-v4.1-flash-1214': PLUSVIBE_DEFAULT_MODEL,
+  'deepseek-v4.1-flash-1017': PLUSVIBE_DEFAULT_MODEL,
   [MODEL_FAST]: 'google/gemini-3.8-flash',
   'google/gemini-3.5-flash': 'google/gemini-3.8-flash',
   'google/gemini-2.5-flash': 'google/gemini-3.8-flash',
@@ -243,7 +257,7 @@ const PLUSVIBE_MODEL_MAP = {
 
 /**
  * Перевести RouterAI model id в PlusVibe.
- * Неизвестная: для deepseek-*-1017 → :mint; иначе strip vendor/ если есть; иначе as-is.
+ * Неизвестная: для deepseek-*-1017/1214 → живой 1214; иначе strip vendor/ если есть.
  */
 function toPlusVibeModelId(routerAiId) {
   const raw = String(routerAiId || '').trim();
@@ -251,8 +265,8 @@ function toPlusVibeModelId(routerAiId) {
   const norm = normalizeModelId(raw);
   if (PLUSVIBE_MODEL_MAP[raw]) return PLUSVIBE_MODEL_MAP[raw];
   if (PLUSVIBE_MODEL_MAP[norm]) return PLUSVIBE_MODEL_MAP[norm];
-  if (/deepseek-v4\.1-flash-1017/i.test(raw) && !/:mint$/i.test(raw)) {
-    return 'deepseek-v4.1-flash-1017:mint';
+  if (/deepseek-v4\.1-flash-(?:1017|1214)/i.test(raw)) {
+    return PLUSVIBE_DEFAULT_MODEL;
   }
   // bare id without vendor prefix if PlusVibe uses bare names
   const bare = raw.includes('/') ? raw.split('/').pop() : raw;
@@ -278,6 +292,7 @@ module.exports = {
   chatUrlToEmbeddingsUrl,
   chatUrlToBase,
   MODEL_DEFAULT,
+  MODEL_DEFAULT_1017,
   MODEL_DEFAULT_LEGACY,
   MODEL_FAST,
   MODEL_LONG,

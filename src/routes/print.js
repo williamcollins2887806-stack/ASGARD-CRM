@@ -17,7 +17,8 @@
  *
  * Эндпоинты:
  *   GET  /api/print/printers          — очереди CUPS и принтер по умолчанию
- *   POST /api/print                   — отправить файл на печать
+ *   POST /api/print                   — отправить файл CRM на печать (по URL)
+ *   POST /api/print/upload            — файл с телефона/компьютера (multipart)
  *   GET  /api/print/jobs              — последние задания пользователя
  *   GET  /api/print/jobs/:id          — одно задание (со свежим статусом CUPS)
  *   POST /api/print/jobs/:id/cancel   — отменить задание в очереди
@@ -59,40 +60,58 @@ function sanitizeSourceUrl(raw) {
   if (!u.startsWith('/')) u = '/' + u;
 
   const qIdx = u.indexOf('?');
-  const pathPart = qIdx >= 0 ? u.slice(0, qIdx) : u;
+  const rawPath = qIdx >= 0 ? u.slice(0, qIdx) : u;
   const rawQuery = qIdx >= 0 ? u.slice(qIdx + 1) : '';
 
-  if (!/^\/(api|uploads)\//.test(pathPart)) {
+  if (!/^\/(api|uploads)\//.test(rawPath)) {
     throw httpError(400, 'Печатать можно только файлы этой CRM');
   }
-  if (pathPart.includes('\\') || pathPart.includes('\0')) {
+  if (rawPath.includes('\\') || rawPath.includes('\0')) {
     throw httpError(400, 'Некорректный путь файла');
   }
-  let decodedPath = pathPart;
-  try { decodedPath = decodeURIComponent(pathPart); } catch (_) { /* оставляем как есть */ }
-  // Нормализуем путь ДО проверок (дефект верификатора 18.12.2026):
-  // `/uploads//private/x.pdf` и `/uploads/doc-hub//obs-letters/x.pdf` проходили
-  // regex с одним слэшем, а @fastify/static нормализовал путь и отдавал файл
-  // (на проде — реальный 200). Схлопываем повторные слэши и обратные слэши,
-  // проверяем и исходный, и нормализованный путь.
-  const normPath = decodedPath.replace(/\\/g, '/').replace(/\/{2,}/g, '/');
-  if (decodedPath.includes('\0') || normPath.split('/').some((s) => s === '..' || s === '.')) {
+
+  // МНОГОКРАТНОЕ декодирование до стабилизации (дефект верификатора 18.12.2026):
+  // `/uploads/x/%252e%252e%252fprivate/...` после одного decode превращался в
+  // `/uploads/x/%2e%2e%2fprivate/...`, проходил проверки, а fastify.inject декодировал
+  // его ещё раз → отдавал private-файл. Декодируем до неподвижной точки (не больше 5
+  // шагов; остаток %XX = подозрительный путь → 400) и только по стабилизированному
+  // пути проверяем ACL и dot-сегменты.
+  let decoded = rawPath;
+  for (let i = 0; i < 5; i += 1) {
+    let next = decoded;
+    try { next = decodeURIComponent(decoded); } catch (_) { break; }
+    if (next === decoded) break;
+    decoded = next;
+  }
+  if (/%[0-9a-f]{2}/i.test(decoded)) throw httpError(400, 'Некорректный путь файла');
+  if (decoded.includes('\\') || decoded.includes('\0')) throw httpError(400, 'Некорректный путь файла');
+
+  // Схлопываем `//` и вычисляем dot-сегменты без выхода за корень.
+  const collapsed = decoded.replace(/\\/g, '/').replace(/\/{2,}/g, '/');
+  const segs = collapsed.split('/').filter(Boolean);
+  if (segs.some((s) => s === '..' || s === '.')) {
     throw httpError(400, 'Некорректный путь файла');
+  }
+  const normPath = '/' + segs.join('/');
+  if (!/^\/(api|uploads)\//.test(normPath)) {
+    throw httpError(400, 'Печатать можно только файлы этой CRM');
   }
   // /uploads/private/** и /uploads/doc-hub/obs-letters/** не раздаются статикой
   // (см. index.js) — их нельзя тянуть и через печать в обход ACL-роутов.
   const isForbiddenUpload = (p) => /^\/uploads\/(private|doc-hub\/obs-letters)(\/|$)/i.test(p);
-  if (isForbiddenUpload(normPath) || isForbiddenUpload(decodedPath)) {
+  if (isForbiddenUpload(normPath) || isForbiddenUpload(collapsed) || isForbiddenUpload(rawPath)) {
     throw httpError(403, 'Этот файл нельзя получить напрямую — откройте документ в CRM');
   }
-  if (!/^\/(api|uploads)\//.test(normPath)) {
-    throw httpError(400, 'Печатать можно только файлы этой CRM');
-  }
 
+  // Возвращаем КОДИРОВАННЫЙ путь: fastify.inject (find-my-way) не декодирует
+  // `%20`/кириллицу в wildcard-параметрах повторно и отвечает 404/400 на сырые
+  // пробелы и `%` (дефект верификатора 18.12.2026: договор с пробелами в имени
+  // не печатался). Кодируем каждый сегмент по отдельности (слэши сохраняем).
+  const encodedPath = normPath.split('/').map((s) => encodeURIComponent(s)).join('/');
   const params = new URLSearchParams(rawQuery);
   params.delete('token');
   const qs = params.toString();
-  return normPath + (qs ? '?' + qs : '');
+  return encodedPath + (qs ? '?' + qs : '');
 }
 
 /** Имя файла из Content-Disposition (RFC 5987 filename* или filename). */
@@ -115,6 +134,52 @@ function baseNameFromUrl(u) {
     const b = path.posix.basename(p);
     return b ? decodeURIComponent(b) : '';
   } catch (_) { return ''; }
+}
+
+/** Имя файла с устройства: без пути, без управляющих символов. */
+function safeLocalFileName(raw) {
+  const base = path.basename(String(raw || 'файл').replace(/\\/g, '/'));
+  return base.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) || 'файл';
+}
+
+/**
+ * Собрать multipart: один файл `file` + текстовые поля (printer, title, …).
+ * Файл на диск CRM не пишем — только буфер в памяти, дальше normalizeToPdf.
+ */
+async function readPrintUpload(request) {
+  if (!request.isMultipart || !request.isMultipart()) {
+    throw httpError(400, 'Нужна загрузка файла');
+  }
+  const fields = {};
+  let payload = null;
+  let fileName = '';
+  let mime = '';
+  for await (const part of request.parts()) {
+    if (part.file) {
+      if (payload) {
+        part.file.resume();
+        continue;
+      }
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of part.file) {
+        size += chunk.length;
+        if (size > printSvc.MAX_FILE_BYTES) {
+          throw httpError(413, `Файл больше ${Math.round(printSvc.MAX_FILE_BYTES / 1024 / 1024)} МБ — печать недоступна`);
+        }
+        chunks.push(chunk);
+      }
+      if (part.file.truncated) {
+        throw httpError(413, `Файл больше ${Math.round(printSvc.MAX_FILE_BYTES / 1024 / 1024)} МБ — печать недоступна`);
+      }
+      payload = Buffer.concat(chunks);
+      fileName = part.filename || '';
+      mime = part.mimetype || '';
+    } else {
+      fields[part.fieldname] = part.value;
+    }
+  }
+  return { payload, fileName, mime, fields };
 }
 
 async function routes(fastify) {
@@ -140,127 +205,93 @@ async function routes(fastify) {
     return reply.code(code).send({ error: (e && e.message) || 'Не удалось выполнить операцию печати' });
   }
 
-  // ── Очереди принтера ────────────────────────────────────────────────────
-  fastify.get('/printers', { preHandler: auth }, async (request, reply) => {
-    try {
-      const printers = await printSvc.listPrinters(db);
-      const info = await printSvc.settingsInfo(db);
-      const def = printers.find((p) => p.name === info.defaultPrinter) || printers[0] || null;
-      return {
-        printers,
-        default_printer: def ? def.name : info.defaultPrinter,
-        available: printers.length > 0,
-      };
-    } catch (e) { return fail(reply, e); }
-  });
+  /**
+   * Очередь только из списка CUPS / настроек. Чужое имя — 400.
+   * Пустое поле → принтер по умолчанию.
+   */
+  async function resolvePrinter(requestedRaw) {
+    const info = await printSvc.settingsInfo(db);
+    const printers = await printSvc.listPrinters(db);
+    const requested = requestedRaw == null ? '' : String(requestedRaw).trim();
+    if (requested) {
+      const wanted = printSvc.safeQueue(requested);
+      if (!wanted) throw httpError(400, 'Некорректное имя принтера');
+      if (printers.length) {
+        if (!printers.some((p) => p.name === wanted)) {
+          throw httpError(400, 'Такого принтера нет в списке');
+        }
+      } else if (wanted !== info.defaultPrinter) {
+        throw httpError(400, 'Такого принтера нет в списке');
+      }
+      return wanted;
+    }
+    const def = printers.find((p) => p.name === info.defaultPrinter) || printers[0] || null;
+    const name = (def && def.name) || info.defaultPrinter;
+    if (!name) throw httpError(500, 'Не настроен принтер по умолчанию');
+    return name;
+  }
 
-  // ── Отправить файл на печать ────────────────────────────────────────────
-  fastify.post('/', { preHandler: auth }, async (request, reply) => {
-    const user = request.user || {};
+  async function insertJob(user, printer, title, fileName, sourceUrl, copies, duplex) {
+    const poolLike = db.pool || (typeof db.connect === 'function' ? db : null);
+    if (!poolLike || typeof poolLike.connect !== 'function') {
+      const cnt = await db.query(
+        `SELECT COUNT(*)::int AS n FROM print_jobs
+          WHERE user_id = $1 AND created_at > NOW() - INTERVAL '1 hour'`,
+        [user.id]
+      );
+      if ((cnt.rows[0] && cnt.rows[0].n) >= JOBS_PER_HOUR) {
+        throw httpError(429, `Не больше ${JOBS_PER_HOUR} печатей в час. Попробуйте позже.`);
+      }
+      const ins = await db.query(
+        `INSERT INTO print_jobs (user_id, printer, title, file_name, source_url, status, copies, duplex)
+         VALUES ($1, $2, $3, $4, $5, 'queued', $6, $7)
+         RETURNING id, created_at`,
+        [user.id, printer, title, fileName, sourceUrl, copies, duplex]
+      );
+      return ins.rows[0].id;
+    }
+    const client = await poolLike.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['print_jobs:' + user.id]);
+      const cnt = await client.query(
+        `SELECT COUNT(*)::int AS n FROM print_jobs
+          WHERE user_id = $1 AND created_at > NOW() - INTERVAL '1 hour'`,
+        [user.id]
+      );
+      if ((cnt.rows[0] && cnt.rows[0].n) >= JOBS_PER_HOUR) {
+        await client.query('ROLLBACK');
+        throw httpError(429, `Не больше ${JOBS_PER_HOUR} печатей в час. Попробуйте позже.`);
+      }
+      const ins = await client.query(
+        `INSERT INTO print_jobs (user_id, printer, title, file_name, source_url, status, copies, duplex)
+         VALUES ($1, $2, $3, $4, $5, 'queued', $6, $7)
+         RETURNING id, created_at`,
+        [user.id, printer, title, fileName, sourceUrl, copies, duplex]
+      );
+      await client.query('COMMIT');
+      return ins.rows[0].id;
+    } catch (e) {
+      try { await client.query('ROLLBACK'); } catch (_) { /* уже */}
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
+  /** Нормализация в PDF, запись задания, отправка в CUPS. */
+  async function runPrintJob({ user, payload, mime, fileName, title, printer, copies, duplex, sourceUrl }) {
     let jobId = null;
     try {
-      const body = request.body || {};
-      const sourceUrl = sanitizeSourceUrl(body.url || body.file_url || body.download_url);
-      const info = await printSvc.settingsInfo(db);
-      const printer = printSvc.safeQueue(body.printer) || info.defaultPrinter;
-      if (!printer) throw httpError(500, 'Не настроен принтер по умолчанию');
-
-      // Защита от бумажного шквала: не больше N заданий в час на пользователя.
-      // ВАЖНО (верификатор 18.12.2026): COUNT и INSERT были раздельными запросами
-      // без транзакции — два параллельных запроса оба видели 19 и создавали 21-е.
-      // Теперь проверка и вставка в одной транзакции с advisory-lock по user_id.
-      // Забираем файл ДО транзакции (inject может быть долгим), а INSERT делаем
-      // под локом, где уже есть фактический размер/имя.
-      const authorization = request.headers.authorization
-        || (request.query && request.query.token ? 'Bearer ' + request.query.token : '');
-      const res = await fastify.inject({
-        method: 'GET',
-        url: sourceUrl,
-        headers: authorization ? { authorization } : {},
-      });
-      if (res.statusCode === 401 || res.statusCode === 403) {
-        throw httpError(403, 'Нет доступа к этому файлу');
-      }
-      if (res.statusCode === 404) throw httpError(404, 'Файл не найден');
-      if (res.statusCode !== 200) {
-        // Внутренние роуты, которые умеют отдать ошибку текстом/JSON, — показываем её.
-        let detail = '';
-        try { detail = JSON.parse(res.body || '{}').error || ''; } catch (_) { /* не JSON */ }
-        throw httpError(res.statusCode >= 500 ? 502 : 400, detail || `Файл недоступен (HTTP ${res.statusCode})`);
-      }
-
-      const payload = res.rawPayload;
       if (!Buffer.isBuffer(payload) || payload.length === 0) {
         throw httpError(400, 'Файл пустой — печатать нечего');
       }
       if (payload.length > printSvc.MAX_FILE_BYTES) {
         throw httpError(413, `Файл больше ${Math.round(printSvc.MAX_FILE_BYTES / 1024 / 1024)} МБ — печать недоступна`);
       }
-
-      const dispositionName = fileNameFromDisposition(res.headers['content-disposition']);
-      const fileName = String(body.file_name || body.fileName || dispositionName || baseNameFromUrl(sourceUrl) || 'документ')
-        .replace(/[\r\n]/g, ' ').trim().slice(0, 200);
-      const title = printSvc.safeTitle(body.title || fileName) || 'ASGARD CRM';
-      const copies = Math.max(1, Math.min(20, Number(body.copies) || 1));
-      const duplex = body.duplex === true || body.duplex === 'true';
-
-      // Атомарная проверка лимита + INSERT. Используем отдельный клиент пула,
-      // если он есть (db.pool / db.connect); в моке/тестах — fallback на db.query.
-      const insertJob = async () => {
-        const poolLike = db.pool || (typeof db.connect === 'function' ? db : null);
-        if (!poolLike || typeof poolLike.connect !== 'function') {
-          const cnt = await db.query(
-            `SELECT COUNT(*)::int AS n FROM print_jobs
-              WHERE user_id = $1 AND created_at > NOW() - INTERVAL '1 hour'`,
-            [user.id]
-          );
-          if ((cnt.rows[0] && cnt.rows[0].n) >= JOBS_PER_HOUR) {
-            throw httpError(429, `Не больше ${JOBS_PER_HOUR} печатей в час. Попробуйте позже.`);
-          }
-          const ins = await db.query(
-            `INSERT INTO print_jobs (user_id, printer, title, file_name, source_url, status, copies, duplex)
-             VALUES ($1, $2, $3, $4, $5, 'queued', $6, $7)
-             RETURNING id, created_at`,
-            [user.id, printer, title, fileName, sourceUrl, copies, duplex]
-          );
-          return ins.rows[0].id;
-        }
-        const client = await poolLike.connect();
-        try {
-          await client.query('BEGIN');
-          // Advisory-lock по пользователю: сериализует одновременные печати одного
-          // человека, чтобы COUNT и INSERT видели согласованное состояние.
-          await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['print_jobs:' + user.id]);
-          const cnt = await client.query(
-            `SELECT COUNT(*)::int AS n FROM print_jobs
-              WHERE user_id = $1 AND created_at > NOW() - INTERVAL '1 hour'`,
-            [user.id]
-          );
-          if ((cnt.rows[0] && cnt.rows[0].n) >= JOBS_PER_HOUR) {
-            await client.query('ROLLBACK');
-            throw httpError(429, `Не больше ${JOBS_PER_HOUR} печатей в час. Попробуйте позже.`);
-          }
-          const ins = await client.query(
-            `INSERT INTO print_jobs (user_id, printer, title, file_name, source_url, status, copies, duplex)
-             VALUES ($1, $2, $3, $4, $5, 'queued', $6, $7)
-             RETURNING id, created_at`,
-            [user.id, printer, title, fileName, sourceUrl, copies, duplex]
-          );
-          await client.query('COMMIT');
-          return ins.rows[0].id;
-        } catch (e) {
-          try { await client.query('ROLLBACK'); } catch (_) { /* уже */}
-          throw e;
-        } finally {
-          client.release();
-        }
-      };
-      jobId = await insertJob();
-
-      // Нормализация (Office → PDF, изображение → PDF, текст → PDF) и отправка в CUPS.
-      const pdf = await printSvc.normalizeToPdf(payload, fileName, res.headers['content-type'], { title });
+      jobId = await insertJob(user, printer, title, fileName, sourceUrl, copies, duplex);
+      const pdf = await printSvc.normalizeToPdf(payload, fileName, mime, { title });
       const submitted = await printSvc.submitToCups(pdf.buffer, { printer, title, copies, duplex });
-
       const upd = await db.query(
         `UPDATE print_jobs
             SET status = 'printing', cups_job_id = $1, pages = $2, started_at = NOW()
@@ -276,6 +307,96 @@ async function routes(fastify) {
           [String((e && e.message) || e).slice(0, 500), jobId]
         ).catch(() => {});
       }
+      throw e;
+    }
+  }
+
+  // ── Очереди принтера ────────────────────────────────────────────────────
+  fastify.get('/printers', { preHandler: auth }, async (request, reply) => {
+    try {
+      const printers = await printSvc.listPrinters(db);
+      const info = await printSvc.settingsInfo(db);
+      const def = printers.find((p) => p.name === info.defaultPrinter) || printers[0] || null;
+      return {
+        printers,
+        default_printer: def ? def.name : info.defaultPrinter,
+        available: printers.length > 0,
+      };
+    } catch (e) { return fail(reply, e); }
+  });
+
+  // ── Отправить файл CRM на печать (по URL) ───────────────────────────────
+  fastify.post('/', { preHandler: auth }, async (request, reply) => {
+    const user = request.user || {};
+    try {
+      const body = request.body || {};
+      const sourceUrl = sanitizeSourceUrl(body.url || body.file_url || body.download_url);
+      const printer = await resolvePrinter(body.printer);
+
+      // Забираем файл ДО записи задания (inject может быть долгим).
+      const authorization = request.headers.authorization
+        || (request.query && request.query.token ? 'Bearer ' + request.query.token : '');
+      const res = await fastify.inject({
+        method: 'GET',
+        url: sourceUrl,
+        headers: authorization ? { authorization } : {},
+      });
+      if (res.statusCode === 401 || res.statusCode === 403) {
+        throw httpError(403, 'Нет доступа к этому файлу');
+      }
+      if (res.statusCode === 404) throw httpError(404, 'Файл не найден');
+      if (res.statusCode !== 200) {
+        let detail = '';
+        try { detail = JSON.parse(res.body || '{}').error || ''; } catch (_) { /* не JSON */ }
+        throw httpError(res.statusCode >= 500 ? 502 : 400, detail || `Файл недоступен (HTTP ${res.statusCode})`);
+      }
+
+      const dispositionName = fileNameFromDisposition(res.headers['content-disposition']);
+      const fileName = String(body.file_name || body.fileName || dispositionName || baseNameFromUrl(sourceUrl) || 'документ')
+        .replace(/[\r\n]/g, ' ').trim().slice(0, 200);
+      const title = printSvc.safeTitle(body.title || fileName) || 'ASGARD CRM';
+      const copies = Math.max(1, Math.min(20, Number(body.copies) || 1));
+      const duplex = body.duplex === true || body.duplex === 'true';
+
+      return await runPrintJob({
+        user,
+        payload: res.rawPayload,
+        mime: res.headers['content-type'],
+        fileName,
+        title,
+        printer,
+        copies,
+        duplex,
+        sourceUrl,
+      });
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+
+  // ── Файл с телефона / компьютера ────────────────────────────────────────
+  fastify.post('/upload', { preHandler: auth }, async (request, reply) => {
+    const user = request.user || {};
+    try {
+      const { payload, fileName: rawName, mime, fields } = await readPrintUpload(request);
+      if (!payload) throw httpError(400, 'Файл не передан');
+      const fileName = safeLocalFileName(fields.file_name || fields.fileName || rawName);
+      const printer = await resolvePrinter(fields.printer);
+      const title = printSvc.safeTitle(fields.title || fileName) || 'ASGARD CRM';
+      const copies = Math.max(1, Math.min(20, Number(fields.copies) || 1));
+      const duplex = fields.duplex === true || fields.duplex === 'true';
+      return await runPrintJob({
+        user,
+        payload,
+        mime,
+        fileName,
+        title,
+        printer,
+        copies,
+        duplex,
+        sourceUrl: 'local:' + fileName,
+      });
+    } catch (e) {
       return fail(reply, e);
     }
   });

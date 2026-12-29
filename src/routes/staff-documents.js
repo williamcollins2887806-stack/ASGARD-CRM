@@ -1,4 +1,5 @@
 'use strict';
+const brigade = require('../services/attendance/brigade');
 
 /**
  * ASGARD CRM — документы сотрудника: загрузка сканов, распознавание, архив.
@@ -540,8 +541,8 @@ module.exports = async function routes(fastify) {
   });
 
   // ── POST /employees/:id/photo ────────────────────────────────────────────
-  // Фото сотрудника. Пишем и в employees.photo_url (карточка), и в
-  // worker_profiles.photo_url (анкета + биометрия читают оттуда).
+  // Фото сотрудника. Биометрия читает employees.photo_url карточки.
+  // Анкету обновляем, только если она уже есть: это витрина анкеты, не эталон.
   fastify.post('/employees/:id/photo', guard, async (request, reply) => {
     const empId = parseInt(request.params.id, 10);
     if (isNaN(empId)) return reply.code(400).send({ error: 'Invalid id' });
@@ -638,7 +639,9 @@ module.exports = async function routes(fastify) {
         // требует user_id, и «фото-заглушка» без анкеты сломала бы отчёты
         // заполненности.
         const upd = await tx.query(
-          `UPDATE worker_profiles SET photo_url = $1, updated_at = NOW() WHERE employee_id = $2`,
+          `UPDATE worker_profiles SET photo_url = $1, updated_at = NOW()
+            WHERE employee_id = $2
+               OR user_id = (SELECT user_id FROM employees WHERE id = $2 AND user_id IS NOT NULL)`,
           [bioUrl, empId]
         );
         profileUpdated = upd.rowCount > 0;
@@ -651,6 +654,21 @@ module.exports = async function routes(fastify) {
       try { await fs.unlink(oldPhotoPath); } catch (_) { /* уже удалён */ }
     }
 
+    let faceEnrolled = false;
+    let faceReason = null;
+    if (biometricReady) {
+      try {
+        const enroll = await brigade.enrollFromCard(db, { employeeId: empId, workId: null });
+        faceEnrolled = !!(enroll && enroll.ok);
+        faceReason = enroll && !enroll.ok ? enroll.reason : null;
+        if (faceEnrolled && !enroll.skipped) {
+          await brigade.bumpEmployeeWorks(db, empId);
+        }
+      } catch (e) {
+        faceReason = e.message;
+      }
+    }
+
     return {
       ok: true,
       photo_url: publicUrl,
@@ -658,8 +676,10 @@ module.exports = async function routes(fastify) {
       // Честно сообщаем, попадёт ли фото в биометрию: анкеты может не быть.
       biometric_source_updated: profileUpdated,
       hint: biometricReady
-        ? (profileUpdated ? null : 'Фото в карточке. Анкеты работника нет — шаблон лица создастся из карточки.')
+        ? null
         : 'Портрет подходит для карточки, но для распознавания нужно фото анфас крупнее.',
+      face_enrolled: faceEnrolled,
+      face_reason: faceReason,
     };
   });
 
@@ -676,6 +696,15 @@ module.exports = async function routes(fastify) {
     try {
       await db.query('UPDATE worker_profiles SET photo_url = NULL, updated_at = NOW() WHERE employee_id = $1', [empId]);
     } catch (_) { /* таблицы нет — не критично */ }
+    try {
+      await db.query(
+        `UPDATE attendance_faces
+            SET revoked_at = NOW(), revoke_reason = 'photo_removed'
+          WHERE employee_id = $1 AND revoked_at IS NULL`,
+        [empId]
+      );
+      await brigade.bumpEmployeeWorks(db, empId);
+    } catch (_) { /* шаблонов может не быть */ }
     return { ok: true };
   });
 

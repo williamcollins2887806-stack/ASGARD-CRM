@@ -97,7 +97,15 @@ const DEFINITIONS = agentTools.getToolDefinitions();
 // 17.12.2026: +4 — search_market (витрина склада: products + equipment) и
 // ранее добавленные в этом же релизе общая папка офиса (list_shared_drive,
 // write_shared_file, edit_shared_file — 108 → 111), плюс search_market → 112.
-const TOOL_COUNT = 112;
+const TOOL_COUNT = 136; // 133 → 134 (+get_office_schedule, 26.12) → 136 (+fsnb_lookup, fsnb_index_get, 27.12)
+// 18.12.2026: +6 — L1/L2/L3: research_plan, research_note, research_status,
+// research_finish, load_skill (5) → 117.
+// 20.12.2026 (D-580, WP2-2.3): +1 — calc_check (арифметика в копейках) → 118.
+// 20.12.2026 (D-580, WP3-3.2): +3 — search_employees, get_employee,
+// get_user_activity (ФИО вместо id в голосе) → 121.
+// 20.12.2026 (D-580, WP7/WP8/WP10): +12 — remember/recall_memory/forget;
+// spawn_agent/wait_agent/send_to_agent/list_agents; web_search_multi/web_fetch/
+// start_research/research_job_status/cancel_research → 133.
 // 01.12.2026: +7 инструментов этапов 24-25 — generate_image (картинки через
 // RouterAI с дневным лимитом) и шесть по складу (search_products, get_product,
 // get_stock, get_price_history, get_procurement, compare_prices). Число

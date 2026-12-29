@@ -42,6 +42,9 @@
     startedAt: 0,
     config: null,
     error: null,
+    fatalError: false,
+    reconnectAttempt: 0,
+    reconnectTimer: null,
     micReady: false,
     userMuted: false,
   };
@@ -959,7 +962,13 @@ html[data-theme="light"] .mlv-avatar{--mlv-shadow:rgba(26,29,32,.16)}
           if (S.avatar) S.avatar.setError(msg.code);
           // Фатальные коды: переподключаться бессмысленно, иначе 5 попыток
           // подряд упираются в ту же ошибку.
-          if (['limit', 'disabled', 'no_key', 'unauthorized', 'forbidden', 'time_limit'].includes(msg.code)) {
+          // D-580 (WP3-H): terminal:true от сервера и терминальные коды шлюза
+          // (insufficient_funds/invalid_api_key/model_not_allowed/payment_required
+          // и HTTP 401/402/403) — БЕЗ автопереподключения.
+          if (msg.terminal === true
+              || ['limit', 'disabled', 'no_key', 'unauthorized', 'forbidden', 'time_limit',
+                'insufficient_funds', 'invalid_api_key', 'model_not_allowed', 'payment_required',
+                'payment_required_error', 'auth', 'quota_exceeded', 'billing_hard_limit_reached'].includes(msg.code)) {
             S.fatalError = true;
           }
           break;

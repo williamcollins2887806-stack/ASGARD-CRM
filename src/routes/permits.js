@@ -108,10 +108,20 @@ module.exports = async function(fastify) {
   // ═══════════════════════════════════════════════════════════════
   fastify.get('/types', {
     preHandler: [fastify.requirePermission('permits', 'read')]
-  }, async () => {
-    const { rows } = await db.query(
-      'SELECT * FROM permit_types WHERE is_active = true ORDER BY sort_order, name'
-    );
+  }, async (request) => {
+    // Справочник типов — 34 КБ на 120 строк. Раньше роут отдавал всё сразу
+    // и игнорировал search/offset: модель получала обрезок на 12 КБ и не
+    // видела «Электробезопасность». Теперь фильтр и пагинация как у списка.
+    const { search, category, limit = 500, offset = 0 } = request.query || {};
+    const params = [];
+    let sql = 'SELECT * FROM permit_types WHERE is_active = true';
+    if (category) { params.push(String(category)); sql += ` AND category = $${params.length}`; }
+    if (search) { params.push('%' + String(search).trim() + '%'); sql += ` AND name ILIKE $${params.length}`; }
+    const lim = Math.max(1, Math.min(Number(limit) || 500, 1000));
+    const off = Math.max(0, Number(offset) || 0);
+    params.push(lim, off);
+    sql += ` ORDER BY sort_order, name LIMIT $${params.length - 1} OFFSET $${params.length}`;
+    const { rows } = await db.query(sql, params);
     return { types: rows };
   });
 
@@ -121,7 +131,7 @@ module.exports = async function(fastify) {
   fastify.get('/', {
     preHandler: [fastify.requirePermission('permits', 'read')]
   }, async (request) => {
-    const { employee_id, type_id, category, status, work_id, limit = 500, offset = 0 } = request.query;
+    const { employee_id, type_id, category, status, work_id, search, type_search, type_name, limit = 500, offset = 0 } = request.query;
 
     let sql = `
       SELECT ep.*,
@@ -138,6 +148,16 @@ module.exports = async function(fastify) {
     if (employee_id) { sql += ` AND ep.employee_id = $${idx}`; params.push(employee_id); idx++; }
     if (type_id) { sql += ` AND ep.type_id = $${idx}`; params.push(type_id); idx++; }
     if (category) { sql += ` AND pt.category = $${idx}`; params.push(category); idx++; }
+    // Поиск по ФИО сотрудника или названию типа — модель зовёт ?search=электробезопасность.
+    if (search) {
+      sql += ` AND (e.fio ILIKE $${idx} OR pt.name ILIKE $${idx})`;
+      params.push('%' + String(search).trim() + '%'); idx++;
+    }
+    const typeNeedle = type_search || type_name;
+    if (typeNeedle) {
+      sql += ` AND pt.name ILIKE $${idx}`;
+      params.push('%' + String(typeNeedle).trim() + '%'); idx++;
+    }
 
     // Фильтр по статусу: expired, expiring_30, expiring_14, active
     if (status === 'expired') {
@@ -158,7 +178,9 @@ module.exports = async function(fastify) {
     }
 
     sql += ` ORDER BY ep.expiry_date ASC NULLS LAST, e.fio LIMIT $${idx} OFFSET $${idx + 1}`;
-    params.push(limit, offset);
+    const lim = Math.max(1, Math.min(Number(limit) || 500, 5000));
+    const off = Math.max(0, Number(offset) || 0);
+    params.push(lim, off);
 
     const { rows } = await db.query(sql, params);
 

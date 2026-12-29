@@ -87,6 +87,7 @@ const Login = lazyPage(() => import('@/pages/Login'));
 const PinEntry = lazyPage(() => import('@/pages/PinEntry'));
 const Home = lazyPage(() => import('@/pages/Home'));
 const Tasks = lazyPage(() => import('@/pages/Tasks'));
+const UnifiedFeed = lazyPage(() => import('@/pages/UnifiedFeed'));
 const HelpTasks = lazyPage(() => import('@/pages/HelpTasks'));
 const Chat = lazyPage(() => import('@/pages/Chat'));
 const ChatView = lazyPage(() => import('@/pages/ChatView'));
@@ -180,6 +181,7 @@ const DirectorsInbox       = lazy(() => import('@/pages/DirectorsInbox'));
 // Общая папка офиса на мобильном (листинг, поиск, превью, скачивание).
 // API /api/shared-drive/* — тот же, что у десктопной вкладки.
 const SharedDrive          = lazy(() => import('@/pages/SharedDrive'));
+const PrintPage            = lazy(() => import('@/pages/PrintPage'));
 
 // Роли, получающие office push (web-push на /api/push/subscribe).
 // Полевые (с field_token) идут через FieldHome → /api/field/push/subscribe.
@@ -418,6 +420,7 @@ function AppLayout() {
           <Route path="/login" element={<Login />} />
           <Route path="/pin" element={<PinRoute />} />
           <Route path="/" element={<ProtectedRoute section="dashboard"><PinGuard><DirectorHome><Home /></DirectorHome></PinGuard></ProtectedRoute>} />
+          <Route path="/feed" element={<ProtectedRoute section="feed"><PinGuard><UnifiedFeed /></PinGuard></ProtectedRoute>} />
           <Route path="/tasks" element={<ProtectedRoute section="tasks"><PinGuard><Tasks /></PinGuard></ProtectedRoute>} />
           <Route path="/help" element={<ProtectedRoute section="tasks"><PinGuard><HelpTasks /></PinGuard></ProtectedRoute>} />
           <Route path="/chat" element={<ProtectedRoute section="chat"><PinGuard><Chat /></PinGuard></ProtectedRoute>} />
@@ -436,6 +439,7 @@ function AppLayout() {
           <Route path="/settings" element={<ProtectedRoute section="settings"><PinGuard><Settings /></PinGuard></ProtectedRoute>} />
           <Route path="/correspondence" element={<ProtectedRoute section="works"><PinGuard><Correspondence /></PinGuard></ProtectedRoute>} />
           <Route path="/shared-drive" element={<ProtectedRoute section="dashboard"><PinGuard><SharedDrive /></PinGuard></ProtectedRoute>} />
+          <Route path="/print" element={<ProtectedRoute section="dashboard"><PinGuard><PrintPage /></PinGuard></ProtectedRoute>} />
           <Route path="/alerts" element={<ProtectedRoute section="dashboard"><PinGuard><Alerts /></PinGuard></ProtectedRoute>} />
           <Route path="/meetings" element={<ProtectedRoute section="dashboard"><PinGuard><Meetings /></PinGuard></ProtectedRoute>} />
           <Route path="/cash" element={<ProtectedRoute section="finances"><PinGuard><Cash /></PinGuard></ProtectedRoute>} />

@@ -10,6 +10,9 @@ import { MimirWelcome } from '@/components/chat/MimirWelcome';
 import MimirKeyboard from '@/components/chat/MimirKeyboard';
 import SendIcon from '@/components/chat/SendIcon';
 import MimirLiveSheet from '@/components/chat/MimirLiveSheet';
+import MimirMemorySheet from '@/components/chat/MimirMemorySheet';
+import MimirSubagentSheet from '@/components/chat/MimirSubagentSheet';
+import MimirResearchJobSheet from '@/components/chat/MimirResearchJobSheet';
 import { PrintButton } from '@/components/shared/PrintButton';
 import { relativeTime } from '@/lib/utils';
 
@@ -165,10 +168,14 @@ const MD_INLINE_CODE = {
  */
 const MIMIR_ANSWER_CSS = `
 /* Ход агента — не ответ: панель + приглушённый текст (08.12.2026) */
+/* D-585 (21.12.2026): поток мыслей ограничен по высоте и скроллится САМ,
+   чтобы основной ответ не уезжал вниз, пока мысли идут. */
 .mimir-think-panel{border-radius:12px;padding:10px 12px;margin-top:4px;
   background:var(--bg-surface-alt);
   border:0.5px solid var(--border-norse);
-  border-left:2px solid color-mix(in srgb, var(--gold) 50%, var(--border-norse))}
+  border-left:2px solid color-mix(in srgb, var(--gold) 50%, var(--border-norse));
+  max-height:30vh;overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch}
 .mimir-think-say{font-size:12.5px;line-height:1.58;margin:0 0 6px;
   font-family:Georgia,"Iowan Old Style","Palatino Linotype",serif;
   font-style:italic;font-weight:400;color:var(--text-tertiary)}
@@ -965,16 +972,25 @@ function TypingDots() {
  * Пока ход идёт — раскрыто и обновляется живьём; после `done` сворачивается
  * в одну строку «Работал N сек», раскрывается тапом.
  */
-function ThinkBlock({ think, onToggle, live, onAnswerQuestion, customAnswer, setCustomAnswer }) {
+function ThinkBlock({ think, onToggle, live, onAnswerQuestion, customAnswer, setCustomAnswer, onOpenSubagent, onOpenResearchJob }) {
   const tools = think.tools || [];
   const queries = think.queries || [];
+  // D-585 (21.12.2026): панель мыслей скроллится сама — держим её низ,
+  // чтобы свежие мысли были видны, а основной ответ не уезжал.
+  const panelRef = useRef(null);
+  const flowLen = Array.isArray(think.flow) ? think.flow.length : 0;
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el || !think.open) return;
+    try { el.scrollTop = el.scrollHeight; } catch { /* не критично */ }
+  }, [flowLen, think.open, think.done]);
   // Реплики: сервер и клиент кладут их в flow, но у старых сообщений есть
   // только reasoning — режем его так же, как на десктопе.
   const sayParts = Array.isArray(think.flow) && think.flow.length
     ? think.flow.filter((f) => f.kind === 'say').map((f) => f.text)
     : splitPhrases(think.reasoning || '');
   const hasBody = sayParts.length > 0 || tools.length > 0 || queries.length > 0
-    || (Array.isArray(think.flow) && think.flow.some((f) => f && f.kind === 'question'));
+    || (Array.isArray(think.flow) && think.flow.some((f) => f && (f.kind === 'question' || f.kind === 'subagent' || f.kind === 'research_job')));
   const title = think.done ? `Работал ${thoughtSeconds(think)} сек` : 'Работаю…';
 
   if (think.done && !hasBody) return null;
@@ -1017,13 +1033,51 @@ function ThinkBlock({ think, onToggle, live, onAnswerQuestion, customAnswer, set
       </button>
 
       {think.open && hasBody && (
-        <div className="mimir-think-panel mt-1">
+        <div className="mimir-think-panel mt-1" ref={panelRef}>
           {/* Реплики и действия вперемешку, как приходят. */}
           {Array.isArray(think.flow) && think.flow.length
             ? think.flow.map((f, i) => (f.kind === 'say' ? (
               <p key={`s${i}`} className="mimir-think-say">
                 {f.text}
               </p>
+            ) : f.kind === 'subagent' ? (
+              /* D-580 (WP8): карточка субагента — тап открывает модалку запрос/ответ. */
+              <button
+                key={`sb${i}`}
+                type="button"
+                onClick={() => onOpenSubagent && onOpenSubagent(f.id)}
+                className="w-full text-left rounded-xl px-2.5 py-2 mb-1.5 flex items-center gap-2"
+                style={{ border: '1px solid var(--border-norse)', background: 'var(--bg-surface-alt)' }}
+              >
+                <span className="rounded-full shrink-0" style={{ width: 6, height: 6, background: f.status === 'error' ? 'var(--danger, #e05555)' : 'var(--gold)' }} />
+                <span className="flex-1 min-w-0 truncate text-[12px]" style={{ color: 'var(--text-primary)' }}>
+                  Агент · {f.subtype || 'agent'} — {f.goal || ''}
+                </span>
+                <span className="shrink-0 text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
+                  {f.status === 'done' ? `готово${f.facts_count ? ` · ${f.facts_count} фактов` : ''} ›`
+                    : (f.status === 'error' ? 'ошибка ›' : (f.status === 'cancelled' ? 'отменён ›' : 'работает…'))}
+                </span>
+              </button>
+            ) : f.kind === 'research_job' ? (
+              /* D-580 (WP10): карточка задания глубокого ресёрча. */
+              <button
+                key={`rj${i}`}
+                type="button"
+                onClick={() => onOpenResearchJob && onOpenResearchJob(f.id)}
+                className="w-full text-left rounded-xl px-2.5 py-2 mb-1.5"
+                style={{ border: '1px solid var(--border-norse)', background: 'var(--bg-surface-alt)' }}
+              >
+                <span className="block truncate text-[12px]" style={{ color: 'var(--text-primary)' }}>
+                  🔍 Глубокий ресёрч #{f.id} — {f.topic || ''}
+                </span>
+                <span className="block text-[11px] mt-0.5" style={{ color: 'var(--text-tertiary)' }}>
+                  {f.status === 'done' ? 'готово' : (f.status === 'error' ? 'ошибка' : (f.status === 'cancelled' ? 'отменено' : (f.phase || f.status)))}
+                  {' · '}найдено {Number(f.sources_found) || 0} · прочитано {Number(f.sources_read) || 0} ›
+                </span>
+                <span className="block mt-1 rounded-full overflow-hidden" style={{ height: 3, background: 'var(--border-norse)' }}>
+                  <span className="block h-full" style={{ width: `${Math.max(2, Math.min(100, Number(f.progress) || 0))}%`, background: 'var(--gold)' }} />
+                </span>
+              </button>
             ) : f.kind === 'question' ? (
               /* Вопрос карточкой (этап 30): варианты крупными кнопками,
                  удобными пальцем, плюс поле «свой вариант». */
@@ -1381,52 +1435,28 @@ function ConfirmResolved({ resolved }) {
 }
 
 /**
- * Пилюли панели ввода: «Подробно», «Поиск».
+ * Пилюли панели ввода: одна кнопка «Ресёрч».
  *
- * ── Почему «Документы» здесь больше нет (А2, 18.11.2026) ─────────────────
- * Требование РП: «зачем нужна кнопка документы, почему нельзя сделать так
- * же, как в Cursor». Контекст объекта (карта документов + тексты
- * приоритетных файлов) подтягивается на сервере ВСЕГДА, как проект в
- * Cursor: агент видит файлы, не дожидаясь, пока пользователь нажмёт
- * переключатель. Поэтому пилюля убрана, а `include_documents` уезжает в
- * payload жёстким `true` — старый кэш фронта, где флаг ещё был, пришлёт
- * `false`, и сервер его проигнорирует.
+ * Глубина ответа, веб-поиск и уровень L1/L2/L3 выбирает сам Мимир.
+ * «Ресёрч» — подсказка модели запустить start_research.
  *
  * Кнопки сделаны высотой 36 px по требованию пальца (меньше — промах),
- * иконки — SVG из lucide, а не эмодзи: эмодзи красит шрифт и в светлой теме
- * выпадает из палитры (та же причина, что у «шестерёнки» на десктопе).
+ * иконки — SVG из lucide, а не эмодзи.
  */
 const PILLS = [
   {
-    key: 'deep',
-    label: 'Подробно',
+    key: 'research',
+    label: 'Ресёрч',
     Icon: Sparkles,
-    title: 'Развёрнутый разбор с расчётами',
-  },
-  {
-    key: 'analysis',
-    label: 'Глубокий анализ',
-    Icon: Sparkles,
-    title: 'Глубокий анализ L3: чек-лист, документы, сага, рынок',
-  },
-  {
-    key: 'web',
-    label: 'Поиск',
-    Icon: Search,
-    title: 'Веб-поиск: нормы, реагенты, оборудование',
+    title: 'Глубокий ресёрч: CRM, общая папка и открытый интернет, отчёт с источниками',
   },
 ];
 
 function PillRow({ pills, onToggle, disabled }) {
-  // flex-wrap, а не горизонтальный скролл: три подписи на 320 px могут не
-  // влезть в строку, и вторая строка читается лучше, чем обрезанная пилюля.
   return (
     <div className="flex items-center gap-1.5 flex-wrap px-3 pt-2">
       {PILLS.map((pill) => {
         const on = !!pills[pill.key];
-        // Компонент иконки берём из элемента списка, а не деструктуризацией
-        // в параметрах: eslint `no-unused-vars` не считает JSX-использование,
-        // и локальная переменная `Icon` дала бы ложную ошибку линтера.
         const Icon = pill.Icon;
         return (
           <button
@@ -1440,9 +1470,6 @@ function PillRow({ pills, onToggle, disabled }) {
             style={{
               height: 36,
               padding: '0 12px',
-              // Активная пилюля — золотая рамка и золотая заливка (--gold-bg
-              // в мобильной теме не объявлена, поэтому заливка через
-              // color-mix от того же --gold — тот же оттенок, но тема-независимо).
               background: on
                 ? 'var(--gold-bg, color-mix(in srgb, var(--gold) 14%, transparent))'
                 : 'transparent',
@@ -1569,6 +1596,10 @@ export default function Mimir() {
   const [createdFiles, setCreatedFiles] = useState([]);
   const [filesOpen, setFilesOpen] = useState(false);
   const [liveOpen, setLiveOpen] = useState(false);
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  // D-580 (WP8/WP10): модалки субагента и задания ресёрча.
+  const [subagentOpen, setSubagentOpen] = useState(null);
+  const [researchJobOpen, setResearchJobOpen] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [chatError, setChatError] = useState(null);
 
@@ -1597,14 +1628,10 @@ export default function Mimir() {
   const [uploading, setUploading] = useState(false);
   /** Оверлей превью файла: iOS блокирует window.open без жеста. */
   const [filePreview, setFilePreview] = useState(null);
-  /**
-   * Пилюли панели ввода. Без них телефон не умел то, что умеет десктоп:
-   * «Документы» (полные тексты вместо карты), «Подробно» (развёрнутый разбор),
-   * «Поиск» (веб-поиск). Состояние живёт на весь сеанс экрана — как в S.pills
-   * у десктопа: РП один раз включил «Документы» и не тычет в пилюлю перед
-   * каждым вопросом.
-   */
-  const [pills, setPills] = useState({ docs: false, deep: false, analysis: false, web: false });
+  /** Одна пилюля «Ресёрч»: подсказка модели, сбрасывается после отправки. */
+  const [pills, setPills] = useState({ research: false });
+  const researchPollRef = useRef({});
+  const liveThinkRef = useRef(null);
 
   const feedRef = useRef(null);
   const textareaRef = useRef(null);
@@ -1622,6 +1649,82 @@ export default function Mimir() {
   const pushedRef = useRef(false);
 
   const refreshChats = useCallback(() => setReloadKey((k) => k + 1), []);
+
+  const pollResearchJob = useCallback((jobId) => {
+    const jid = Number(jobId) || 0;
+    if (!jid || researchPollRef.current[jid]) return;
+    researchPollRef.current[jid] = true;
+    const startedAt = Date.now();
+    const MAX_MS = 60 * 60 * 1000;
+    const applyJob = (job) => {
+      const live = liveThinkRef.current;
+      if (live && Array.isArray(live.flow)) {
+        for (let i = live.flow.length - 1; i >= 0; i -= 1) {
+          if (live.flow[i] && live.flow[i].kind === 'research_job' && Number(live.flow[i].id) === jid) {
+            live.flow[i] = {
+              ...live.flow[i],
+              status: job.status,
+              phase: job.phase,
+              progress: job.progress,
+              sources_found: job.sources_found,
+              sources_read: job.sources_read,
+              sources_verified: job.sources_verified,
+              report_md: job.report_md || live.flow[i].report_md,
+            };
+            break;
+          }
+        }
+      }
+      setMessages((prev) => prev.map((m) => {
+        if (!m || !m.think || !Array.isArray(m.think.flow)) return m;
+        let changed = false;
+        const flow = m.think.flow.map((f) => {
+          if (f && f.kind === 'research_job' && Number(f.id) === jid) {
+            changed = true;
+            return {
+              ...f,
+              status: job.status,
+              phase: job.phase,
+              progress: job.progress,
+              sources_found: job.sources_found,
+              sources_read: job.sources_read,
+              sources_verified: job.sources_verified,
+              report_md: job.report_md || f.report_md,
+            };
+          }
+          return f;
+        });
+        return changed ? { ...m, think: { ...m.think, flow } } : m;
+      }));
+    };
+    const tick = async () => {
+      if (Date.now() - startedAt > MAX_MS) {
+        delete researchPollRef.current[jid];
+        return;
+      }
+      try {
+        const token = api.getToken();
+        const headers = {};
+        if (token) headers.Authorization = `Bearer ${token}`;
+        const r = await fetch(`/api/mimir/research/jobs/${encodeURIComponent(jid)}`, { headers });
+        const d = await r.json().catch(() => ({}));
+        const job = d && d.job;
+        if (!job) {
+          setTimeout(tick, 8000);
+          return;
+        }
+        applyJob(job);
+        if (!['done', 'error', 'cancelled', 'partial'].includes(job.status)) {
+          setTimeout(tick, 5000);
+        } else {
+          delete researchPollRef.current[jid];
+        }
+      } catch (_) {
+        setTimeout(tick, 8000);
+      }
+    };
+    setTimeout(tick, 3000);
+  }, []);
 
   /* ── Список ─────────────────────────────────────────────────────────────── */
 
@@ -2075,16 +2178,53 @@ export default function Mimir() {
   const send = async (preset) => {
     // Двойной тап по «Отправить» приходит двумя вызовами до перерисовки:
     // состояние `streaming` ещё false, и вопрос ушёл бы дважды.
-    if (sendingRef.current || streaming || uploading) return;
+    if (sendingRef.current || uploading) return;
 
     const text = String(preset === undefined ? input : preset).trim();
+    // Во время активного ответа сообщение всегда вклинивается (steer), как в Cursor.
+    if (streaming) {
+      if (!text) return;
+      const convId = active?.conversation_id || null;
+      if (!convId) return;
+      const mode = 'steer';
+      haptic.light();
+      try {
+        const resp = await chatFetch('/message', {
+          method: 'POST',
+          body: { text, conversation_id: convId, mode },
+        });
+        if (resp.status === 202) {
+          const data = await resp.json().catch(() => ({}));
+          setInput('');
+          if (textareaRef.current) textareaRef.current.style.height = 'auto';
+          setMessages((prev) => [...prev, {
+            id: `u-${Date.now()}`,
+            role: 'user',
+            content: text,
+            created_at: new Date().toISOString(),
+            inbox: { id: data.id || null, mode, status: 'delivered' },
+          }]);
+          return;
+        }
+        const data = await resp.json().catch(() => ({}));
+        if (resp.status === 409) {
+          setBusyNote('Мимир ещё отвечает — подключаюсь…');
+          pollRunning(convId);
+          return;
+        }
+        setChatError(data.error || `Не удалось передать сообщение (${resp.status})`);
+      } catch (e) {
+        setChatError(errorText(e));
+      }
+      return;
+    }
     const file = attached && !attached.error && !attached.pending ? attached : null;
     if (!text && !file) return;
     if (attached && attached.error) return;
 
     haptic.light();
 
-    const aiId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    let aiId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const userMsg = {
       id: `u-${Date.now()}`,
       role: 'user',
@@ -2093,8 +2233,9 @@ export default function Mimir() {
     };
     const think = {
       open: true, done: false, touched: false, t0: Date.now(), ms: 0,
-      reasoning: '', tools: [], queries: [],
+      reasoning: '', tools: [], queries: [], flow: [],
     };
+    liveThinkRef.current = think;
     const aiMsg = {
       id: aiId,
       role: 'assistant',
@@ -2178,7 +2319,105 @@ export default function Mimir() {
               ? { ...prev, conversation_id: obj.conversation_id }
               : prev));
           }
+          // D-580 (WP5): очередной ход в том же SSE (start turn:2) — новый
+          // пузырь ассистента, сброс накопленного текста.
+          if (obj.turn && obj.turn > 1) {
+            acc = '';
+            think.done = false;
+            think.open = true;
+            think.reasoning = '';
+            think.tools = [];
+            think.flow = [];
+            think.t0 = Date.now();
+            aiId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+            setMessages((prev) => [...prev, {
+              id: aiId,
+              role: 'assistant',
+              content: '',
+              created_at: new Date().toISOString(),
+              streaming: true,
+              think: { ...think, flow: [] },
+            }]);
+            paint();
+          }
           return false;
+        }
+        case 'say': {
+          // D-580 (WP2-2.6): нарация (текст с tool_calls) — в блок «Думаю».
+          if (obj.text) {
+            if (!Array.isArray(think.flow)) think.flow = [];
+            think.flow.push({ kind: 'say', text: obj.text });
+            paint();
+          }
+          return false;
+        }
+        case 'subagent': {
+          // D-580 (WP8): карточка субагента в ленте (running → done/error).
+          if (!Array.isArray(think.flow)) think.flow = [];
+          const sid = Number(obj.id) || 0;
+          let found = null;
+          for (let i = think.flow.length - 1; i >= 0; i -= 1) {
+            if (think.flow[i] && think.flow[i].kind === 'subagent' && Number(think.flow[i].id) === sid) { found = think.flow[i]; break; }
+          }
+          if (found) {
+            found.status = obj.status || found.status;
+            found.summary_preview = obj.summary_preview || found.summary_preview;
+            if (obj.facts_count != null) found.facts_count = obj.facts_count;
+            found.error = obj.error || found.error;
+            if (obj.ms != null) found.ms = obj.ms;
+          } else {
+            think.flow.push({
+              kind: 'subagent', id: sid, subtype: obj.subtype || 'agent', status: obj.status || 'running',
+              goal: obj.goal || '', summary_preview: obj.summary_preview || '', facts_count: obj.facts_count || 0,
+              error: obj.error || '', ms: obj.ms || 0,
+            });
+          }
+          paint();
+          return true;
+        }
+        case 'research_job': {
+          // D-580 (WP10): карточка задания глубокого ресёрча.
+          if (!Array.isArray(think.flow)) think.flow = [];
+          const jid = Number(obj.job_id) || 0;
+          let found = null;
+          for (let i = think.flow.length - 1; i >= 0; i -= 1) {
+            if (think.flow[i] && think.flow[i].kind === 'research_job' && Number(think.flow[i].id) === jid) { found = think.flow[i]; break; }
+          }
+          if (found) {
+            if (obj.status) found.status = obj.status;
+            if (obj.phase) found.phase = obj.phase;
+            if (obj.progress != null) found.progress = obj.progress;
+            if (obj.sources_found != null) found.sources_found = obj.sources_found;
+            if (obj.sources_read != null) found.sources_read = obj.sources_read;
+            if (obj.sources_verified != null) found.sources_verified = obj.sources_verified;
+          } else {
+            think.flow.push({
+              kind: 'research_job', id: jid, topic: obj.topic || '', status: obj.status || 'queued',
+              phase: obj.phase || 'queued', progress: obj.progress || 0,
+              sources_found: 0, sources_read: 0, sources_verified: 0,
+            });
+          }
+          paint();
+          try { pollResearchJob(jid); } catch (_) { /* опрос не валит ход */ }
+          return true;
+        }
+        case 'memory': {
+          // D-580 (WP7): Мимир запомнил факт — строка «Запомнил: …» в «Думаю».
+          if (obj.text) {
+            if (!Array.isArray(think.flow)) think.flow = [];
+            think.flow.push({ kind: 'say', text: obj.text });
+            paint();
+          }
+          return false;
+        }
+        case 'inbox': {
+          // D-580 (WP5): статус входящего сообщения (steer/queue) доставлен.
+          setMessages((prev) => prev.map((m) => (
+            m && m.inbox && m.inbox.id && obj.id && m.inbox.id === obj.id
+              ? { ...m, inbox: { ...m.inbox, status: obj.status || 'delivered' } }
+              : m
+          )));
+          return true;
         }
         case 'reasoning': {
           if (obj.text) {
@@ -2354,6 +2593,18 @@ export default function Mimir() {
             collapseThinkOnAnswerStart(think, hadAnswer);
             paint();
           }
+          // D-580 (WP5): done с more:true — текущий ответ завершён, но стрим
+          // жив: следующий ход из очереди придёт в этом же соединении.
+          if (obj.more === true) {
+            finishThink();
+            think.open = false;
+            setMessages((prev) => prev.map((m) => (
+              m && m.id === aiId ? { ...m, content: acc, streaming: false, think: { ...think } } : m
+            )));
+          }
+          if (obj.research_job_id) {
+            try { pollResearchJob(obj.research_job_id); } catch (_) { /* опрос не валит ход */ }
+          }
           return false;
         }
         case 'error': {
@@ -2370,6 +2621,9 @@ export default function Mimir() {
       const payload = {
         text,
         conversation_id: active?.conversation_id || null,
+        // D-585: «Новый чат» (без conversation_id) должен создать новую
+        // личную беседу, а не продолжать последнюю (в ней был разбор 2272).
+        new_chat: !active?.conversation_id,
         tender_id: active?.ref?.tender_id || null,
         pre_tender_id: active?.ref?.pre_tender_id || null,
         history,
@@ -2379,10 +2633,9 @@ export default function Mimir() {
         // А2: контекст объекта грузится ВСЕГДА, как проект в Cursor —
       // отдельного переключателя «Документы» нет (см. PILLS выше).
       include_documents: true,
-        verbose: !!pills.deep,
-        deep_analysis: !!pills.analysis,
-        web_search: !!pills.web,
+        research_mode: !!pills.research,
       };
+      if (pills.research) setPills((prev) => ({ ...prev, research: false }));
 
       const resp = await chatFetch('/message', {
         method: 'POST',
@@ -2723,7 +2976,8 @@ export default function Mimir() {
 
   const withChat = chats.filter((c) => c.has_chat);
   const withoutChat = chats.filter((c) => !c.has_chat);
-  const canSend = !streaming && !uploading && !busyNote
+  // D-580 (WP5): во время ответа ввод не блокируем — можно слать steer/queue.
+  const canSend = !uploading && !busyNote
     && (!!input.trim() || !!(attached && !attached.error && !attached.pending));
 
   /* ── Экран списка ───────────────────────────────────────────────────────── */
@@ -2923,6 +3177,15 @@ export default function Mimir() {
           </div>
           <button
             type="button"
+            onClick={() => setMemoryOpen(true)}
+            aria-label="Память Мимира"
+            className="btn-icon spring-tap text-[11px] px-2"
+            style={{ color: 'var(--text-secondary)', width: 'auto' }}
+          >
+            Память
+          </button>
+          <button
+            type="button"
             onClick={() => setLiveOpen(true)}
             aria-label="Голосовой разговор"
             className="btn-icon spring-tap text-[11px] px-2"
@@ -3060,6 +3323,8 @@ export default function Mimir() {
                           onAnswerQuestion={answerQuestion}
                           customAnswer={customAnswer}
                           setCustomAnswer={setCustomAnswer}
+                          onOpenSubagent={(id) => setSubagentOpen(id)}
+                          onOpenResearchJob={(id) => setResearchJobOpen(id)}
                         />
                       )}
 
@@ -3320,7 +3585,7 @@ export default function Mimir() {
           <PillRow
             pills={pills}
             onToggle={togglePill}
-            disabled={streaming || uploading}
+            disabled={uploading}
           />
 
           <div className="flex items-end gap-2 px-3 pt-2">
@@ -3513,6 +3778,9 @@ export default function Mimir() {
       {view === 'chat' ? renderChat() : renderList()}
       {/* Мимир Live — отдельный экран поверх чата, в историю не пишется. */}
       <MimirLiveSheet open={liveOpen} onClose={() => setLiveOpen(false)} />
+      <MimirMemorySheet open={memoryOpen} onClose={() => setMemoryOpen(false)} />
+      <MimirSubagentSheet id={subagentOpen} onClose={() => setSubagentOpen(null)} />
+      <MimirResearchJobSheet id={researchJobOpen} onClose={() => setResearchJobOpen(null)} />
     </>
   );
 }

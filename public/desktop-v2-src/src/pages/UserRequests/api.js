@@ -42,6 +42,14 @@ export async function unblockUser(id) {
   return api(`/api/users/${id}/unblock`, { method: 'POST' });
 }
 
+export async function approveUser(id, role) {
+  return api(`/api/users/${id}/approve`, { method: 'POST', body: { role } });
+}
+
+export async function rejectUser(id, reason) {
+  return api(`/api/users/${id}/reject`, { method: 'POST', body: { reason } });
+}
+
 export async function resetPassword(id) {
   return api(`/api/users/${id}/send-credentials`, { method: 'POST' });
 }

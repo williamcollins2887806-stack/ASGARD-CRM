@@ -28,6 +28,7 @@
  */
 
 const { spawn } = require('child_process');
+const os = require('os');
 
 // Портрет: пропорция «овала» карточки 5:6.
 //
@@ -244,7 +245,9 @@ function needsUpscale(facePx) {
 
 function exec(cmd, args, opts = {}) {
   return new Promise((resolve, reject) => {
-    const proc = spawn(cmd, args, { ...opts });
+    // D-589: не зависим от cwd сервиса (корень проекта может содержать
+    // файлы-артефакты вида `-quality`, которые ImageMagick принимает за опции).
+    const proc = spawn(cmd, args, { cwd: opts.cwd || os.tmpdir(), ...opts });
     let stdout = '';
     let stderr = '';
     proc.stdout?.on('data', (d) => { stdout += d; });
@@ -382,7 +385,10 @@ async function renderPortrait(srcPath, rect, outPath, opts = {}) {
     } catch (e) {
       // Нет OpenCV/Pillow в этом окружении — отдаём портрет на исходном фоне.
       // Это не ошибка пользователя: фон — украшение, лицо — суть.
-      if (!/ENOENT|not recognized|No module named|ImportError/i.test(String(e.message || ''))) {
+      // D-587: EACCES — сервис (ubuntu) не имеет прав на /opt/asgard-face/.venv
+      // из-за режима 0750 www-data. Это не повод ронять портрет целиком:
+      // уходим на системный Pillow (фон без белого), а не отдаём avatar_failed.
+      if (!/ENOENT|not recognized|No module named|ImportError|EACCES/i.test(String(e.message || ''))) {
         throw e;
       }
     }
@@ -432,7 +438,7 @@ async function renderPortrait(srcPath, rect, outPath, opts = {}) {
   } catch (e) {
     // Pillow нет или сломан — идём в ImageMagick. Не считаем это провалом:
     // на проде есть оба, на части машин — только Pillow.
-    if (!/ENOENT|not recognized|No module named/i.test(String(e.message || ''))) {
+    if (!/ENOENT|not recognized|No module named|EACCES/i.test(String(e.message || ''))) {
       throw e;
     }
   }
@@ -713,7 +719,7 @@ async function normalizeToTarget(inPath, outPath) {
       String(TARGET_W), String(TARGET_H)]);
   } catch (e) {
     // Pillow нет — оставляем как есть: размер не критичен, важнее сам портрет.
-    if (!/ENOENT|not recognized|No module named/i.test(String(e.message || ''))) throw e;
+    if (!/ENOENT|not recognized|No module named|EACCES/i.test(String(e.message || ''))) throw e;
   }
 }
 

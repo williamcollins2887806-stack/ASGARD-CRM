@@ -29,6 +29,17 @@ async function startTrace(db, {
   }
 }
 
+/**
+ * Допустимые статусы трассы (D-580, WP1-1.3).
+ * `running` — идёт; `done`/`error`/`cancelled` — закрыта; `interrupted` —
+ * прервана рестартом/свипером; `awaiting_confirm`/`awaiting_user` — ждёт
+ * решения РП. Всё остальное не пишем: иначе опечатка в статусе оставит
+ * трассу навсегда «активной» и экран «Прогоны Мимира» будет врать.
+ */
+const TRACE_STATUSES = new Set([
+  'running', 'done', 'error', 'interrupted', 'awaiting_confirm', 'awaiting_user', 'cancelled',
+]);
+
 async function touchTrace(db, traceId, patch) {
   if (!db || !traceId) return;
   const p = patch || {};
@@ -39,7 +50,11 @@ async function touchTrace(db, traceId, patch) {
     sets.push(col + ' = $' + vals.length + (cast || ''));
   };
   if (p.iterations != null) put('iterations', Number(p.iterations) || 0);
-  if (p.status != null) put('status', String(p.status).slice(0, 32));
+  if (p.level != null) put('level', String(p.level).slice(0, 8));
+  if (p.status != null) {
+    const st = String(p.status).slice(0, 32);
+    if (TRACE_STATUSES.has(st)) put('status', st);
+  }
   if (p.toolCalls != null) put('tool_calls', JSON.stringify(p.toolCalls), '::jsonb');
   if (p.checklist != null) put('checklist', JSON.stringify(p.checklist), '::jsonb');
   if (p.notes != null) put('notes', JSON.stringify(p.notes), '::jsonb');
@@ -143,11 +158,80 @@ async function getTrace(db, id, { userId, seeAll }) {
   }
 }
 
+/**
+ * Закрыть «зависшие» трассы (D-580, WP1-1.3).
+ *
+ * Почему: `sweepStaleRuns` закрывал прогоны в `mimir_chat_runs`, а
+ * `mimir_chat_traces` не трогал — trace 6 навсегда оставался `running`,
+ * trace 1 — `awaiting_confirm`. На экране «Прогоны Мимира» это выглядит как
+ * вечно идущий разбор.
+ *
+ * Правила:
+ *  - трасса ссылается на мёртвый прогон (`run_id` нет среди `running`-прогонов
+ *    либо прогон уже не `running`) → `interrupted`;
+ *  - `running` старше 10 минут без обновления → `interrupted`;
+ *  - `awaiting_confirm`/`awaiting_user` старше 60 минут → `interrupted`.
+ *
+ * @returns {Promise<{closed:number}>}
+ */
+async function sweepStaleTraces(db, log, opts) {
+  const logger = log || { warn: () => {}, info: () => {} };
+  const o = opts || {};
+  const runningStaleMin = Number(o.runningStaleMin) || 10;
+  const awaitingStaleMin = Number(o.awaitingStaleMin) || 60;
+  if (!db) return { closed: 0 };
+  try {
+    let closed = 0;
+    // 1) По мёртвым run_id: трасса running, а прогон уже не running/нет его.
+    try {
+      const r1 = await db.query(
+        `UPDATE mimir_chat_traces t
+            SET status = 'interrupted',
+                error_text = COALESCE(t.error_text, 'Трасса закрыта: прогон уже не выполняется'),
+                finished_at = COALESCE(t.finished_at, NOW()),
+                updated_at = NOW()
+          WHERE t.status = 'running'
+            AND t.run_id IS NOT NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM mimir_chat_runs r WHERE r.id = t.run_id AND r.status = 'running'
+            )`
+      );
+      closed += r1.rowCount || 0;
+    } catch (e) {
+      if (String(e.code || '') !== '42P01') logger.warn('[mimir-chat] sweepStaleTraces by run: ' + e.message);
+    }
+    // 2) По возрасту: running > N минут, awaiting_* > M минут.
+    try {
+      const r2 = await db.query(
+        `UPDATE mimir_chat_traces
+            SET status = 'interrupted',
+                error_text = COALESCE(error_text, 'Трасса закрыта по возрасту: ответ не завершён'),
+                finished_at = COALESCE(finished_at, NOW()),
+                updated_at = NOW()
+          WHERE (status = 'running' AND updated_at < NOW() - ($1::int * INTERVAL '1 minute'))
+             OR (status IN ('awaiting_confirm','awaiting_user')
+                 AND updated_at < NOW() - ($2::int * INTERVAL '1 minute'))`,
+        [runningStaleMin, awaitingStaleMin]
+      );
+      closed += r2.rowCount || 0;
+    } catch (e) {
+      if (String(e.code || '') !== '42P01') logger.warn('[mimir-chat] sweepStaleTraces by age: ' + e.message);
+    }
+    if (closed > 0) logger.warn('[mimir-chat] sweepStaleTraces: закрыто трасс ' + closed);
+    return { closed };
+  } catch (e) {
+    if (String(e.code || '') !== '42P01') logger.warn('[mimir-chat] sweepStaleTraces: ' + e.message);
+    return { closed: 0 };
+  }
+}
+
 module.exports = {
+  TRACE_STATUSES,
   startTrace,
   touchTrace,
   appendToolCall,
   finishTrace,
+  sweepStaleTraces,
   listTraces,
   getTrace,
 };

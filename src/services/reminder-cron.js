@@ -20,6 +20,7 @@
 const cron = require('node-cron');
 // D-305: «закрывающий документ получен» — единое правило с светофором.
 const { closingDocSql } = require('../lib/doc-traffic');
+const { namePatronymic } = require('../lib/person-name');
 
 let _job = null;
 
@@ -508,7 +509,7 @@ async function sendDailyDigests(db, log) {
       if (ins.rowCount) fresh.push({ ...it, log_id: ins.rows[0].id });
     }
     if (!fresh.length) continue;
-    const u = (await db.query(`SELECT id, name, email, role FROM users WHERE id=$1`, [userId])).rows[0];
+    const u = (await db.query(`SELECT id, name, patronymic, email, role FROM users WHERE id=$1`, [userId])).rows[0];
     if (!u || !u.email) {
       // нет почты — снимаем лог, чтобы не «съесть» задачу навсегда
       await db.query(`DELETE FROM doc_reminder_log WHERE id = ANY($1::int[])`, [fresh.map((f) => f.log_id)]);
@@ -601,7 +602,7 @@ async function sendDailyDigests(db, log) {
 
     const html = wrapEmail(
       `Задачи по документам: ${fresh.length}`,
-      `<div style="font-size:13px;color:#6b7280;margin-bottom:4px;">Здравствуйте, ${escHtml(u.name || '')}!</div>
+      `<div style="font-size:13px;color:#6b7280;margin-bottom:4px;">Здравствуйте, ${escHtml(namePatronymic(u.name, u.patronymic) || '')}!</div>
        <div style="font-size:15px;color:#1b2a4a;margin-bottom:14px;">
          ${fresh.length} ${plural(fresh.length, 'задача', 'задачи', 'задач')} по реестру документов${overdueCount ? `, из них <b style="color:#b91c1c;">${overdueCount} ${plural(overdueCount, 'просрочена', 'просрочены', 'просрочено')}</b>` : ''}.
        </div>
@@ -617,7 +618,7 @@ async function sendDailyDigests(db, log) {
       });
 
     const text =
-      `Здравствуйте, ${u.name || ''}!\n\n`
+      `Здравствуйте, ${namePatronymic(u.name, u.patronymic) || ''}!\n\n`
       + `Задачи по реестру документов — ${fresh.length}:\n\n`
       + lines.map((l) => `• ${l.label} · ${l.cp}${l.dueTxt ? ' (' + l.dueTxt + ')' : ''}\n`
           + `  ЧТО СДЕЛАТЬ: ${l.action}\n`
