@@ -17002,3 +17002,30 @@ REVIEW. Архив OV-06c (9001 → 9002 → 9001), OV-14, OV-24, 463c (повт
 **Проверка (клон).** 	ests/unit/v588-receipt-plans-vat.test.js — **42/42**; 	ests/unit/v588-inflow-planned.test.js — PASS; 	ests/unit/v587-receipt-plans-pay.test.js — **43/43** (обновлён: частично оплаченный этап с истёкшим сроком = overdue).
 
 **Прод (факт по #424):** 4 этапа 35 128 782,88 = остаток после аванса 14 626 621,24; НДС работы 20 % → в т.ч. НДС в этапах **5 854 797,14 ₽**, без НДС 29 273 985,74 ₽; этапы 1–3 (34 328 782,88, сроки 22/25.12) — **просрочены**, этап 4 (800 000, 11.01.2027) — ждём; plans_overdue=34 328 782,88 (3), unplanned_left=0, overdue в KPI графика = 34 328 782,88. Деплой deploy_d598_plan_vat.py, snapshot pre-d598-20261228-215922, health 200.
+
+## D-599 — 29.12.2026: SLA-уведомления — dedup_key без получателя (шторм POST, ~1000/час) + модель MarketAiCron
+
+**Симптом (28–29.12):** один клиент (91.232.13.114, Я.Браузер) слал ~72 POST /api/data/notifications в минуту; за день 1301 POST, из них ~1290 вернули existed:true (53 байта). В БД по одному правилу уведомление было только у ПЕРВОГО получателя (например, «Скоро день рождения» — у 1 из 27 сотрудников).
+
+**Причина:** mkDedup в public/assets/js/sla.js строил ключ sla:kind:type:id:day без user_id. Уникальный индекс 
+otifications_dedup_key_uniq пропускал только первого, остальные получатели никогда не видели уведомление и каждые 5 минут слали повторный POST (lreadyNotified не находил ключ в своём by-index).
+
+**Правки:**
+- public/assets/js/sla.js: mkDedup({...,user_id}) → ключ sla:...:u<user_id>; legacyDedup — обратная совместимость (уже доставленное со старым ключом не дублируется у первого получателя).
+- src/services/market-card-description.js: MODEL = 'google/gemini-3.1-flash-lite' (было google/gemini-2.5-flash-lite — провайдер снял, 404 No endpoints found).
+- Тест 	ools/verify_d246_sla_noise.js обновлён: сравнивает набор правил без суффикса получателя + проверки D-599 (ключ содержит :u<id>, два получателя — разные ключи) — **9/9 PASS**.
+- Оболочка **20.28.1168**; 	ools/deploy_d599_sla_dedup.py.
+
+**Деплой:** snapshot /root/snapshots/asgard-crm-pre-d599-20261229-124336.tgz; 10 файлов, md5 OK, node --check OK; restart → active, health 200; после деплоя новые POST уведомлений создают записи (364–399 Б) вместо existed:true.
+
+## D-600 — 29.12.2026: расхождение прод ↔ локально ↔ git ↔ GitHub — синхронизация
+
+**Симптом:** 29.12 сервер выключен гипервизором REGRU (qemu-ga: guest-shutdown, 09:05:54–09:43:06); при разборе выяснилось, что прод, локальное дерево, локальный git HEAD и GitHub разошлись.
+
+**Причина:** деплой тарами/scp из локального дерева + параллельные правки на проде (планшет 18.12, телефон/посещаемость 24–28.12, D-596–598 28.12) вне git; локальные коммиты не запушены (32).
+
+**Синхронизация (прод → локально):** планшет public/tablet/* + сборка public/m/* (index-DM3UgmAD.js), ttendance.js (tabletMaster, /device/login, /devices/:id/reissue, /presence, /self-status, recognizeWorkerFrame, closeFieldCheckin, employeeOnSite, mark-frame), ttendance-admin.js, ttendance-review.js, ield-checkin.js (409 face_required), ield-pm.js (month=YYYY-MM), worker-readiness.js, employee.js, ttendance-tab.js, src/services/attendance/consent-blank.js, mark-frame.js, 	emplates/biometric-consent-blank.html, миграции V413/V414/V415/V501b/V543/V585/V586.
+
+**Синхронизация (локально → прод, 	ools/deploy_sync_local_fixes.py):** pm-duty.js (OR rev.calculator_user_id = ), staff-documents.js (слияние: прод-отзыв шаблонов лица + локальный worker_profiles.photo_url по user_id), contract-from-document.js (CASE scan — ДС не затирает скан), mimir-crm-catalog.gen.js (+34 маршрута Мимира), migrations/run.js (checksum/git_commit), V572/V577/V587/V588.
+
+**Итог:** матрица prod/local/git — 1589 файлов ALL_SAME; конфликтов «прод ≠ локально» нет. Snapshot /root/snapshots/asgard-crm-pre-sync-20261229-132353.tgz; 9 файлов md5 OK, node --check OK; restart → active, health 200, 0 L50/60. Локальный git-коммит 578f8e29 (ветка eat/mobile-crm-premium-sync), 33 коммита не запушены (нужен GitHub PAT). GitHub PAT убран из git remote на проде.
